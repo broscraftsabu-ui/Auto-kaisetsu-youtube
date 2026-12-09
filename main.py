@@ -1,25 +1,27 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-auto-kaisetsu-youtube: YouTube 解説動画の自動生成・投稿スクリプト (v2)
+auto-kaisetsu-youtube: YouTube 解説動画の自動生成・投稿スクリプト (v3)
 
-ジャンル: 日常の「なぜ？」× 地理・科学・インフラの仕組み深掘り解説
+コンセプト: 「日常の謎を棒人間の4コマ寸劇 × A vs B徹底比較で解き明かす、
+ミステリー雑学解説動画」
 
-v2 の設計（クオリティ改善）:
-  1. ズーム演出は廃止。静止スライド＋短いシーン切替でテンポを作る。
-     全テキストは安全余白 100px を確保し、実測ベースの自動改行＋
-     フォント自動縮小ではみ出しを防ぐ。
-  2. 太字フォント (M PLUS 1p Black / ExtraBold / Bold) を自動DLして使用。
-     配色はダークネイビーのグラデーション＋白＋ゴールド＋シアン。
-  3. 全スライド「左: 見出し＋要点カード / 右: 図解」の2カラム構成。
-     図解は 要素が1つずつ増える差分描画（reveal）対応。
-     1シーン = ナレーション1〜2文、1動画 80〜120 シーン。
-  4. 字幕はスライドに焼かず、音声に同期した SRT を生成して
-     FFmpeg の subtitles フィルターで焼き付ける。
-  5. TTS は rate +12%。BGM は FFmpeg で生成したアンビエントパッドを
-     音量約11%で合成。章の切り替えにタイトルカード (1.5秒) ＋効果音。
-  6. タイトルは分類タグなしの自然な日本語。冒頭30秒にフックを置き、
-     台本には読み上げ用テキスト (tts) を併記して誤読を防ぐ。
+v3 の設計:
+  1. 台本構成: 導入 (4コマ寸劇で疑問提示) → A vs B 徹底比較 →
+     謎解きメカニズム図解 → 豆知識と結論。語り口は謎解き・探究風。
+  2. ビジュアルは3パターン (comic_4koma / ab_comparison / mystery_reveal) を
+     自動切替し、要素が1つずつ増える差分演出 (reveal) で動きを出す。
+     1シーン 4〜6 秒、1動画 80〜120 シーン。
+  3. 配色はオフホワイト〜クリーム背景に濃紺・ゴールド・レッド・ブルー。
+     棒人間エンジン (表情・ポーズ10種＋小道具) を Pillow で描画。
+  4. ズーム演出なし。安全余白 100px、実測ベースの自動改行＋自動縮小で
+     はみ出し防止。フォントは M PLUS 1p の太字系を自動DL。
+  5. 字幕は display_text から作る音声同期 SRT を FFmpeg で焼き付け。
+     読み上げは誤読防止の tts_text を使用。TTS rate +13%。
+  6. BGM はマイナー調アンビエントパッドを音量15%で合成。
+     コマ進行・ポイント登場に効果音 (ピコン/ポン) を挿入。
+  7. タイトルは分類タグなしの自然な日本語。サムネイルは棒人間＋
+     極太文字の対比デザイン。
 
 必要な環境変数:
   GEMINI_API_KEY / YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET /
@@ -46,28 +48,33 @@ MARGIN = 100  # 安全余白 (px)
 
 MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash"]
 SCENE_MIN, SCENE_MAX = 80, 120
-NARR_MIN, NARR_MAX = 3000, 3600
 
 VIDEO_PRIVACY = os.environ.get("VIDEO_PRIVACY", "private")
 TTS_VOICE = os.environ.get("TTS_VOICE", "ja-JP-KeitaNeural")
-TTS_RATE = "+12%"
-SCENE_PAD = 0.3        # シーン末尾の無音 (秒)
-CARD_SECONDS = 1.5     # 章タイトルカードの長さ (秒)
-BGM_VOLUME = 0.11
+TTS_RATE = "+13%"
+SCENE_PAD = 0.3
+CARD_SECONDS = 1.5
+BGM_VOLUME = 0.15
 
 HISTORY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "history.json")
 
-# 配色（TV解説番組風インフォグラフィック）
-BG_TOP = (11, 17, 32)        # #0B1120
-BG_BOTTOM = (15, 23, 42)     # #0F172A
-TEXT = (248, 250, 252)       # #F8FAFC
-SUBTEXT = (148, 163, 184)    # #94A3B8
-GOLD = (250, 204, 21)        # #FACC15
-CYAN = (56, 189, 248)        # #38BDF8
-PANEL = (22, 34, 58)         # カード背景
-PANEL_LINE = (51, 78, 122)
-DARK = (2, 6, 23)
+# 配色（オフホワイト〜クリーム × 濃紺 × 謎解きゴールド）
+BG_TOP = (248, 250, 252)     # #F8FAFC
+BG_BOTTOM = (254, 252, 232)  # #FEFCE8
+INK = (30, 41, 59)           # #1E293B 濃紺（文字・枠線）
+SUBINK = (100, 116, 139)     # 補足テキスト
+GOLD = (245, 158, 11)        # #F59E0B 謎解きゴールド
+RED = (239, 68, 68)          # #EF4444 強調レッド
+BLUE = (37, 99, 235)         # #2563EB 比較ブルー
+WHITE = (255, 255, 255)
+PANEL_BG = (255, 255, 255)
+SOFT = (241, 245, 249)       # 未表示パネル等
+CREAM = (254, 249, 195)
+
+POSES = ["question", "surprise", "idea", "smug", "troubled",
+         "point", "think", "happy", "explain", "shock"]
+PROPS = ["none", "magnifier", "bulb", "question_mark", "exclamation", "sweat"]
 
 
 def log(msg):
@@ -145,11 +152,10 @@ def setup_fonts(workdir):
                 with open(dest, "wb") as f:
                     f.write(data)
             _FONT_FILES[weight] = dest
-            log(f"フォント取得: {weight} ({os.path.basename(dest)})")
+            log(f"フォント取得: {weight}")
         except Exception as e:  # noqa: BLE001
             log(f"警告: フォント {weight} の取得に失敗: {e}")
     if _FONT_FILES:
-        # libass (字幕) 用にユーザーフォントディレクトリへもコピー
         try:
             libass_dir = os.path.expanduser("~/.local/share/fonts")
             os.makedirs(libass_dir, exist_ok=True)
@@ -163,7 +169,7 @@ def setup_fonts(workdir):
             log(f"警告: libass用フォント配置に失敗: {e}")
     _FALLBACK_FONT = _find_system_japanese_font()
     if not _FONT_FILES and not _FALLBACK_FONT:
-        log("警告: 日本語フォントが見つかりません。デフォルトフォントで描画します")
+        log("警告: 日本語フォントが見つかりません")
 
 
 def get_font(size, weight="bold"):
@@ -180,7 +186,6 @@ def text_w(draw, text, font):
 
 
 def wrap_text(draw, text, font, max_width):
-    """ピクセル幅に収まるよう文字単位で折り返す。"""
     lines, cur = [], ""
     for ch in text:
         trial = cur + ch
@@ -194,7 +199,7 @@ def wrap_text(draw, text, font, max_width):
     return lines
 
 
-def fit_text(draw, text, max_width, max_lines, start_size, min_size=24,
+def fit_text(draw, text, max_width, max_lines, start_size, min_size=22,
              weight="bold", line_ratio=1.25):
     """枠内に収まるフォントサイズと折り返し行を返す（自動縮小）。"""
     size = start_size
@@ -214,7 +219,7 @@ _BG_CACHE = None
 
 
 def bg_image():
-    """ダークネイビーの縦グラデーション背景 (1920x1080)。"""
+    """オフホワイト〜クリームの縦グラデーション背景。"""
     global _BG_CACHE
     if _BG_CACHE is not None:
         return _BG_CACHE.copy()
@@ -244,90 +249,677 @@ def save_history(history):
         json.dump(history, f, ensure_ascii=False, indent=2)
 
 
-# ---------------------------------------------------------------- Gemini 台本
-SCENE_SCHEMA = """各シーンの形式:
-{{
-"heading": "短い見出し（15文字以内）",
-"points": ["要点（25文字以内）", "要点2"],
-"emphasis": "強調したい数字やキーワード（10文字以内、なければ空文字）",
-"visual_type": "flow | steps | compare | number | map | chart | text のいずれか",
-"visual_title": "図解のタイトル（15文字以内）",
-"items": ["flow/steps の要素（最大5つ）"],
-"compare": [{{"label": "項目名", "value": "値や内容", "note": "補足"}}],
-"numbers": [{{"value": "数値（例: 約9万km）", "label": "説明"}}],
-"map_points": ["地名（最大5つ）"],
-"chart_labels": ["棒グラフの項目名"], "chart_values": [数値],
-"statement": "text タイプの大きな一文",
-"reveal": 1,
-"narration": "読み上げ文 1〜2文（30〜55文字、漢字は通常表記）",
-"tts": "読み上げ専用文。難読語・固有名詞・数字は読み間違えないよう、ひらがなに開くか読みやすい表記にしたもの"
-}}"""
+# ---------------------------------------------------------------- 棒人間エンジン
+def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False):
+    """棒人間を描く。cx=中心x, top=頭のてっぺん, h=全高。"""
+    if pose not in POSES:
+        pose = "explain"
+    m = -1 if flip else 1
+    ink = INK
+    r = h * 0.16
+    lw = max(6, int(h * 0.024))
+    head_cy = top + r
+    body_top = top + 2 * r
+    body_len = h * 0.36
+    hip_y = body_top + body_len
+    feet_y = top + h
+    sh_y = body_top + h * 0.05
+    arm = h * 0.30
 
+    # 脚
+    draw.line([cx, hip_y, cx - h * 0.13, feet_y], fill=ink, width=lw)
+    draw.line([cx, hip_y, cx + h * 0.13, feet_y], fill=ink, width=lw)
+    # 体
+    draw.line([cx, body_top, cx, hip_y], fill=ink, width=lw)
+
+    def hand(side, dx, dy):
+        return (cx + m * side * dx, sh_y + dy)
+
+    # 腕（ポーズ別）
+    if pose in ("surprise", "shock"):
+        draw.line([cx, sh_y, *hand(-1, arm * 0.62, -arm * 0.72)], fill=ink, width=lw)
+        draw.line([cx, sh_y, *hand(1, arm * 0.62, -arm * 0.72)], fill=ink, width=lw)
+    elif pose == "happy":
+        draw.line([cx, sh_y, *hand(-1, arm * 0.5, -arm * 0.85)], fill=ink, width=lw)
+        draw.line([cx, sh_y, *hand(1, arm * 0.5, -arm * 0.85)], fill=ink, width=lw)
+    elif pose == "idea":
+        draw.line([cx, sh_y, *hand(1, arm * 0.28, -arm * 0.95)], fill=ink, width=lw)
+        draw.line([cx, sh_y, *hand(-1, arm * 0.55, arm * 0.55)], fill=ink, width=lw)
+    elif pose == "point":
+        draw.line([cx, sh_y, *hand(1, arm * 1.0, 0)], fill=ink, width=lw)
+        draw.line([cx, sh_y, *hand(-1, arm * 0.55, arm * 0.55)], fill=ink, width=lw)
+    elif pose == "question":
+        ex, ey = hand(1, arm * 0.62, -arm * 0.45)
+        draw.line([cx, sh_y, ex, ey], fill=ink, width=lw)
+        draw.line([ex, ey, cx + m * r * 0.4, head_cy - r * 0.3], fill=ink, width=lw)
+        draw.line([cx, sh_y, *hand(-1, arm * 0.55, arm * 0.55)], fill=ink, width=lw)
+    elif pose == "think":
+        ex, ey = hand(1, arm * 0.58, arm * 0.42)
+        draw.line([cx, sh_y, ex, ey], fill=ink, width=lw)
+        draw.line([ex, ey, cx + m * r * 0.38, head_cy + r * 0.72], fill=ink, width=lw)
+        draw.line([cx, sh_y, *hand(-1, arm * 0.55, arm * 0.55)], fill=ink, width=lw)
+    elif pose == "smug":
+        draw.line([cx, sh_y + body_len * 0.25, cx + m * arm * 0.42,
+                   sh_y + body_len * 0.62], fill=ink, width=lw)
+        draw.line([cx, sh_y + body_len * 0.25, cx - m * arm * 0.42,
+                   sh_y + body_len * 0.62], fill=ink, width=lw)
+    elif pose == "troubled":
+        draw.line([cx, sh_y, *hand(-1, arm * 0.42, arm * 0.78)], fill=ink, width=lw)
+        draw.line([cx, sh_y, *hand(1, arm * 0.42, arm * 0.78)], fill=ink, width=lw)
+    else:  # explain / normal
+        draw.line([cx, sh_y, *hand(-1, arm * 0.62, arm * 0.38)], fill=ink, width=lw)
+        draw.line([cx, sh_y, *hand(1, arm * 0.62, arm * 0.38)], fill=ink, width=lw)
+
+    # 頭
+    draw.ellipse([cx - r, top, cx + r, top + 2 * r], fill=WHITE, outline=ink, width=lw)
+
+    # 表情
+    ex = r * 0.37
+    ey = head_cy - r * 0.10
+    er = max(3.0, r * 0.10)
+    if pose == "happy":
+        for s in (-1, 1):
+            bx = cx + s * ex
+            draw.arc([bx - er * 1.7, ey - er * 1.2, bx + er * 1.7, ey + er * 1.6],
+                     start=180, end=360, fill=ink, width=max(3, int(lw * 0.7)))
+        draw.arc([cx - r * 0.42, head_cy + r * 0.05, cx + r * 0.42,
+                  head_cy + r * 0.75], start=0, end=180, fill=ink,
+                 width=max(3, int(lw * 0.7)))
+    elif pose in ("surprise", "shock"):
+        for s in (-1, 1):
+            bx = cx + s * ex
+            rr = er * (2.0 if pose == "shock" else 1.7)
+            draw.ellipse([bx - rr * 0.7, ey - rr, bx + rr * 0.7, ey + rr],
+                         outline=ink, width=max(3, int(lw * 0.6)))
+            draw.line([bx - er * 1.6, ey - r * 0.52, bx + er * 1.6,
+                       ey - r * 0.62], fill=ink, width=max(3, int(lw * 0.6)))
+        mr = r * (0.30 if pose == "shock" else 0.20)
+        draw.ellipse([cx - mr * 0.7, head_cy + r * 0.34, cx + mr * 0.7,
+                      head_cy + r * 0.34 + mr * 1.5], fill=ink)
+    elif pose == "smug":
+        for s in (-1, 1):
+            bx = cx + s * ex
+            draw.line([bx - er * 1.8, ey, bx + er * 1.8, ey], fill=ink,
+                      width=max(3, int(lw * 0.7)))
+        draw.arc([cx - r * 0.1, head_cy + r * 0.18, cx + r * 0.55,
+                  head_cy + r * 0.62], start=300, end=120, fill=ink,
+                 width=max(3, int(lw * 0.7)))
+    elif pose == "troubled":
+        for s in (-1, 1):
+            bx = cx + s * ex
+            draw.line([bx - er * 1.5, ey - er, bx + er * 0.2, ey + er * 0.4],
+                      fill=ink, width=max(3, int(lw * 0.7)))
+            draw.line([bx + er * 0.2, ey + er * 0.4, bx - er * 1.5, ey + er * 1.6],
+                      fill=ink, width=max(3, int(lw * 0.7)))
+        pts = [(cx - r * 0.4 + i * r * 0.13,
+                head_cy + r * 0.48 + (r * 0.10 if i % 2 else -r * 0.02))
+               for i in range(7)]
+        draw.line(pts, fill=ink, width=max(3, int(lw * 0.6)))
+    elif pose == "think":
+        for s in (-1, 1):
+            bx = cx + s * ex
+            draw.ellipse([bx - er, ey - er * 1.6, bx + er, ey - er * 0.6], fill=ink)
+        draw.line([cx - r * 0.3, head_cy + r * 0.5, cx + r * 0.3,
+                   head_cy + r * 0.5], fill=ink, width=max(3, int(lw * 0.6)))
+    elif pose == "question":
+        for s in (-1, 1):
+            bx = cx + s * ex
+            draw.ellipse([bx - er, ey - er, bx + er, ey + er], fill=ink)
+        draw.line([cx - ex - er, ey - r * 0.42, cx - ex + er * 1.6,
+                   ey - r * 0.5], fill=ink, width=max(3, int(lw * 0.6)))
+        draw.line([cx + ex - er * 1.6, ey - r * 0.34, cx + ex + er,
+                   ey - r * 0.42], fill=ink, width=max(3, int(lw * 0.6)))
+        draw.ellipse([cx - r * 0.14, head_cy + r * 0.3, cx + r * 0.14,
+                      head_cy + r * 0.58], outline=ink, width=max(3, int(lw * 0.6)))
+    else:  # explain / point / idea
+        for s in (-1, 1):
+            bx = cx + s * ex
+            draw.ellipse([bx - er, ey - er, bx + er, ey + er], fill=ink)
+        draw.arc([cx - r * 0.4, head_cy + r * 0.02, cx + r * 0.4,
+                  head_cy + r * 0.66], start=0, end=180, fill=ink,
+                 width=max(3, int(lw * 0.7)))
+
+    # 小道具
+    if prop == "magnifier":
+        gx, gy = cx + m * arm * 0.95, sh_y + arm * 0.30
+        gr = h * 0.115
+        draw.ellipse([gx - gr, gy - gr, gx + gr, gy + gr],
+                     fill=(219, 234, 254), outline=ink, width=lw + 2)
+        draw.line([gx + gr * 0.7, gy + gr * 0.7, gx + gr * 1.45, gy + gr * 1.45],
+                  fill=ink, width=lw + 3)
+    elif prop == "bulb":
+        bx, by = cx, top - h * 0.115
+        br = h * 0.072
+        draw.ellipse([bx - br, by - br, bx + br, by + br], fill=GOLD, outline=ink,
+                     width=max(4, lw - 1))
+        for k in range(8):
+            ang = 2 * math.pi * k / 8
+            x1 = bx + (br + 6) * math.cos(ang)
+            y1 = by + (br + 6) * math.sin(ang)
+            x2 = bx + (br + h * 0.035) * math.cos(ang)
+            y2 = by + (br + h * 0.035) * math.sin(ang)
+            draw.line([x1, y1, x2, y2], fill=GOLD, width=max(4, lw - 1))
+        draw.rectangle([bx - br * 0.45, by + br * 0.95, bx + br * 0.45,
+                        by + br * 1.45], fill=SUBINK)
+    elif prop in ("question_mark", "exclamation"):
+        txt = "?" if prop == "question_mark" else "!"
+        col = GOLD if prop == "question_mark" else RED
+        f = get_font(int(h * 0.36), "black")
+        draw.text((cx + r + h * 0.03, top - h * 0.06), txt, font=f, fill=col,
+                  stroke_width=max(2, int(h * 0.008)), stroke_fill=WHITE)
+    elif prop == "sweat":
+        sx, sy = cx + r * 0.95, top + r * 0.25
+        sr = h * 0.045
+        draw.polygon([(sx, sy - sr * 1.5), (sx - sr * 0.8, sy + sr * 0.4),
+                      (sx + sr * 0.8, sy + sr * 0.4)], fill=(125, 211, 252))
+        draw.ellipse([sx - sr * 0.8, sy, sx + sr * 0.8, sy + sr * 1.4],
+                     fill=(125, 211, 252))
+
+
+def _reveal(scene, total, default=None):
+    try:
+        r = int(scene.get("reveal") or (default if default is not None else total))
+    except (TypeError, ValueError):
+        r = total
+    return max(1, min(r, total)) if total > 0 else 0
+
+
+# ---------------------------------------------------------------- パターンA: 4コマ
+def draw_comic(draw, scene):
+    panels = scene.get("panels") or []
+    while len(panels) < 4:
+        panels.append({"bubble": "", "pose": "explain", "prop": "none"})
+    shown = _reveal(scene, 4)
+    gx, gy = MARGIN, 215
+    gw, gh = WIDTH - 2 * MARGIN, 740
+    gap = 28
+    pw, ph = (gw - gap) // 2, (gh - gap) // 2
+    for i, panel in enumerate(panels[:4]):
+        x = gx + (i % 2) * (pw + gap)
+        y = gy + (i // 2) * (ph + gap)
+        if i >= shown:
+            draw.rounded_rectangle([x, y, x + pw, y + ph], radius=18,
+                                   fill=SOFT, outline=(203, 213, 225), width=5)
+            f = get_font(90, "black")
+            num = str(i + 1)
+            w = text_w(draw, num, f)
+            draw.text((x + (pw - w) / 2, y + ph / 2 - 60), num, font=f,
+                      fill=(203, 213, 225))
+            continue
+        draw.rounded_rectangle([x, y, x + pw, y + ph], radius=18,
+                               fill=WHITE, outline=INK, width=7)
+        # 吹き出し
+        bubble = str(panel.get("bubble") or "")
+        if bubble:
+            font, lines, size = fit_text(draw, bubble, pw - 90, 3, 42, 24, "bold")
+            bh = len(lines) * int(size * 1.3) + 26
+            draw.rounded_rectangle([x + 26, y + 22, x + pw - 26, y + 22 + bh],
+                                   radius=16, fill=CREAM, outline=INK, width=4)
+            ty = y + 34
+            for line in lines:
+                w = text_w(draw, line, font)
+                draw.text((x + (pw - w) / 2, ty), line, font=font, fill=INK)
+                ty += int(size * 1.3)
+            tail_x = x + pw // 2
+            draw.polygon([(tail_x - 16, y + 22 + bh), (tail_x + 16, y + 22 + bh),
+                          (tail_x, y + 22 + bh + 22)], fill=CREAM, outline=INK)
+            fig_top = y + 22 + bh + 26
+        else:
+            fig_top = y + 30
+        fig_h = (y + ph - 18) - fig_top
+        if fig_h > 90:
+            draw_stick(draw, x + pw // 2, fig_top, fig_h,
+                       panel.get("pose", "explain"), panel.get("prop", "none"))
+
+
+# ---------------------------------------------------------------- パターンB: A vs B
+def draw_ab(draw, scene):
+    y0, y1 = 215, 955
+    sides = [
+        (MARGIN, str(scene.get("a_label") or "A"), BLUE, WHITE,
+         scene.get("a_pose", "think"), "a"),
+        (1002, str(scene.get("b_label") or "B"), GOLD, INK,
+         scene.get("b_pose", "idea"), "b"),
+    ]
+    points = (scene.get("compare_points") or [])[:4]
+    shown = _reveal(scene, len(points) if points else 1)
+    for x0, label, band, band_text, pose, key in sides:
+        x1 = x0 + 818
+        draw.rounded_rectangle([x0, y0, x1, y1], radius=22, fill=WHITE,
+                               outline=INK, width=6)
+        draw.rounded_rectangle([x0, y0, x1, y0 + 86], radius=22, fill=band)
+        draw.rectangle([x0, y0 + 60, x1, y0 + 86], fill=band)
+        f = get_font(46, "xbold")
+        font, lines, _ = fit_text(draw, label, 760, 1, 46, 28, "xbold")
+        w = text_w(draw, lines[0], font)
+        draw.text((x0 + (818 - w) / 2, y0 + 16), lines[0], font=font, fill=band_text)
+        draw_stick(draw, x0 + 409, y0 + 108, 185, pose, "none")
+        py = y0 + 330
+        for j, pt in enumerate(points):
+            if j >= shown:
+                break
+            lab = str(pt.get("label", ""))
+            val = str(pt.get(key, ""))
+            draw.line([x0 + 44, py - 12, x1 - 44, py - 12],
+                      fill=(226, 232, 240), width=3)
+            f_lab = get_font(30, "bold")
+            draw.text((x0 + 44, py), lab, font=f_lab, fill=SUBINK)
+            vfont, vlines, vsize = fit_text(draw, val, 730, 2, 42, 26, "xbold")
+            vy = py + 40
+            for line in vlines:
+                draw.text((x0 + 44, vy), line, font=vfont, fill=INK)
+                vy += int(vsize * 1.25)
+            py = vy + 16
+    # VS バッジ
+    cx, cy = WIDTH // 2, 560
+    draw.ellipse([cx - 56, cy - 56, cx + 56, cy + 56], fill=RED, outline=WHITE, width=6)
+    f_vs = get_font(52, "black")
+    w = text_w(draw, "VS", f_vs)
+    draw.text((cx - w / 2, cy - 38), "VS", font=f_vs, fill=WHITE)
+
+
+# ---------------------------------------------------------------- パターンC: 謎解き図解
+def draw_flow_light(draw, scene, box, steps_mode=False):
+    x0, y0, x1, y1 = box
+    items = [str(v) for v in (scene.get("items") or [])][:5]
+    if not items:
+        items = ["要素1", "要素2", "要素3"]
+    n = len(items)
+    shown = _reveal(scene, n)
+    gap = 52
+    bh = min(120, (y1 - y0 - gap * (n - 1)) // n)
+    total_h = bh * n + gap * (n - 1)
+    y = y0 + (y1 - y0 - total_h) // 2
+    f_num = get_font(42, "black")
+    for i, label in enumerate(items[:shown]):
+        latest = (i == shown - 1)
+        outline = GOLD if latest else BLUE
+        fill = (254, 243, 199) if latest else WHITE
+        tx0 = x0
+        if steps_mode:
+            cx, cy = x0 + 42, y + bh // 2
+            draw.ellipse([cx - 38, cy - 38, cx + 38, cy + 38],
+                         fill=GOLD if latest else BLUE)
+            num = str(i + 1)
+            w = text_w(draw, num, f_num)
+            draw.text((cx - w / 2, cy - 29), num, font=f_num, fill=WHITE)
+            tx0 = x0 + 104
+        draw.rounded_rectangle([tx0, y, x1, y + bh], radius=18,
+                               fill=fill, outline=outline, width=5 if latest else 4)
+        font, lines, size = fit_text(draw, label, (x1 - tx0) - 56, 2, 44, 26, "xbold")
+        ty = y + (bh - len(lines) * int(size * 1.28)) // 2
+        for line in lines:
+            w = text_w(draw, line, font)
+            draw.text((tx0 + ((x1 - tx0) - w) / 2, ty), line, font=font, fill=INK)
+            ty += int(size * 1.28)
+        if i < shown - 1:
+            ax = (tx0 + x1) // 2
+            ay = y + bh + 6
+            draw.line([ax, ay, ax, ay + gap - 12], fill=GOLD, width=7)
+            draw.polygon([(ax - 13, ay + gap - 12), (ax + 13, ay + gap - 12),
+                          (ax, ay + gap + 2)], fill=GOLD)
+        y += bh + gap
+
+
+def draw_number_light(draw, scene, box):
+    x0, y0, x1, y1 = box
+    nums = (scene.get("numbers") or [])[:3]
+    if not nums:
+        nums = [{"value": "――", "label": ""}]
+    shown = _reveal(scene, len(nums))
+    block_h = (y1 - y0) // len(nums)
+    for i, item in enumerate(nums[:shown]):
+        by = y0 + i * block_h
+        value = str(item.get("value", ""))
+        font, lines, size = fit_text(draw, value, x1 - x0 - 40, 1, 148, 46, "black")
+        w = text_w(draw, lines[0], font)
+        draw.text((x0 + ((x1 - x0) - w) / 2, by + 10), lines[0], font=font,
+                  fill=RED, stroke_width=2, stroke_fill=INK)
+        label = str(item.get("label", ""))
+        if label:
+            f_lab = get_font(40, "bold")
+            w = text_w(draw, label, f_lab)
+            draw.text((x0 + ((x1 - x0) - w) / 2, by + size + 30), label,
+                      font=f_lab, fill=INK)
+        if i < shown - 1:
+            draw.line([x0 + 60, by + block_h - 6, x1 - 60, by + block_h - 6],
+                      fill=(226, 232, 240), width=3)
+
+
+def draw_map_light(draw, scene, box, theme_seed=""):
+    x0, y0, x1, y1 = box
+    rng = random.Random(hash(theme_seed) & 0xFFFFFFFF)
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    rx, ry = (x1 - x0) // 2 - 26, (y1 - y0) // 2 - 26
+    pts = []
+    for k in range(14):
+        ang = 2 * math.pi * k / 14
+        jitter = rng.uniform(0.78, 1.0)
+        pts.append((cx + rx * jitter * math.cos(ang),
+                    cy + ry * jitter * math.sin(ang)))
+    draw.polygon(pts, fill=(219, 234, 254), outline=BLUE, width=4)
+    river = [(x0 + 36 + (x1 - x0 - 72) * t / 24,
+              cy + int(110 * math.sin(t / 3.4))) for t in range(25)]
+    draw.line(river, fill=BLUE, width=5)
+    points = [str(p) for p in (scene.get("map_points") or [])][:5]
+    shown = _reveal(scene, len(points))
+    f_pin = get_font(34, "bold")
+    for name in points[:shown]:
+        ang = rng.uniform(0, 2 * math.pi)
+        rad = rng.uniform(0.15, 0.62)
+        px_ = cx + int(rx * rad * math.cos(ang))
+        py_ = cy + int(ry * rad * math.sin(ang))
+        draw.ellipse([px_ - 16, py_ - 16, px_ + 16, py_ + 16],
+                     fill=RED, outline=WHITE, width=4)
+        draw.text((px_ + 24, py_ - 22), name, font=f_pin, fill=INK,
+                  stroke_width=4, stroke_fill=WHITE)
+
+
+def draw_chart_light(img, scene, box, workdir):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib import font_manager
+
+    font_path = _FONT_FILES.get("bold") or _FALLBACK_FONT
+    if font_path and not font_path.endswith(".ttc"):
+        try:
+            font_manager.fontManager.addfont(font_path)
+            plt.rcParams["font.family"] = font_manager.FontProperties(
+                fname=font_path).get_name()
+        except Exception as e:  # noqa: BLE001
+            log(f"警告: Matplotlib へのフォント登録に失敗: {e}")
+    labels = [str(v) for v in (scene.get("chart_labels") or [])][:8]
+    values = []
+    for v in (scene.get("chart_values") or [])[:8]:
+        try:
+            values.append(float(v))
+        except (TypeError, ValueError):
+            values.append(0.0)
+    if not labels or not values:
+        labels, values = ["データなし"], [0.0]
+    n = min(len(labels), len(values))
+    labels, values = labels[:n], values[:n]
+    fig, ax = plt.subplots(figsize=(8.8, 5.4), dpi=100)
+    fig.patch.set_alpha(0)
+    ax.set_facecolor("none")
+    colors = ["#f59e0b" if v == max(values) else "#2563eb" for v in values]
+    bars = ax.bar(labels, values, color=colors, edgecolor="none")
+    for bar, v in zip(bars, values):
+        ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height(),
+                f"{v:g}", ha="center", va="bottom", color="#1e293b", fontsize=14)
+    ax.tick_params(colors="#1e293b", labelsize=12)
+    for spine in ax.spines.values():
+        spine.set_color("#64748b")
+    ax.yaxis.grid(True, color="#e2e8f0", linewidth=0.8)
+    ax.set_axisbelow(True)
+    fig.tight_layout()
+    tmp = os.path.join(workdir, f"_chart_{abs(hash(tuple(labels))) % 99999}.png")
+    fig.savefig(tmp, transparent=True)
+    plt.close(fig)
+    from PIL import Image
+    chart = Image.open(tmp).convert("RGBA")
+    x0, y0, x1, y1 = box
+    chart.thumbnail((x1 - x0, y1 - y0))
+    img.paste(chart, (x0 + (x1 - x0 - chart.width) // 2,
+                      y0 + (y1 - y0 - chart.height) // 2), chart)
+
+
+def draw_statement_light(draw, scene, box):
+    x0, y0, x1, y1 = box
+    text = str(scene.get("statement") or scene.get("heading") or "")
+    font, lines, size = fit_text(draw, text, x1 - x0 - 56, 4, 80, 34, "black")
+    total_h = len(lines) * int(size * 1.3)
+    ty = y0 + (y1 - y0 - total_h) // 2
+    for line in lines:
+        w = text_w(draw, line, font)
+        draw.text((x0 + (x1 - x0 - w) / 2, ty), line, font=font, fill=INK)
+        ty += int(size * 1.3)
+    draw.rectangle([x0 + (x1 - x0) // 2 - 90, ty + 14,
+                    x0 + (x1 - x0) // 2 + 90, ty + 22], fill=GOLD)
+
+
+def draw_diagram(img, draw, scene, box, workdir, theme_seed=""):
+    dtype = (scene.get("diagram_type") or "flow").lower()
+    if dtype == "steps":
+        draw_flow_light(draw, scene, box, steps_mode=True)
+    elif dtype == "number":
+        draw_number_light(draw, scene, box)
+    elif dtype == "map":
+        draw_map_light(draw, scene, box, theme_seed)
+    elif dtype == "chart":
+        draw_chart_light(img, scene, box, workdir)
+    elif dtype == "text":
+        draw_statement_light(draw, scene, box)
+    else:
+        draw_flow_light(draw, scene, box, steps_mode=False)
+
+
+# ---------------------------------------------------------------- スライド
+SECTION_POSES = ["question", "think", "idea", "happy"]
+
+
+def draw_header(draw, scene, section_title, index, total):
+    """章バッジ＋大見出しの1ブロックだけのヘッダー。"""
+    draw.rectangle([0, 0, WIDTH, 10], fill=(226, 232, 240))
+    draw.rectangle([0, 0, int(WIDTH * (index + 1) / max(total, 1)), 10], fill=GOLD)
+    badge = f"第{scene.get('section', 0) + 1}章 {section_title}"
+    f_b = get_font(32, "bold")
+    bw = text_w(draw, badge, f_b) + 52
+    draw.rounded_rectangle([MARGIN, 34, MARGIN + bw, 92], radius=29, fill=INK)
+    draw.text((MARGIN + 26, 44), badge, font=f_b, fill=WHITE)
+    heading = str(scene.get("heading") or "")
+    font, lines, size = fit_text(draw, heading, WIDTH - 2 * MARGIN, 1, 72, 36, "black")
+    draw.text((MARGIN, 108), lines[0] if lines else "", font=font, fill=INK)
+
+
+def render_slide(scene, index, total, theme, section_title, out_path, workdir):
+    from PIL import ImageDraw
+    img = bg_image()
+    draw = ImageDraw.Draw(img, "RGBA")
+    draw_header(draw, scene, section_title, index, total)
+    vtype = (scene.get("visual_type") or "mystery_reveal").lower()
+    if vtype == "comic_4koma":
+        draw_comic(draw, scene)
+    elif vtype == "ab_comparison":
+        draw_ab(draw, scene)
+    else:
+        # mystery_reveal: 左に棒人間＋要点カード、右に図解パネル
+        draw_stick(draw, 420, 250, 360, scene.get("pose", "explain"),
+                   scene.get("prop", "none"))
+        emphasis = str(scene.get("emphasis") or "")
+        y = 650
+        if emphasis:
+            f_em = get_font(50, "black")
+            ew = text_w(draw, emphasis, f_em)
+            draw.rounded_rectangle([MARGIN, y, MARGIN + ew + 52, y + 80],
+                                   radius=16, fill=GOLD)
+            draw.text((MARGIN + 26, y + 9), emphasis, font=f_em, fill=INK)
+            y += 104
+        f_pt = get_font(38, "bold")
+        for point in (scene.get("points") or [])[:3]:
+            pfont, plines, psize = fit_text(draw, str(point), 640 - 100, 2, 38, 26, "bold")
+            card_h = len(plines) * 50 + 30
+            if y + card_h > 960:
+                break
+            draw.rounded_rectangle([MARGIN, y, 740, y + card_h], radius=16,
+                                   fill=WHITE, outline=INK, width=3)
+            draw.text((MARGIN + 24, y + 12), "▸", font=f_pt, fill=RED)
+            ty = y + 14
+            for line in plines:
+                draw.text((MARGIN + 72, ty), line, font=pfont, fill=INK)
+                ty += 50
+            y += card_h + 18
+        draw.rounded_rectangle([790, 215, WIDTH - MARGIN, 955], radius=24,
+                               fill=WHITE, outline=INK, width=4)
+        vtitle = str(scene.get("visual_title") or "")
+        if vtitle:
+            draw.text((830, 240), vtitle, font=get_font(38, "bold"), fill=BLUE)
+        draw_diagram(img, ImageDraw.Draw(img, "RGBA"), scene,
+                     (830, 315, WIDTH - MARGIN - 40, 920), workdir, theme)
+    img.save(out_path)
+
+
+def render_chapter_card(section_no, section_title, out_path):
+    from PIL import ImageDraw
+    img = bg_image()
+    draw = ImageDraw.Draw(img, "RGBA")
+    badge = f"第 {section_no} 章"
+    f_b = get_font(44, "bold")
+    bw = text_w(draw, badge, f_b) + 64
+    draw.rounded_rectangle([(WIDTH - bw) / 2, 330, (WIDTH + bw) / 2, 404],
+                           radius=37, fill=INK)
+    draw.text(((WIDTH - text_w(draw, badge, f_b)) / 2, 344), badge,
+              font=f_b, fill=WHITE)
+    font, lines, size = fit_text(draw, section_title, 1500, 2, 118, 46, "black")
+    y = 450
+    for line in lines:
+        w = text_w(draw, line, font)
+        draw.text(((WIDTH - w) / 2, y), line, font=font, fill=INK)
+        y += int(size * 1.3)
+    draw.rectangle([WIDTH // 2 - 110, y + 8, WIDTH // 2 + 110, y + 18], fill=GOLD)
+    pose = SECTION_POSES[(section_no - 1) % len(SECTION_POSES)]
+    draw_stick(draw, WIDTH // 2, y + 60, 240, pose,
+               "magnifier" if section_no == 1 else "none")
+    img.save(out_path)
+
+
+def render_thumbnail(data, out_path, workdir):
+    """サムネイル (1280x720): クリーム背景＋棒人間＋極太文字。"""
+    from PIL import ImageDraw
+    img = bg_image().resize((1280, 720))
+    draw = ImageDraw.Draw(img, "RGBA")
+    # 右側: 対比の丸背景＋棒人間
+    draw.ellipse([760, 90, 1240, 570], fill=(254, 243, 199), outline=GOLD, width=8)
+    draw_stick(draw, 1000, 150, 400, "question", "magnifier")
+    draw.text((54, 30), "日常の謎を徹底比較で解明！",
+              font=get_font(36, "bold"), fill=BLUE)
+    catch = str(data.get("catch") or data.get("title") or "")
+    font, lines, size = fit_text(draw, catch, 690, 3, 175, 60, "black")
+    y = 120
+    for line in lines:
+        draw.text((58, y + 7), line, font=font, fill=WHITE)
+        draw.text((54, y), line, font=font, fill=INK,
+                  stroke_width=7, stroke_fill=(0, 0, 0))
+        y += int(size * 1.2)
+    img.convert("RGB").save(out_path)
+
+
+# ---------------------------------------------------------------- Gemini 台本
 OUTLINE_PROMPT = """あなたはYouTube解説チャンネルの企画担当です。
-ジャンルは「日常の『なぜ？』× 地理・科学・インフラの仕組み深掘り解説」。
-人気解説チャンネル（なぜ研・チリノナゾ等）のような、知的好奇心を刺激する
-解説動画1本分の「企画（アウトライン）」を作成してください。
+コンセプトは「日常の謎を棒人間の4コマ寸劇 × A vs B徹底比較で解き明かす、
+ミステリー雑学解説動画」。日常の身近な疑問・地理・科学・社会の仕組みを解き明かし、
+「明日誰かに話したくなる雑学」を届けるチャンネルです。
 
 # 過去に扱ったテーマ（重なるテーマは絶対に避ける）
 {past_themes}
 
 # 要件
 - テーマは過去と重ならない新しいものを自分で選ぶこと
-- title: 視聴者が思わずクリックしたくなる自然な日本語タイトル。
-のような分類タグを先頭に付けないこと。
-意外性のある事実や数字を入れ、40〜60文字程度
-（例:「世界のネット通信の99%は宇宙ではなく『深海』を通っていた！海底ケーブルの凄すぎる仕組み」）
-- catch: サムネイル用のキャッチコピー（10〜14文字、インパクト重視）
-- chapters: 5〜6章。各章に title と summary（その章で語る内容、80文字程度）
-第1章は「常識を覆す問いかけ・意外な事実」で視聴者を惹きつける導入にすること。
-中盤は「なぜそうなるのか？（原因）→ 具体的なメカニズム → 意外な影響・豆知識」の流れ、
-最終章は納得感のある結論で締める構成にすること
-- hero: サムネイル背景用の図解。visual_type とそのデータ
-（flow/steps なら items、number なら numbers、map なら map_points、compare なら compare）
+- title: 自然でクリックしたくなる日本語タイトル（40〜60文字）。
+のような分類タグや、「｜満率3%」のような意味不明な造語・
+数値タグは絶対に入れないこと。
+例:「なぜ水道水はそのまま飲めるのか？意外すぎる仕組みを徹底比較！」
+- catch: サムネイル用の衝撃の疑問文・キャッチ（10〜13文字）
+- sections: 必ず4つの部構成。各部に title（短い章タイトル）と summary（内容要約80文字程度）
+第1部=導入（棒人間の4コマ寸劇で日常の素朴な疑問・違和感を提示）
+第2部=A vs B徹底比較（世間の思い込み vs 実際の真実、方式A vs 方式B のギャップ）
+第3部=謎解きの核心（なぜそうなるのかのメカニズム解明）
+第4部=結び（明日誰かに話したくなる豆知識と納得感のある結論）
 
 # 出力形式（JSONのみ。前置き不要）
 {{
 "theme": "テーマ（短い題名）",
 "title": "動画タイトル",
-"catch": "サムネイル用キャッチ（10〜14文字）",
+"catch": "サムネイル用キャッチ（10〜13文字）",
 "description": "概要欄の文章（300文字程度）",
 "tags": ["タグ1", "タグ2", "タグ3", "タグ4", "タグ5"],
-"chapters": [{{"title": "章タイトル", "summary": "章の内容要約"}}],
-"hero": {{"visual_type": "number", "visual_title": "", "items": [],
-"compare": [], "numbers": [{{"value": "99%", "label": "海底ケーブル経由の通信"}}],
-"map_points": [], "chart_labels": [], "chart_values": []}}
+"sections": [
+{{"title": "導入の章タイトル", "summary": "内容要約"}},
+{{"title": "比較の章タイトル", "summary": "内容要約"}},
+{{"title": "謎解きの章タイトル", "summary": "内容要約"}},
+{{"title": "結びの章タイトル", "summary": "内容要約"}}
+]
 }}
 """
 
-CHAPTER_PROMPT = """あなたはYouTube解説チャンネルの脚本担当です。
+SECTION_GUIDES = {
+0: """この部はだけで構成します。
+- 4コマ漫画を2セット作ること。1セット = 4シーンで、各シーンの panels は
+まったく同じ4コマの内容にし、reveal を 1,2,3,4 と増やすこと
+- panels の各コマ: bubble（短いセリフ、20文字以内）、pose、prop を指定
+- 1コマ目=日常の素朴な疑問・違和感、2コマ目=思い込みや予想、
+3コマ目=違和感の深まり、4コマ目=「あっ！」と気づく瞬間、の流れにすること
+- visual_type は全シーン "comic_4koma\"""",
+1: """この部はだけで構成します。
+- visual_type は全シーン "ab_comparison"
+- a_label（例: 世間のイメージ / 従来の方式）と b_label（例: 実際の仕組み / 新しい方式）を決めること
+- compare_points は3〜4項目（label と a と b の内容）。
+同じ比較が続くシーンでは compare_points を同じにし、reveal を 1,2,3… と増やすこと。
+比較の切り口が変わる場面では新しい compare_points にして reveal を 1 に戻すこと
+- a_pose / b_pose で両側の棒人間の表情も付けること""",
+2: """この部はだけで構成します。
+- visual_type は全シーン "mystery_reveal"
+- diagram_type は flow（因果フロー）/ steps（手順・年表）/ number（数値強調）/
+map（位置関係）/ chart（データ）/ text（大きな一文）から内容に合うものを選ぶこと
+- 同じ図解が続く場面ではデータ（items / numbers / map_points 等）を同じにし、
+reveal を 1,2,3… と増やすこと
+- pose は think → point → idea のように探究の深まりに合わせて変えること
+- 重要な数字やキーワードは emphasis に入れること""",
+3: """この部はです。visual_type は全シーン "mystery_reveal"。
+- 明日誰かに話したくなる豆知識を2〜3個紹介し、最後は納得感のある結論の一文で締めること
+- diagram_type は number や text を中心に。pose は happy や smug を使うこと""",
+}
+
+SECTION_PROMPT = """あなたはYouTube解説チャンネルの脚本担当です。
 テーマ『{theme}』（動画タイトル: {title}）の台本のうち、
-第{no}章「{chapter_title}」のシーンを作成してください。
+第{no}部「{section_title}」のシーンを作成してください。
 
-# 章の内容
-{chapter_summary}
+# この部の内容
+{section_summary}
 
-# これまでの章（重複させないこと）
-{previous}
+# この部の作り方
+{guide}
 
-# 要件
-- シーン数は {count} シーン
-- 1シーン = ナレーション1〜2文（30〜45文字）。動画全体では約{total_scenes}シーンになる分量です
-- 落ち着いた丁寧な語り口。ただし第1章の最初の6シーンは、常識を覆す問いかけや
-意外な事実を提示して視聴者を強く惹きつけること
-- 図解 (visual_type) は内容に合うものを選ぶこと:
-flow=因果関係や仕組みの流れ / steps=手順・年表 / compare=2項目の比較 /
-number=数値の強調 / map=場所や位置関係 / chart=数値データの棒グラフ / text=大きな一文
-- 同じ図解が連続する場面では、items / numbers / map_points 等の
-データを同じにし、reveal（表示する要素数）を 1, 2, 3… と1つずつ増やすこと。
-新しい図解に切り替わるシーンでは reveal を 1 に戻すこと
-- narration は通常の漢字表記、tts は読み上げ専用（難読語・固有名詞・英数字は
-読み間違えない表記に直す）
+# 共通ルール
+- シーン数は {count} シーン（1シーン = ナレーション1〜2文、約4〜6秒）
+- heading: そのシーンの大見出し（18文字以内）
+- display_text: 字幕表示用の通常の漢字まじり日本語（1〜2文、30〜50文字）
+- tts_text: 読み上げ専用テキスト。誤読されやすい熟語・専門用語・固有名詞・単位は
+すべてひらがな・カタカナに開くこと
+（例:「老朽化した配水管」→「ろうきゅうかした はいすいかん」）
+- 語り口は少しミステリアスでワクワクする「謎解き・探究風」
+（例:「実はそこには、誰も気づかない意外なカラクリが隠されていたのです…」
+「一見すると不思議ですが、比べてみると驚くべき違いが見えてきます」）
+- pose の候補: question（疑問）/ surprise（驚き）/ idea（閃き）/ smug（納得・ドヤ顔）/
+troubled（困り顔）/ point（指差し）/ think（考える）/ happy（笑顔）/
+explain（解説）/ shock（衝撃）
+- prop の候補: none / magnifier（虫眼鏡）/ bulb（ひらめき電球）/
+question_mark（？）/ exclamation（！）/ sweat（汗）
 
-{scene_schema}
+# シーンの形式
+{{
+"heading": "大見出し（18文字以内）",
+"visual_type": "comic_4koma | ab_comparison | mystery_reveal",
+"panels": [{{"bubble": "セリフ", "pose": "question", "prop": "question_mark"}}],
+"reveal": 1,
+"a_label": "", "b_label": "", "a_pose": "think", "b_pose": "idea",
+"compare_points": [{{"label": "項目", "a": "Aの内容", "b": "Bの内容"}}],
+"pose": "think", "prop": "none",
+"points": ["要点カード（25文字以内）"],
+"emphasis": "強調する数字・語（10文字以内）",
+"diagram_type": "flow", "visual_title": "図解タイトル",
+"items": [], "numbers": [{{"value": "数値", "label": "説明"}}],
+"map_points": [], "chart_labels": [], "chart_values": [], "statement": "",
+"display_text": "字幕用テキスト",
+"tts_text": "よみあげようテキスト"
+}}
 
 # 出力形式（JSONのみ。前置き不要）
 {{"scenes": [シーンの配列]}}
 """
+
+SECTION_COUNTS = {0: 8, 1: 28, 2: 44, 3: 12}
 
 
 def _gemini_json(client, prompt):
@@ -365,7 +957,7 @@ def _gemini_json(client, prompt):
 
 
 def generate_script(past_themes):
-    """企画（アウトライン）＋章ごとのシーン生成で台本を組み立てる。"""
+    """企画（アウトライン）＋部ごとのシーン生成で台本を組み立てる。"""
     from google import genai
 
     api_key = os.environ.get("GEMINI_API_KEY")
@@ -375,395 +967,37 @@ def generate_script(past_themes):
 
     past = "\n".join(f"- {t}" for t in past_themes) if past_themes else "（まだありません）"
     data = _gemini_json(client, OUTLINE_PROMPT.format(past_themes=past))
-    chapters = data.get("chapters") or []
-    if not data.get("title") or len(chapters) < 3:
-        fail("Gemini の企画出力に title / chapters が不足しています")
-    log(f"企画完了: テーマ『{data.get('theme')}』 章 {len(chapters)}")
+    sections = data.get("sections") or []
+    if not data.get("title") or len(sections) < 4:
+        fail("Gemini の企画出力に title / sections が不足しています")
+    log(f"企画完了: テーマ『{data.get('theme')}』 部 {len(sections)}")
 
-    per_chapter = max(12, min(20, SCENE_MAX // max(len(chapters), 1)))
     scenes = []
-    previous = "（なし）"
-    for i, ch in enumerate(chapters):
-        prompt = CHAPTER_PROMPT.format(
+    for i, sec in enumerate(sections[:4]):
+        prompt = SECTION_PROMPT.format(
             theme=data.get("theme", ""), title=data.get("title", ""),
-            no=i + 1, chapter_title=ch.get("title", ""),
-            chapter_summary=ch.get("summary", ""), previous=previous,
-            count=per_chapter, total_scenes=per_chapter * len(chapters),
-            scene_schema=SCENE_SCHEMA)
+            no=i + 1, section_title=sec.get("title", ""),
+            section_summary=sec.get("summary", ""),
+            guide=SECTION_GUIDES.get(i, SECTION_GUIDES[2]),
+            count=SECTION_COUNTS.get(i, 16))
         part = _gemini_json(client, prompt)
         got = part.get("scenes") or []
         for s in got:
-            s["chapter"] = i
+            s["section"] = i
         scenes.extend(got)
-        log(f"第{i + 1}章『{ch.get('title', '')}』: {len(got)} シーン")
-        heads = "、".join(s.get("heading", "") for s in got[:5])
-        previous = f"第{i + 1}章「{ch.get('title', '')}」: {ch.get('summary', '')}（見出し例: {heads}）"
+        log(f"第{i + 1}部『{sec.get('title', '')}』: {len(got)} シーン")
 
     data["scenes"] = scenes
-    total_chars = sum(len(s.get("narration", "")) for s in scenes)
-    log(f"台本生成完了: シーン {len(scenes)} / ナレーション合計 {total_chars} 文字")
+    total_chars = sum(len(s.get("display_text", "")) for s in scenes)
+    log(f"台本生成完了: シーン {len(scenes)} / 表示テキスト合計 {total_chars} 文字")
     if not (SCENE_MIN <= len(scenes) <= SCENE_MAX + 20):
         log(f"警告: シーン数が目安 ({SCENE_MIN}〜{SCENE_MAX}) から外れています")
-    if not (NARR_MIN - 600 <= total_chars <= NARR_MAX + 600):
-        log(f"警告: ナレーション総文字数が目安 ({NARR_MIN}〜{NARR_MAX}) から外れています")
     return data
-
-
-# ---------------------------------------------------------------- 図解描画（右カラム）
-def _reveal(scene, total):
-    """差分描画: 表示する要素数。未指定なら全部表示。"""
-    try:
-        r = int(scene.get("reveal") or total)
-    except (TypeError, ValueError):
-        r = total
-    return max(1, min(r, total)) if total > 0 else 0
-
-
-def draw_flow(draw, scene, box, steps_mode=False):
-    x0, y0, x1, y1 = box
-    items = [str(v) for v in (scene.get("items") or [])][:5]
-    if not items:
-        items = ["要素1", "要素2", "要素3"]
-    n = len(items)
-    shown = _reveal(scene, n)
-    gap = 52
-    bh = min(128, (y1 - y0 - gap * (n - 1)) // n)
-    total_h = bh * n + gap * (n - 1)
-    y = y0 + (y1 - y0 - total_h) // 2
-    f_num = get_font(44, "black")
-    for i, label in enumerate(items[:shown]):
-        latest = (i == shown - 1)
-        outline = GOLD if latest else CYAN
-        width = 6 if latest else 3
-        tx0 = x0
-        if steps_mode:
-            cx, cy = x0 + 44, y + bh // 2
-            draw.ellipse([cx - 40, cy - 40, cx + 40, cy + 40],
-                         fill=GOLD if latest else PANEL, outline=outline, width=4)
-            num = str(i + 1)
-            w = text_w(draw, num, f_num)
-            draw.text((cx - w / 2, cy - 30), num, font=f_num,
-                      fill=DARK if latest else TEXT)
-            tx0 = x0 + 110
-        draw.rounded_rectangle([tx0, y, x1, y + bh], radius=20,
-                               fill=PANEL, outline=outline, width=width)
-        font, lines, _ = fit_text(draw, label, (x1 - tx0) - 60, 2, 46, 28, "xbold")
-        ty = y + (bh - len(lines) * int(46 * 1.25)) // 2
-        for line in lines:
-            w = text_w(draw, line, font)
-            draw.text((tx0 + ((x1 - tx0) - w) / 2, ty), line, font=font, fill=TEXT)
-            ty += int(46 * 1.25)
-        if i < shown - 1:
-            ax = (tx0 + x1) // 2
-            ay = y + bh + 6
-            draw.line([ax, ay, ax, ay + gap - 12], fill=GOLD, width=7)
-            draw.polygon([(ax - 13, ay + gap - 12), (ax + 13, ay + gap - 12),
-                          (ax, ay + gap + 2)], fill=GOLD)
-        y += bh + gap
-
-
-def draw_compare(draw, scene, box):
-    x0, y0, x1, y1 = box
-    cards = (scene.get("compare") or [])[:2]
-    while len(cards) < 2:
-        cards.append({"label": "―", "value": "―", "note": ""})
-    shown = _reveal(scene, 2)
-    gap = 36
-    cw = (x1 - x0 - gap) // 2
-    ch = min(430, y1 - y0)
-    cy = y0 + (y1 - y0 - ch) // 2
-    for i, card in enumerate(cards):
-        cx = x0 + i * (cw + gap)
-        if i >= shown:
-            draw.rounded_rectangle([cx, cy, cx + cw, cy + ch], radius=24,
-                                   outline=PANEL_LINE, width=3)
-            continue
-        draw.rounded_rectangle([cx, cy, cx + cw, cy + ch], radius=24,
-                               fill=PANEL, outline=CYAN if i == 0 else GOLD, width=4)
-        f_lab = get_font(38, "bold")
-        lab = str(card.get("label", ""))
-        w = text_w(draw, lab, f_lab)
-        draw.text((cx + (cw - w) / 2, cy + 30), lab, font=f_lab, fill=CYAN)
-        font, lines, _ = fit_text(draw, str(card.get("value", "")),
-                                  cw - 50, 3, 58, 30, "xbold")
-        ty = cy + 110
-        for line in lines:
-            w = text_w(draw, line, font)
-            draw.text((cx + (cw - w) / 2, ty), line, font=font, fill=TEXT)
-            ty += 68
-        note = str(card.get("note", ""))
-        if note:
-            f_note = get_font(30, "regular")
-            for line in wrap_text(draw, note, f_note, cw - 50)[:2]:
-                w = text_w(draw, line, f_note)
-                draw.text((cx + (cw - w) / 2, cy + ch - 88), line,
-                          font=f_note, fill=SUBTEXT)
-    if shown >= 2:
-        cx, cy2 = (x0 + x1) // 2, cy + ch // 2
-        draw.ellipse([cx - 38, cy2 - 38, cx + 38, cy2 + 38], fill=GOLD)
-        f_vs = get_font(36, "black")
-        w = text_w(draw, "VS", f_vs)
-        draw.text((cx - w / 2, cy2 - 26), "VS", font=f_vs, fill=DARK)
-
-
-def draw_number(draw, scene, box):
-    x0, y0, x1, y1 = box
-    nums = (scene.get("numbers") or [])[:3]
-    if not nums:
-        nums = [{"value": "――", "label": ""}]
-    shown = _reveal(scene, len(nums))
-    block_h = (y1 - y0) // len(nums)
-    for i, item in enumerate(nums[:shown]):
-        by = y0 + i * block_h
-        value = str(item.get("value", ""))
-        font, lines, size = fit_text(draw, value, x1 - x0 - 40, 1, 150, 48, "black")
-        w = text_w(draw, lines[0], font)
-        draw.text((x0 + ((x1 - x0) - w) / 2, by + 8), lines[0],
-                  font=font, fill=GOLD, stroke_width=3, stroke_fill=DARK)
-        label = str(item.get("label", ""))
-        if label:
-            f_lab = get_font(40, "bold")
-            w = text_w(draw, label, f_lab)
-            draw.text((x0 + ((x1 - x0) - w) / 2, by + size + 26), label,
-                      font=f_lab, fill=TEXT)
-        if i < shown - 1:
-            draw.line([x0 + 60, by + block_h - 6, x1 - 60, by + block_h - 6],
-                      fill=PANEL_LINE, width=3)
-
-
-def draw_map(draw, scene, box, theme_seed=""):
-    x0, y0, x1, y1 = box
-    rng = random.Random(hash(theme_seed) & 0xFFFFFFFF)
-    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
-    rx, ry = (x1 - x0) // 2 - 30, (y1 - y0) // 2 - 30
-    pts = []
-    for k in range(14):
-        ang = 2 * math.pi * k / 14
-        jitter = rng.uniform(0.78, 1.0)
-        pts.append((cx + rx * jitter * math.cos(ang),
-                    cy + ry * jitter * math.sin(ang)))
-    draw.polygon(pts, fill=(23, 52, 84), outline=CYAN, width=4)
-    river = [(x0 + 40 + (x1 - x0 - 80) * t / 24,
-              cy + int(120 * math.sin(t / 3.4))) for t in range(25)]
-    draw.line(river, fill=CYAN, width=5)
-    points = [str(p) for p in (scene.get("map_points") or [])][:5]
-    shown = _reveal(scene, len(points))
-    f_pin = get_font(34, "bold")
-    for i, name in enumerate(points[:shown]):
-        ang = rng.uniform(0, 2 * math.pi)
-        rad = rng.uniform(0.15, 0.62)
-        px_ = cx + int(rx * rad * math.cos(ang))
-        py_ = cy + int(ry * rad * math.sin(ang))
-        draw.ellipse([px_ - 17, py_ - 17, px_ + 17, py_ + 17],
-                     fill=GOLD, outline=(255, 255, 255), width=4)
-        draw.text((px_ + 26, py_ - 22), name, font=f_pin, fill=TEXT,
-                  stroke_width=4, stroke_fill=DARK)
-
-
-def draw_chart(img, scene, box, workdir):
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    from matplotlib import font_manager
-
-    font_path = _FONT_FILES.get("bold") or _FALLBACK_FONT
-    if font_path and not font_path.endswith(".ttc"):
-        try:
-            font_manager.fontManager.addfont(font_path)
-            plt.rcParams["font.family"] = font_manager.FontProperties(
-                fname=font_path).get_name()
-        except Exception as e:  # noqa: BLE001
-            log(f"警告: Matplotlib へのフォント登録に失敗: {e}")
-    labels = [str(v) for v in (scene.get("chart_labels") or [])][:8]
-    values = []
-    for v in (scene.get("chart_values") or [])[:8]:
-        try:
-            values.append(float(v))
-        except (TypeError, ValueError):
-            values.append(0.0)
-    if not labels or not values:
-        labels, values = ["データなし"], [0.0]
-    n = min(len(labels), len(values))
-    labels, values = labels[:n], values[:n]
-    fig, ax = plt.subplots(figsize=(8.6, 5.6), dpi=100)
-    fig.patch.set_alpha(0)
-    ax.set_facecolor("none")
-    colors = [GOLD and "#facc15" if v == max(values) else "#38bdf8" for v in values]
-    bars = ax.bar(labels, values, color=colors, edgecolor="none")
-    for bar, v in zip(bars, values):
-        ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height(),
-                f"{v:g}", ha="center", va="bottom", color="white", fontsize=14)
-    ax.tick_params(colors="white", labelsize=12)
-    for spine in ax.spines.values():
-        spine.set_color("#94a3b8")
-    ax.yaxis.grid(True, color="#334155", linewidth=0.6)
-    ax.set_axisbelow(True)
-    fig.tight_layout()
-    tmp = os.path.join(workdir, f"_chart_{abs(hash(tuple(labels))) % 99999}.png")
-    fig.savefig(tmp, transparent=True)
-    plt.close(fig)
-    from PIL import Image
-    chart = Image.open(tmp).convert("RGBA")
-    x0, y0, x1, y1 = box
-    chart.thumbnail((x1 - x0, y1 - y0))
-    img.paste(chart, (x0 + (x1 - x0 - chart.width) // 2,
-                      y0 + (y1 - y0 - chart.height) // 2), chart)
-
-
-def draw_statement(draw, scene, box):
-    x0, y0, x1, y1 = box
-    text = str(scene.get("statement") or scene.get("heading") or "")
-    font, lines, size = fit_text(draw, text, x1 - x0 - 60, 4, 84, 36, "black")
-    total_h = len(lines) * int(size * 1.3)
-    ty = y0 + (y1 - y0 - total_h) // 2
-    for line in lines:
-        w = text_w(draw, line, font)
-        draw.text((x0 + (x1 - x0 - w) / 2, ty), line, font=font, fill=TEXT,
-                  stroke_width=2, stroke_fill=DARK)
-        ty += int(size * 1.3)
-    draw.rectangle([x0 + (x1 - x0) // 2 - 90, ty + 16,
-                    x0 + (x1 - x0) // 2 + 90, ty + 24], fill=GOLD)
-
-
-def draw_visual(img, draw, scene, box, workdir, theme_seed=""):
-    dtype = (scene.get("visual_type") or "text").lower()
-    if dtype == "flow":
-        draw_flow(draw, scene, box, steps_mode=False)
-    elif dtype == "steps":
-        draw_flow(draw, scene, box, steps_mode=True)
-    elif dtype == "compare":
-        draw_compare(draw, scene, box)
-    elif dtype == "number":
-        draw_number(draw, scene, box)
-    elif dtype == "map":
-        draw_map(draw, scene, box, theme_seed)
-    elif dtype == "chart":
-        draw_chart(img, scene, box, workdir)
-    else:
-        draw_statement(draw, scene, box)
-    return dtype
-
-
-# ---------------------------------------------------------------- スライド
-def render_slide(scene, index, total, theme, chapter_title, out_path, workdir):
-    """2カラムスライド (1920x1080)。字幕は焼かない（SRTで後付け）。"""
-    from PIL import ImageDraw
-    img = bg_image()
-    draw = ImageDraw.Draw(img, "RGBA")
-
-    # 進行バー
-    draw.rectangle([0, 0, WIDTH, 10], fill=(30, 41, 59))
-    draw.rectangle([0, 0, int(WIDTH * (index + 1) / max(total, 1)), 10], fill=GOLD)
-
-    # ヘッダー
-    f_head = get_font(30, "bold")
-    draw.text((MARGIN, 34), theme, font=f_head, fill=SUBTEXT)
-    counter = f"{index + 1} / {total}"
-    w = text_w(draw, counter, f_head)
-    draw.text((WIDTH - MARGIN - w, 34), counter, font=f_head, fill=SUBTEXT)
-
-    # 左カラム: 章ラベル
-    f_ch = get_font(32, "bold")
-    ch_label = f"第{scene.get('chapter', 0) + 1}章　{chapter_title}"
-    draw.text((MARGIN, 108), ch_label, font=f_ch, fill=CYAN)
-
-    # 左カラム: 見出し（自動縮小）
-    font, lines, size = fit_text(draw, scene.get("heading", ""),
-                                 780, 2, 68, 34, "black")
-    y = 158
-    for line in lines:
-        draw.text((MARGIN, y), line, font=font, fill=TEXT,
-                  stroke_width=2, stroke_fill=DARK)
-        y += int(size * 1.28)
-    draw.rectangle([MARGIN, y + 10, MARGIN + 150, y + 20], fill=GOLD)
-    y += 44
-
-    # 左カラム: 強調バッジ
-    emphasis = str(scene.get("emphasis") or "")
-    if emphasis:
-        f_em = get_font(52, "black")
-        ew = text_w(draw, emphasis, f_em)
-        draw.rounded_rectangle([MARGIN, y, MARGIN + ew + 56, y + 84],
-                               radius=18, fill=GOLD)
-        draw.text((MARGIN + 28, y + 10), emphasis, font=f_em, fill=DARK)
-        y += 118
-
-    # 左カラム: 要点カード
-    y = max(y + 10, 500)
-    f_pt = get_font(40, "bold")
-    for point in (scene.get("points") or [])[:3]:
-        pfont, plines, _ = fit_text(draw, str(point), 780 - 110, 2, 40, 28, "bold")
-        card_h = len(plines) * 52 + 36
-        if y + card_h > 950:
-            break
-        draw.rounded_rectangle([MARGIN, y, MARGIN + 780, y + card_h],
-                               radius=16, fill=PANEL, outline=PANEL_LINE, width=2)
-        draw.text((MARGIN + 28, y + 16), "▸", font=f_pt, fill=GOLD)
-        ty = y + 18
-        for line in plines:
-            draw.text((MARGIN + 78, ty), line, font=pfont, fill=TEXT)
-            ty += 52
-        y += card_h + 22
-
-    # 右カラム: 図解パネル
-    draw.rounded_rectangle([940, 150, WIDTH - MARGIN, 950], radius=24,
-                           fill=(17, 30, 54), outline=PANEL_LINE, width=2)
-    vtitle = str(scene.get("visual_title") or "")
-    if vtitle:
-        draw.text((980, 178), vtitle, font=get_font(38, "bold"), fill=CYAN)
-    draw_visual(img, ImageDraw.Draw(img, "RGBA"), scene,
-                (980, 250, WIDTH - MARGIN - 40, 910), workdir, theme)
-    img.save(out_path)
-
-
-def render_chapter_card(chapter_no, chapter_title, out_path):
-    from PIL import ImageDraw
-    img = bg_image()
-    draw = ImageDraw.Draw(img, "RGBA")
-    f_no = get_font(46, "bold")
-    label = f"第 {chapter_no} 章"
-    w = text_w(draw, label, f_no)
-    draw.text(((WIDTH - w) / 2, 400), label, font=f_no, fill=CYAN)
-    draw.rectangle([WIDTH // 2 - 110, 486, WIDTH // 2 + 110, 496], fill=GOLD)
-    font, lines, size = fit_text(draw, chapter_title, 1500, 2, 120, 48, "black")
-    y = 540
-    for line in lines:
-        w = text_w(draw, line, font)
-        draw.text(((WIDTH - w) / 2, y), line, font=font, fill=TEXT,
-                  stroke_width=3, stroke_fill=DARK)
-        y += int(size * 1.3)
-    img.save(out_path)
-
-
-def render_thumbnail(data, out_path, workdir):
-    """サムネイル (1280x720): 図解背景＋極太キャッチコピー。"""
-    from PIL import Image, ImageDraw
-    img = bg_image().resize((1280, 720))
-    draw = ImageDraw.Draw(img, "RGBA")
-    hero = data.get("hero") or {}
-    if hero:
-        draw_visual(img, draw, hero, (660, 90, 1240, 640), workdir,
-                    data.get("theme", ""))
-        overlay = Image.new("RGBA", (1280, 720), (2, 6, 23, 110))
-        img.paste(Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB"),
-                  (0, 0))
-        draw = ImageDraw.Draw(img, "RGBA")
-    draw.text((54, 34), "日常の『なぜ？』を深掘り解説",
-              font=get_font(38, "bold"), fill=GOLD)
-    catch = str(data.get("catch") or data.get("title") or "")
-    font, lines, size = fit_text(draw, catch, 1140, 3, 185, 60, "black")
-    y = 150
-    for line in lines:
-        draw.text((58, y + 8), line, font=font, fill=(0, 0, 0))
-        draw.text((54, y), line, font=font, fill=TEXT,
-                  stroke_width=6, stroke_fill=(0, 0, 0))
-        y += int(size * 1.22)
-    img.convert("RGB").save(out_path)
 
 
 # ---------------------------------------------------------------- 音声・動画
 def synthesize_tts(text, out_path):
-    """edge-tts でナレーションMP3を生成する（rate +12%）。"""
+    """edge-tts でナレーションMP3を生成する（rate +13%）。"""
     def _run():
         run_cmd([sys.executable, "-m", "edge_tts", "--voice", TTS_VOICE,
                  f"--rate={TTS_RATE}", "--text", text,
@@ -781,31 +1015,53 @@ def audio_duration(path):
     return float(proc.stdout.strip())
 
 
-def make_segment(slide_png, audio_mp3, out_path):
-    """静止スライド＋音声のセグメント（ズーム演出なし）。"""
+def make_se_files(workdir):
+    """効果音2種（ピコン/ポン）を生成してパスを返す。"""
+    pikon = os.path.join(workdir, "se_pikon.wav")
+    run_cmd(["ffmpeg", "-y",
+             "-f", "lavfi", "-i", "sine=frequency=1567.98:duration=0.07",
+             "-f", "lavfi", "-i", "sine=frequency=2093.00:duration=0.11",
+             "-filter_complex",
+             "[0:a][1:a]concat=n=2:v=0:a=1,volume=0.5,afade=t=out:st=0.08:d=0.1[a]",
+             "-map", "[a]", "-ar", "48000", pikon], label="効果音（ピコン）生成")
+    pon = os.path.join(workdir, "se_pon.wav")
+    run_cmd(["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=783.99:duration=0.16",
+             "-filter_complex", "[0:a]volume=0.55,afade=t=out:st=0:d=0.16[a]",
+             "-map", "[a]", "-ar", "48000", pon], label="効果音（ポン）生成")
+    return {"pikon": pikon, "pon": pon}
+
+
+def make_segment(slide_png, audio_mp3, out_path, se_path=None):
+    """静止スライド＋音声（＋任意で冒頭に効果音）のセグメント。"""
     duration = audio_duration(audio_mp3)
     total = duration + SCENE_PAD
-    run_cmd(["ffmpeg", "-y", "-loop", "1", "-i", slide_png, "-i", audio_mp3,
-             "-filter_complex", f"[1:a]apad=pad_dur={SCENE_PAD}[a]",
-             "-map", "0:v", "-map", "[a]",
-             "-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast",
-             "-crf", "20", "-pix_fmt", "yuv420p",
-             "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
-             "-t", f"{total:.3f}", out_path], label="ffmpeg セグメント生成")
+    cmd = ["ffmpeg", "-y", "-loop", "1", "-i", slide_png, "-i", audio_mp3]
+    if se_path:
+        cmd += ["-i", se_path]
+        filt = (f"[1:a]apad=pad_dur={SCENE_PAD}[n];[2:a]volume=0.5[se];"
+                "[n][se]amix=inputs=2:duration=first:dropout_transition=0[a]")
+    else:
+        filt = f"[1:a]apad=pad_dur={SCENE_PAD}[a]"
+    cmd += ["-filter_complex", filt, "-map", "0:v", "-map", "[a]",
+            "-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast",
+            "-crf", "20", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
+            "-t", f"{total:.3f}", out_path]
+    run_cmd(cmd, label="ffmpeg セグメント生成")
     return duration
 
 
 def make_chapter_segment(card_png, out_path, workdir):
-    """章タイトルカード (1.5秒) ＋軽い切り替え効果音のセグメント。"""
-    se_path = os.path.join(workdir, "se.wav")
+    """章タイトルカード (1.5秒) ＋切り替え効果音のセグメント。"""
+    se_path = os.path.join(workdir, "se_chapter.wav")
     if not os.path.exists(se_path):
         run_cmd(["ffmpeg", "-y",
                  "-f", "lavfi", "-i", "sine=frequency=987.77:duration=0.12",
                  "-f", "lavfi", "-i", "sine=frequency=1318.51:duration=0.30",
                  "-filter_complex",
                  "[0:a][1:a]concat=n=2:v=0:a=1,volume=0.22,apad=pad_dur=2[a]",
-                 "-map", "[a]", "-t", str(CARD_SECONDS), se_path],
-                label="効果音生成")
+                 "-map", "[a]", "-ar", "48000", "-t", str(CARD_SECONDS), se_path],
+                label="章効果音生成")
     run_cmd(["ffmpeg", "-y", "-loop", "1", "-i", card_png, "-i", se_path,
              "-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast",
              "-crf", "20", "-pix_fmt", "yuv420p",
@@ -814,19 +1070,19 @@ def make_chapter_segment(card_png, out_path, workdir):
 
 
 def make_bgm(total_seconds, out_path):
-    """FFmpeg のサイン波で落ち着いたアンビエントパッドを生成する。"""
+    """少しミステリアスなマイナー調アンビエントパッドを生成する。"""
     dur = f"{total_seconds:.1f}"
     run_cmd(["ffmpeg", "-y",
-             "-f", "lavfi", "-i", f"sine=frequency=130.81:duration={dur}",
-             "-f", "lavfi", "-i", f"sine=frequency=196.00:duration={dur}",
+             "-f", "lavfi", "-i", f"sine=frequency=110.00:duration={dur}",
+             "-f", "lavfi", "-i", f"sine=frequency=164.81:duration={dur}",
+             "-f", "lavfi", "-i", f"sine=frequency=220.00:duration={dur}",
              "-f", "lavfi", "-i", f"sine=frequency=261.63:duration={dur}",
-             "-f", "lavfi", "-i", f"sine=frequency=329.63:duration={dur}",
              "-filter_complex",
              "[0:a][1:a][2:a][3:a]amix=inputs=4:duration=longest:normalize=0,"
-             "lowpass=f=520,"
-             "volume='0.7+0.3*sin(2*PI*t/37)':eval=frame,"
+             "lowpass=f=500,"
+             "volume='0.7+0.3*sin(2*PI*t/41)':eval=frame,"
              f"afade=t=in:st=0:d=3,afade=t=out:st={max(total_seconds - 5, 0):.1f}:d=5[a]",
-             "-map", "[a]", out_path], label="BGM生成")
+             "-map", "[a]", "-ar", "48000", out_path], label="BGM生成")
 
 
 # ---------------------------------------------------------------- 字幕 (SRT)
@@ -842,7 +1098,6 @@ def split_phrases(text, max_len=20):
             chunks.append(cur)
             cur = ""
         elif len(cur) >= max_len:
-            # 直近の区切り候補（読点・助詞）の後ろで切る
             cut = max_len
             for j in range(len(cur) - 1, max_len - 8, -1):
                 if cur[j] in "、はがをにへとのもや":
@@ -852,7 +1107,6 @@ def split_phrases(text, max_len=20):
             cur = cur[cut:]
     if cur:
         chunks.append(cur)
-    # 短すぎる断片は前のフレーズに寄せる（多少の超過は許容）
     merged = []
     for c in chunks:
         if merged and len(c) <= 4:
@@ -895,7 +1149,7 @@ def upload_video(video_path, thumb_path, data):
             "title": data.get("title", ""),
             "description": data.get("description", ""),
             "tags": data.get("tags", []),
-            "categoryId": "27",  # 教育
+            "categoryId": "27",
         },
         "status": {"privacyStatus": VIDEO_PRIVACY,
                    "selfDeclaredMadeForKids": False},
@@ -930,12 +1184,13 @@ def upload_video(video_path, thumb_path, data):
 
 # ---------------------------------------------------------------- メイン
 def main():
-    log("=== auto-kaisetsu-youtube v2 開始 ===")
+    log("=== auto-kaisetsu-youtube v3 開始 ===")
     log(f"プライバシー設定: {VIDEO_PRIVACY} / TTS音声: {TTS_VOICE} ({TTS_RATE})")
 
     workdir = tempfile.mkdtemp(prefix="kaisetsu_")
     log(f"作業ディレクトリ: {workdir}")
     setup_fonts(workdir)
+    se_files = make_se_files(workdir)
 
     history = load_history()
     past_themes = [v.get("theme", "") for v in history.get("videos", [])]
@@ -943,45 +1198,51 @@ def main():
 
     data = generate_script(past_themes)
     scenes = data["scenes"]
-    chapters = data.get("chapters") or []
+    sections = data.get("sections") or []
     theme = data.get("theme", "")
 
     segments = []
     srt_lines = []
     srt_no = 1
     timeline = 0.0
-
-    chapter_order = []
-    for s in scenes:
-        if s.get("chapter", 0) not in chapter_order:
-            chapter_order.append(s.get("chapter", 0))
-
     seg_idx = 0
-    for ch_no in chapter_order:
-        ch_title = (chapters[ch_no].get("title", "")
-                    if ch_no < len(chapters) else "")
-        card_png = os.path.join(workdir, f"card_{ch_no}.png")
-        render_chapter_card(ch_no + 1, ch_title, card_png)
+
+    section_order = []
+    for s in scenes:
+        if s.get("section", 0) not in section_order:
+            section_order.append(s.get("section", 0))
+
+    for sec_no in section_order:
+        sec_title = (sections[sec_no].get("title", "")
+                     if sec_no < len(sections) else "")
+        card_png = os.path.join(workdir, f"card_{sec_no}.png")
+        render_chapter_card(sec_no + 1, sec_title, card_png)
         card_seg = os.path.join(workdir, f"seg_{seg_idx:04d}.mp4")
         seg_idx += 1
         make_chapter_segment(card_png, card_seg, workdir)
         segments.append(card_seg)
         timeline += CARD_SECONDS
 
-        for scene in [s for s in scenes if s.get("chapter", 0) == ch_no]:
+        for scene in [s for s in scenes if s.get("section", 0) == sec_no]:
             idx = scenes.index(scene)
             slide_png = os.path.join(workdir, f"slide_{idx:04d}.png")
-            render_slide(scene, idx, len(scenes), theme, ch_title,
+            render_slide(scene, idx, len(scenes), theme, sec_title,
                          slide_png, workdir)
             audio_mp3 = os.path.join(workdir, f"audio_{idx:04d}.mp3")
-            synthesize_tts(scene.get("tts") or scene.get("narration", ""),
+            synthesize_tts(scene.get("tts_text") or scene.get("display_text", ""),
                            audio_mp3)
+            vtype = (scene.get("visual_type") or "").lower()
+            if vtype == "comic_4koma":
+                se = se_files["pikon"]
+            elif vtype == "ab_comparison" or scene.get("emphasis"):
+                se = se_files["pon"]
+            else:
+                se = None
             seg_path = os.path.join(workdir, f"seg_{seg_idx:04d}.mp4")
             seg_idx += 1
-            dur = make_segment(slide_png, audio_mp3, seg_path)
+            dur = make_segment(slide_png, audio_mp3, seg_path, se)
             segments.append(seg_path)
-            # 字幕（表示用 narration をフレーズ分割して配置）
-            phrases = split_phrases(scene.get("narration", ""))
+            phrases = split_phrases(scene.get("display_text", ""))
             total_chars = sum(len(p) for p in phrases) or 1
             t = timeline
             for p in phrases:
@@ -996,19 +1257,15 @@ def main():
 
     log(f"全セグメント生成完了: {len(segments)} 本 / 総尺 {timeline:.1f} 秒")
 
-    # 結合
     list_path = os.path.join(workdir, "concat.txt")
     with open(list_path, "w", encoding="utf-8") as f:
         for seg in segments:
             f.write(f"file '{seg}'\n")
     joined = os.path.join(workdir, "joined.mp4")
-    # 音声は再エンコードして単一の正常なAACストリームにする
-    # （コピー結合だとサンプルレート混在で音声が壊れるため）
     run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", list_path,
              "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
              joined], label="ffmpeg 結合")
 
-    # BGM 合成
     bgm_path = os.path.join(workdir, "bgm.wav")
     make_bgm(timeline, bgm_path)
     mixed = os.path.join(workdir, "mixed.mp4")
@@ -1017,16 +1274,15 @@ def main():
              f"[1:a]volume={BGM_VOLUME}[bg];"
              "[0:a][bg]amix=inputs=2:duration=first:dropout_transition=0[a]",
              "-map", "0:v", "-map", "[a]", "-c:v", "copy",
-             "-c:a", "aac", "-b:a", "160k", mixed], label="BGM合成")
+             "-c:a", "aac", "-b:a", "160k", "-ar", "48000", mixed], label="BGM合成")
 
-    # 字幕焼き付け
     srt_path = os.path.join(workdir, "subs.srt")
     with open(srt_path, "w", encoding="utf-8") as f:
         f.write("\n".join(srt_lines))
     font_name = "M PLUS 1p" if _FONT_FILES else "Noto Sans CJK JP"
     style = (f"FontName={font_name},FontSize=20,Bold=1,"
              "PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,"
-             "BackColour=&H7D000000,BorderStyle=3,Outline=1,Shadow=0,"
+             "BackColour=&HB41E293B,BorderStyle=3,Outline=1,Shadow=0,"
              "Alignment=2,MarginV=20")
     final_path = os.path.join(workdir, "final.mp4")
     proc = subprocess.run(
@@ -1039,11 +1295,9 @@ def main():
         fail(f"字幕焼き付けが失敗しました:\n{(proc.stderr or '')[-3000:]}")
     log("字幕を焼き付けました")
 
-    # サムネイル
     thumb_path = os.path.join(workdir, "thumbnail.png")
     render_thumbnail(data, thumb_path, workdir)
 
-    # 投稿
     video_id = upload_video(final_path, thumb_path, data)
     url = f"https://www.youtube.com/watch?v={video_id}"
     log(f"動画URL: {url} （プライバシー: {VIDEO_PRIVACY}）")
