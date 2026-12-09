@@ -1631,8 +1631,12 @@ def _gemini_json(client, prompt):
                               label=f"Gemini 生成 ({model})")
         except Exception as e:  # noqa: BLE001
             last_err = e
-            if "404" in str(e) or "NOT_FOUND" in str(e):
+            msg = str(e)
+            if "404" in msg or "NOT_FOUND" in msg:
                 log(f"モデル {model} は利用できないため次の候補を試します")
+                continue
+            if "429" in msg or "RESOURCE_EXHAUSTED" in msg or "quota" in msg.lower():
+                log(f"モデル {model} はクォータ上限のため次の候補を試します")
                 continue
             raise
     fail(f"利用可能な Gemini モデルがありません: {last_err}")
