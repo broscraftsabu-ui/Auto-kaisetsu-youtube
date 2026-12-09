@@ -35,7 +35,7 @@ from datetime import datetime
 # ---------------------------------------------------------------- 定数
 WIDTH, HEIGHT = 1920, 1080
 FPS = 30
-MODEL = "gemini-2.5-flash"
+MODEL = "gemini-3.5-flash-lite"
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 
 VIDEO_PRIVACY = os.environ.get("VIDEO_PRIVACY", "private")
