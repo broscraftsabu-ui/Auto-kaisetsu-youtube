@@ -55,6 +55,7 @@ VOICEVOX_URL = os.environ.get("VOICEVOX_URL", "http://127.0.0.1:50021")
 VV_SPEED = 1.24          # speedScale（1.23〜1.25）
 SCENE_PAD = 0.3
 SENTENCE_PAUSE = 0.15    # 文と文の間の無音（秒）
+CHUNK_PAUSE = 0.13       # 字幕チャンク間の無音（秒）
 CARD_SECONDS = 1.5
 BGM_VOLUME = 0.19
 
@@ -1416,6 +1417,14 @@ OUTLINE_PROMPT = """あなたはYouTube「人の心理」解説チャンネル�
 - 軸3（制約・切り口）: 根性論や気合は一切不要という前提で、
   「今日から5分で脳の仕組みを逆手に取る実践法」につながる内容にすること
 - 直近の動画で扱った悩みテーマ（{avoid_topics}）は絶対に選ばないこと
+- intro_type: 冒頭10〜15秒の導入パターンを以下6種から、テーマと最も相性が良く、
+  かつ直近3本で使った（{avoid_intros}）もの以外から1つ選ぶこと
+  relatable_struggle（あるある情景・心の葛藤共感）/
+  daily_mystery（日常の小さな違和感・なぜ？投げかけ）/
+  counter_quiz（直感と逆の2択クイズ参加型）/
+  psych_experiment（有名心理実験・エピソード物語）/
+  single_stat_shock（数字データ1つだけ提示）/
+  future_contrast（未来のビフォー・アフター想像）
 
 # 過去に扱ったテーマ（重なるテーマは絶対に避ける）
 {past_themes}
@@ -1445,6 +1454,7 @@ dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエ�
 {{
 "theme": "テーマ（短い題名）",
 "sub_topic": "{sub_topic}",
+"intro_type": "relatable_struggle",
 "title": "動画タイトル",
 "thumb_top": "サムネ上部キャッチ（8〜12文字）",
 "thumb_bottom": "サムネ下部フック（8〜12文字）",
@@ -1511,10 +1521,10 @@ pose の sly はニヤリ（本音を見抜いた表情）。"""
 
 
 SECTION_GUIDES = {
-    0: """冒頭パート。【最重要】最初のシーンの1文目は挨拶・前置きを一切入れず、
-いきなり衝撃の結論と視聴者が得られるメリットを突きつけること
-（例:「やる気が出ないのは意志が弱いからではなく脳の仕組みが原因です。
-5分でスイッチを入れる方法を3つ暴きます」）。
+    0: """冒頭パート（導入）。挨拶・前置きは一切入れないこと。
+開始の型は、別途指定される「導入パターン」に厳密に従うこと。いきなり結論や
+ノウハウを押し付けず、共感・疑問・参加で視聴者の脳に「聞く準備」を作り、
+導入の最後のシーンで本題（構成タイプのテーマ）へ滑らかに橋渡しすること。
 animated_chart を最低1シーン含めること。""",
     1: """検証・推理パート。isometric_3d と cross_section を最低1シーンずつ含めること。
 あるあるシーン再現図（diagram_type: scene）も積極的に使うこと。""",
@@ -1541,16 +1551,21 @@ SECTION_PROMPT = """あなたはYouTube解説チャンネルの脚本担当で�
 # 共通ルール
 - シーン数は {count} シーン（1シーン = ナレーション1〜2文、約4〜6秒）
 - heading: そのシーンの大見出し（18文字以内）
-- display_text: 字幕表示用の通常の漢字まじり日本語（1〜2文、30〜50文字）
-- tts_text: 読み上げ専用テキスト。誤読されやすい熟語・専門用語・固有名詞・単位は
-すべてひらがな・カタカナに開くこと
-（例:「老朽化した配水管」→「ろうきゅうかした はいすいかん」）
-ただし読点（、）や半角スペースは文の自然な位置にだけ置き、発音を整える目的で
-不自然な読点やスペースを単語の区切りに絶対に入れないこと（ひらがなに開く処理のみ行う）
+- chunks: ナレーションを「意味の切れ目（文節）」ごとに分割した配列。
+  1シーン = 2〜4チャンク。各チャンクは display_text と tts_text のペア。
+  - display_text: 字幕表示用の自然な漢字まじり日本語。1チャンク全角12〜18文字前後。
+    必ず意味の切れ目で区切ること（単語や助詞の途中で絶対に切らない）。
+    長くなる場合は助詞（は・が・を・に・で・と）や読点の直後に改行（\n）を入れ、
+    2行以内に収めること
+  - tts_text: そのチャンクの読み上げ専用テキスト。誤読されやすい熟語・専門用語・
+    固有名詞・単位はすべてひらがな・カタカナに開くこと
+    （例:「老朽化した配水管」→「ろうきゅうかした はいすいかん」）
+    ただし発音を整える目的で不自然な読点やスペースは絶対に入れないこと
+    （ひらがなに開く処理のみ行う）
 - 【挨拶・前置きの完全禁止】「こんにちは」「今回は〜について解説します」などの
 挨拶や前置きは台本のどこにも入れないこと
 - 【離脱防止マイクロフック】中だるみ防止のため、3〜4文に1回は必ず
-予告・注意喚起のフック文を display_text に挿入すること
+予告・注意喚起のフック文をチャンクとして挿入すること
 （例:「実はこの3つ目が一番重要です」「多くの人がここで真逆の行動をとって失敗します」
 「次のデータを見ると衝撃の事実が分かります」「ここからが本番です」）
 - 役割分担の鉄則: 画面に出す文字（heading / bubble / points / compare_points）は
@@ -1593,8 +1608,7 @@ question_mark（？）/ exclamation（！）/ sweat（汗）
 "diagram_type": "flow", "visual_title": "図解タイトル",
 "items": [], "numbers": [{{"value": "数値", "label": "説明"}}],
 "map_points": [], "chart_labels": [], "chart_values": [], "statement": "",
-"display_text": "字幕用テキスト",
-"tts_text": "よみあげようテキスト"
+"chunks": [{{"display_text": "文節チャンク（12〜18文字）", "tts_text": "ぶんせつちゃんく"}}]
 }}
 
 # 出力形式（JSONのみ。前置き不要）
@@ -1748,7 +1762,65 @@ def _text_overlap(a, b, n=3):
     return any(b[i:i + n] in grams for i in range(len(b) - n + 1))
 
 
-def generate_script(past_themes, angle, sub_topic, avoid_topics):
+INTRO_TYPES = ["relatable_struggle", "daily_mystery", "counter_quiz",
+               "psych_experiment", "single_stat_shock", "future_contrast"]
+INTRO_GUIDES = {
+    "relatable_struggle": """【導入パターン: あるある情景・心の葛藤共感】
+最初のシーンは、誰もが経験する「あるある情景」と心の葛藤への共感から入ること
+（例:「『あと5分だけ…』とスマホを見て、気づけば1時間。そんな経験はありませんか？」）。
+視聴者に「自分のことだ」と思わせてから、最後のシーンで本題へ橋渡しすること。
+""",
+    "daily_mystery": """【導入パターン: 日常の小さな違和感・なぜ？】
+最初のシーンは、日常の小さな違和感を「なぜでしょう？」と投げかけること
+（例:「締切直前に限って、急に部屋の掃除をしたくなるのはなぜでしょう？」）。
+疑問で脳に「聞く準備」を作ってから、最後のシーンで本題へ橋渡しすること。
+""",
+    "counter_quiz": """【導入パターン: 直感と逆の2択クイズ参加型】
+最初のシーンは、直感と逆の結果になる2択クイズを出して参加させること
+（例:「自分に厳しい人と、甘やかす人。1ヶ月後に目標を達成するのはどちらでしょう？」）。
+視聴者に予想させてから、最後のシーンで本題へ橋渡しすること。
+""",
+    "psych_experiment": """【導入パターン: 有名心理実験・エピソード物語】
+最初のシーンは、有名な心理実験や印象的なエピソードの物語から入ること
+（例:「かつてある大学で行われた実験で、驚くべき事実が判明しました」）。
+物語の続きが気になる状態を作ってから、最後のシーンで本題へ橋渡しすること。
+""",
+    "single_stat_shock": """【導入パターン: 数字データ1つだけ提示】
+最初のシーンは、衝撃の数字データを1つだけ提示すること
+（例:「私たちが1日に行う決断の回数は、約3万5,000回と言われています」）。
+数字のインパクトで掴んでから、最後のシーンで本題へ橋渡しすること。
+""",
+    "future_contrast": """【導入パターン: 未来のビフォー・アフター想像】
+最初のシーンは、理想の未来の姿を想像させること
+（例:「もし机に座って5秒で集中モードに入れる脳を手に入れたら…」）。
+「手に入れたい未来」と「今の現実」のギャップを作ってから、
+最後のシーンで本題へ橋渡しすること。
+""",
+}
+
+
+def normalize_chunks(scene):
+    """シーンに chunks（文節チャンク）を必ず持たせ、表示/読み上げ文を導出する。"""
+    chunks = []
+    for c in scene.get("chunks") or []:
+        if isinstance(c, dict):
+            disp = str(c.get("display_text") or "").strip()
+            tts = str(c.get("tts_text") or disp).strip()
+            if disp:
+                chunks.append({"display_text": disp, "tts_text": tts})
+    if not chunks:
+        disp_sents = split_sentences(scene.get("display_text", ""))
+        tts_sents = split_sentences(scene.get("tts_text", ""))
+        for i, d in enumerate(disp_sents):
+            t = tts_sents[i] if i < len(tts_sents) else d
+            chunks.append({"display_text": d, "tts_text": t})
+    scene["chunks"] = chunks
+    scene["display_text"] = "".join(c["display_text"] for c in chunks)
+    scene["tts_text"] = "".join(c["tts_text"] for c in chunks)
+    return scene
+
+
+def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros):
     """企画（アウトライン）＋部ごとのシーン生成で台本を組み立てる。"""
     from google import genai
 
@@ -1763,7 +1835,8 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics):
         cand = _gemini_json(client, OUTLINE_PROMPT.format(
             past_themes=past, angle_guide=ANGLE_GUIDES.get(angle, ""),
             sub_topic=sub_topic,
-            avoid_topics="、".join(avoid_topics) if avoid_topics else "なし"))
+            avoid_topics="、".join(avoid_topics) if avoid_topics else "なし",
+            avoid_intros="、".join(avoid_intros) if avoid_intros else "なし"))
         title_len = len(cand.get("title") or "")
         top = cand.get("thumb_top") or ""
         bottom = cand.get("thumb_bottom") or ""
@@ -1771,9 +1844,10 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics):
                    or _text_overlap(cand.get("title", ""), bottom)
                    or _text_overlap(top, bottom))
         topic_ng = bool(cand.get("sub_topic")) and cand["sub_topic"] in avoid_topics
+        intro_ng = cand.get("intro_type") in avoid_intros
         ok = (cand.get("title") and len(cand.get("sections") or []) >= 4
               and 26 <= title_len <= 30 and top and bottom and not overlap
-              and not topic_ng)
+              and not topic_ng and not intro_ng)
         if ok:
             data = cand
             break
@@ -1795,12 +1869,15 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics):
             section_summary=sec.get("summary", ""),
             guide=(ANGLE_GUIDES.get(angle, "") + "\n\n"
                    + SECTION_GUIDES.get(i, SECTION_GUIDES[2]) + "\n"
+                   + (INTRO_GUIDES.get(data.get("intro_type", ""), "")
+                      if i == 0 else "")
                    + VISUAL_GUIDE_COMMON),
             count=SECTION_COUNTS.get(i, 16))
         part = _gemini_json(client, prompt)
         got = part.get("scenes") or []
         for s in got:
             s["section"] = i
+            normalize_chunks(s)
         scenes.extend(got)
         log(f"第{i + 1}部『{sec.get('title', '')}』: {len(got)} シーン")
 
@@ -1874,24 +1951,27 @@ def split_sentences(text):
     return [p for p in (p.strip() for p in parts) if p]
 
 
-def make_scene_audio(tts_text, out_wav, workdir, idx):
-    """文ごとに合成し、文間に0.35秒の無音を挟んで1本のWAVにする。"""
-    sentences = split_sentences(tts_text) or [tts_text]
-    part_files = []
-    silence = os.path.join(workdir, "silence.wav")
+def make_scene_audio(chunks, out_wav, workdir, idx):
+    """チャンクごとに合成し、チャンク間に短い無音を挟んで1本のWAVにする。
+
+    戻り値: 各チャンクの音声秒数リスト（SRTの表示時間にそのまま使う）。
+    """
+    silence = os.path.join(workdir, "chunk_silence.wav")
     if not os.path.exists(silence):
         run_cmd(["ffmpeg", "-y", "-f", "lavfi",
-                 "-i", f"anullsrc=r=48000:cl=mono",
-                 "-t", str(SENTENCE_PAUSE), silence], label="無音生成")
-    inputs, filt_parts = [], []
+                 "-i", "anullsrc=r=48000:cl=mono",
+                 "-t", str(CHUNK_PAUSE), silence], label="無音生成")
+    inputs, filt_parts, durations = [], [], []
     n = 0
-    for si, sent in enumerate(sentences):
-        part = os.path.join(workdir, f"tts_{idx:04d}_{si}.wav")
-        synthesize_tts(sent, part)
+    for ci, chunk in enumerate(chunks):
+        part = os.path.join(workdir, f"tts_{idx:04d}_{ci}.wav")
+        synthesize_tts(chunk.get("tts_text") or chunk.get("display_text", ""),
+                       part)
+        durations.append(audio_duration(part))
         inputs += ["-i", part]
         filt_parts.append(f"[{n}:a]aresample=48000,aformat=channel_layouts=mono[s{n}]")
         n += 1
-        if si < len(sentences) - 1:
+        if ci < len(chunks) - 1:
             inputs += ["-i", silence]
             filt_parts.append(f"[{n}:a]aresample=48000,aformat=channel_layouts=mono[s{n}]")
             n += 1
@@ -1899,6 +1979,8 @@ def make_scene_audio(tts_text, out_wav, workdir, idx):
     filt = ";".join(filt_parts) + f";{concat_in}concat=n={n}:v=0:a=1[a]"
     run_cmd(["ffmpeg", "-y", *inputs, "-filter_complex", filt,
              "-map", "[a]", "-ar", "48000", out_wav], label="シーン音声結合")
+    return durations
+
 
 
 def audio_duration(path):
@@ -2215,7 +2297,7 @@ def upload_video(video_path, thumb_path, data):
 # ---------------------------------------------------------------- メイン
 def main():
     global CUR_SPEAKER_ID, CUR_SPEAKER_NAME
-    log("=== auto-kaisetsu-youtube v7 開始 ===")
+    log("=== auto-kaisetsu-youtube v8 開始 ===")
     log(f"プライバシー設定: {VIDEO_PRIVACY} / 音声: VOICEVOX (speed {VV_SPEED})")
 
     workdir = tempfile.mkdtemp(prefix="kaisetsu_")
@@ -2236,13 +2318,16 @@ def main():
     angle, sub_topic = choose_angle_topic(history)
     avoid_topics = [v.get("sub_topic") for v in history.get("videos", [])[-2:]
                     if v.get("sub_topic")]
+    avoid_intros = [v.get("intro_type") for v in history.get("videos", [])[-3:]
+                    if v.get("intro_type")]
     sp_name, sp_fallback = ANGLE_SPEAKERS[angle]
     CUR_SPEAKER_ID = voicevox_speaker_id(sp_name, sp_fallback)
     CUR_SPEAKER_NAME = sp_name
     log(f"今回の構成: {angle} / 悩みテーマ: {sub_topic} / "
         f"話者: {sp_name} (id={CUR_SPEAKER_ID})")
 
-    data = generate_script(past_themes, angle, sub_topic, avoid_topics)
+    data = generate_script(past_themes, angle, sub_topic, avoid_topics,
+                           avoid_intros)
     apply_theme(data.get("design", "clean_white"))
     data["description"] = (data.get("description", "")
                            + f"\n\n音声: VOICEVOX:{sp_name}")
@@ -2282,8 +2367,10 @@ def main():
             render_slide(scene, idx, len(scenes), theme, sec_title,
                          slide_png, workdir)
             audio_wav = os.path.join(workdir, f"audio_{idx:04d}.wav")
-            make_scene_audio(scene.get("tts_text") or scene.get("display_text", ""),
-                             audio_wav, workdir, idx)
+            chunk_durs = make_scene_audio(
+                scene.get("chunks") or [{"display_text": scene.get("display_text", ""),
+                                         "tts_text": scene.get("tts_text", "")}],
+                audio_wav, workdir, idx)
             vtype = (scene.get("visual_type") or "").lower()
             st = (scene.get("se_type") or "").lower()
             if st in se_files:
@@ -2309,15 +2396,19 @@ def main():
             else:
                 dur = make_segment(slide_png, audio_wav, seg_path, se)
             segments.append(seg_path)
-            phrases = split_phrases(scene.get("display_text", ""))
-            total_chars = sum(len(p) for p in phrases) or 1
+            # 字幕は Gemini が区切ったチャンク単位で、実測の音声秒数と完全同期
+            chunks = scene.get("chunks") or []
             t = timeline
-            for p in phrases:
-                p_dur = dur * len(p) / total_chars
-                srt_lines.append(
-                    f"{srt_no}\n{srt_time(t)} --> {srt_time(t + p_dur)}\n{p}\n")
-                srt_no += 1
-                t += p_dur
+            for ci, chunk in enumerate(chunks):
+                c_dur = chunk_durs[ci] if ci < len(chunk_durs) else 0.0
+                disp = (chunk.get("display_text") or "").strip()
+                if disp and c_dur > 0:
+                    srt_lines.append(
+                        f"{srt_no}\n{srt_time(t)} --> {srt_time(t + c_dur)}\n{disp}\n")
+                    srt_no += 1
+                t += c_dur
+                if ci < len(chunks) - 1:
+                    t += CHUNK_PAUSE
             timeline += dur + SCENE_PAD
             if idx % 20 == 0:
                 log(f"シーン処理中: {idx + 1} / {len(scenes)}")
@@ -2377,6 +2468,7 @@ def main():
         "privacy": VIDEO_PRIVACY,
         "angle_type": angle,
         "sub_topic": sub_topic,
+        "intro_type": data.get("intro_type", ""),
         "published_at": datetime.now(timezone.utc).isoformat(),
         "view_count": 0,
         "design": CUR_THEME,
