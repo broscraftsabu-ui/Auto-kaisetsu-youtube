@@ -50,11 +50,12 @@ MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash"]
 SCENE_MIN, SCENE_MAX = 80, 120
 
 VIDEO_PRIVACY = os.environ.get("VIDEO_PRIVACY", "private")
-TTS_VOICE = os.environ.get("TTS_VOICE", "ja-JP-KeitaNeural")
-TTS_RATE = "+13%"
+TTS_VOICE = os.environ.get("TTS_VOICE", "ja-JP-NanamiNeural")
+TTS_RATE = "+7%"
 SCENE_PAD = 0.3
+SENTENCE_PAUSE = 0.35  # 文と文の間の自然な無音（秒）
 CARD_SECONDS = 1.5
-BGM_VOLUME = 0.15
+BGM_VOLUME = 0.19
 
 HISTORY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "history.json")
@@ -73,7 +74,8 @@ SOFT = (241, 245, 249)       # 未表示パネル等
 CREAM = (254, 249, 195)
 
 POSES = ["question", "surprise", "idea", "smug", "troubled",
-         "point", "think", "happy", "explain", "shock"]
+         "point", "think", "happy", "explain", "shock",
+         "peek", "headache", "shout"]
 PROPS = ["none", "magnifier", "bulb", "question_mark", "exclamation", "sweat"]
 
 
@@ -306,6 +308,17 @@ def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False):
     elif pose == "troubled":
         draw.line([cx, sh_y, *hand(-1, arm * 0.42, arm * 0.78)], fill=ink, width=lw)
         draw.line([cx, sh_y, *hand(1, arm * 0.42, arm * 0.78)], fill=ink, width=lw)
+    elif pose == "peek":  # 覗き込む: 片手を頬へ、体を乗り出す腕
+        ex, ey = hand(1, arm * 0.52, -arm * 0.38)
+        draw.line([cx, sh_y, ex, ey], fill=ink, width=lw)
+        draw.line([ex, ey, cx + m * r * 0.95, head_cy + r * 0.25], fill=ink, width=lw)
+        draw.line([cx, sh_y, *hand(-1, arm * 0.72, arm * 0.28)], fill=ink, width=lw)
+    elif pose == "headache":  # 頭を抱える: 両手を頭の横へ
+        draw.line([cx, sh_y, cx - m * r * 1.25, head_cy - r * 0.15], fill=ink, width=lw)
+        draw.line([cx, sh_y, cx + m * r * 1.25, head_cy - r * 0.15], fill=ink, width=lw)
+    elif pose == "shout":  # 指さして叫ぶ: 片腕を斜め前へ大きく
+        draw.line([cx, sh_y, *hand(1, arm * 1.08, -arm * 0.38)], fill=ink, width=lw)
+        draw.line([cx, sh_y, *hand(-1, arm * 0.5, arm * 0.62)], fill=ink, width=lw)
     else:  # explain / normal
         draw.line([cx, sh_y, *hand(-1, arm * 0.62, arm * 0.38)], fill=ink, width=lw)
         draw.line([cx, sh_y, *hand(1, arm * 0.62, arm * 0.38)], fill=ink, width=lw)
@@ -371,6 +384,32 @@ def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False):
                    ey - r * 0.42], fill=ink, width=max(3, int(lw * 0.6)))
         draw.ellipse([cx - r * 0.14, head_cy + r * 0.3, cx + r * 0.14,
                       head_cy + r * 0.58], outline=ink, width=max(3, int(lw * 0.6)))
+    elif pose == "peek":
+        for s in (-1, 1):
+            bx = cx + s * ex + m * er * 0.9
+            draw.ellipse([bx - er, ey - er, bx + er, ey + er], fill=ink)
+            draw.line([bx - er * 1.7, ey - r * 0.46, bx + er * 1.7,
+                       ey - r * 0.54], fill=ink, width=max(3, int(lw * 0.6)))
+        draw.ellipse([cx - r * 0.13, head_cy + r * 0.32, cx + r * 0.13,
+                      head_cy + r * 0.58], outline=ink, width=max(3, int(lw * 0.6)))
+    elif pose == "headache":
+        for s in (-1, 1):
+            bx = cx + s * ex
+            draw.line([bx - er * 1.5, ey - er, bx + er * 0.2, ey + er * 0.4],
+                      fill=ink, width=max(3, int(lw * 0.7)))
+            draw.line([bx + er * 0.2, ey + er * 0.4, bx - er * 1.5, ey + er * 1.6],
+                      fill=ink, width=max(3, int(lw * 0.7)))
+        pts = [(cx - r * 0.4 + i * r * 0.13,
+                head_cy + r * 0.48 + (r * 0.10 if i % 2 else -r * 0.02))
+               for i in range(7)]
+        draw.line(pts, fill=ink, width=max(3, int(lw * 0.6)))
+    elif pose == "shout":
+        for s in (-1, 1):
+            bx = cx + s * ex
+            draw.ellipse([bx - er * 1.2, ey - er * 1.2, bx + er * 1.2,
+                          ey + er * 1.2], fill=ink)
+        draw.ellipse([cx - r * 0.30, head_cy + r * 0.22, cx + r * 0.30,
+                      head_cy + r * 0.78], fill=ink)
     else:  # explain / point / idea
         for s in (-1, 1):
             bx = cx + s * ex
@@ -425,6 +464,94 @@ def _reveal(scene, total, default=None):
 
 
 # ---------------------------------------------------------------- パターンA: 4コマ
+PANEL_BGS = ["none", "elevator", "mirror", "clock", "graph", "door",
+             "car", "train", "water", "arrow", "building", "chart"]
+
+
+def draw_panel_bg(draw, box, kind):
+    """コマ内の背景・小道具の簡易イラスト（棒人間の後ろに薄く描く）。"""
+    if kind not in PANEL_BGS:
+        kind = "none"
+    if kind == "none":
+        return
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    light = (226, 232, 240)
+    mid = (148, 163, 184)
+    if kind == "elevator":
+        dx0, dx1 = x0 + w * 0.18, x1 - w * 0.18
+        draw.rectangle([dx0, y0 + 6, dx1, y1 - 4], outline=mid, width=6)
+        draw.line([(dx0 + dx1) / 2, y0 + 6, (dx0 + dx1) / 2, y1 - 4], fill=mid, width=5)
+        draw.rectangle([dx1 + 14, y0 + h * 0.4, dx1 + 40, y0 + h * 0.62],
+                       outline=mid, width=4)
+        draw.ellipse([dx1 + 21, y0 + h * 0.45, dx1 + 33, y0 + h * 0.45 + 12], fill=GOLD)
+    elif kind == "mirror":
+        draw.rounded_rectangle([x0 + w * 0.22, y0 + 4, x1 - w * 0.22, y1 - 4],
+                               radius=26, outline=mid, width=6)
+        draw.line([x0 + w * 0.36, y1 - h * 0.25, x0 + w * 0.52, y0 + h * 0.2],
+                  fill=light, width=9)
+        draw.line([x0 + w * 0.48, y1 - h * 0.22, x0 + w * 0.58, y0 + h * 0.3],
+                  fill=light, width=6)
+    elif kind == "clock":
+        cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2, min(w, h) * 0.34
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline=mid, width=6)
+        draw.line([cx, cy, cx, cy - r * 0.62], fill=mid, width=6)
+        draw.line([cx, cy, cx + r * 0.45, cy + r * 0.2], fill=mid, width=6)
+    elif kind in ("graph", "chart"):
+        draw.line([x0 + 16, y0 + 10, x0 + 16, y1 - 16], fill=mid, width=5)
+        draw.line([x0 + 16, y1 - 16, x1 - 12, y1 - 16], fill=mid, width=5)
+        if kind == "graph":
+            pts = [(x0 + 26 + i * (w - 50) / 4,
+                    y1 - 30 - (h - 60) * v) for i, v in
+                   enumerate([0.12, 0.3, 0.26, 0.58, 0.88])]
+            draw.line(pts, fill=GOLD, width=7)
+        else:
+            for i, v in enumerate([0.35, 0.6, 0.45, 0.9]):
+                bx = x0 + 40 + i * (w - 70) / 4
+                draw.rectangle([bx, y1 - 16 - (h - 50) * v, bx + (w - 90) / 5,
+                                y1 - 16], fill=(191, 219, 254))
+    elif kind == "door":
+        draw.rectangle([x0 + w * 0.3, y0 + 4, x1 - w * 0.3, y1 - 4],
+                       outline=mid, width=6)
+        draw.ellipse([x1 - w * 0.38, (y0 + y1) / 2 - 8, x1 - w * 0.38 + 16,
+                      (y0 + y1) / 2 + 8], fill=GOLD)
+    elif kind == "car":
+        by = y1 - h * 0.22
+        draw.rounded_rectangle([x0 + w * 0.12, by - h * 0.3, x1 - w * 0.12, by],
+                               radius=18, outline=mid, width=6)
+        draw.rectangle([x0 + w * 0.3, by - h * 0.52, x1 - w * 0.34, by - h * 0.28],
+                       outline=mid, width=6)
+        for wx in (x0 + w * 0.28, x1 - w * 0.28):
+            draw.ellipse([wx - 20, by - 20, wx + 20, by + 20], outline=mid, width=6)
+    elif kind == "train":
+        draw.rounded_rectangle([x0 + w * 0.14, y0 + h * 0.14, x1 - w * 0.14,
+                                y1 - h * 0.2], radius=20, outline=mid, width=6)
+        draw.rectangle([x0 + w * 0.24, y0 + h * 0.26, x0 + w * 0.42, y0 + h * 0.48],
+                       outline=mid, width=4)
+        draw.rectangle([x0 + w * 0.56, y0 + h * 0.26, x0 + w * 0.74, y0 + h * 0.48],
+                       outline=mid, width=4)
+        draw.line([x0 + 6, y1 - h * 0.14, x1 - 6, y1 - h * 0.14], fill=mid, width=5)
+    elif kind == "water":
+        for row in range(3):
+            yy = y0 + h * (0.3 + row * 0.24)
+            pts = [(x0 + 10 + t * (w - 20) / 24,
+                    yy + 10 * math.sin(t / 2.2 + row)) for t in range(25)]
+            draw.line(pts, fill=(147, 197, 253), width=6)
+    elif kind == "arrow":
+        ay = (y0 + y1) / 2
+        draw.rectangle([x0 + w * 0.16, ay - 16, x0 + w * 0.62, ay + 16], fill=GOLD)
+        draw.polygon([(x0 + w * 0.62, ay - 42), (x0 + w * 0.62, ay + 42),
+                      (x0 + w * 0.88, ay)], fill=GOLD)
+    elif kind == "building":
+        for i, bh in enumerate([0.55, 0.8, 0.65]):
+            bx = x0 + w * (0.14 + i * 0.27)
+            draw.rectangle([bx, y1 - 6 - h * bh, bx + w * 0.2, y1 - 6],
+                           outline=mid, width=5)
+            for wy in range(3):
+                draw.rectangle([bx + 12, y1 - h * bh + 16 + wy * 30,
+                                bx + 30, y1 - h * bh + 32 + wy * 30], fill=light)
+
+
 def draw_comic(draw, scene):
     panels = scene.get("panels") or []
     while len(panels) < 4:
@@ -468,6 +595,8 @@ def draw_comic(draw, scene):
             fig_top = y + 30
         fig_h = (y + ph - 18) - fig_top
         if fig_h > 90:
+            draw_panel_bg(draw, (x + 16, fig_top, x + pw - 16, y + ph - 16),
+                          panel.get("bg", "none"))
             draw_stick(draw, x + pw // 2, fig_top, fig_h,
                        panel.get("pose", "explain"), panel.get("prop", "none"))
 
@@ -816,7 +945,8 @@ OUTLINE_PROMPT = """あなたはYouTube解説チャンネルの企画担当で�
 
 # 要件
 - テーマは過去と重ならない新しいものを自分で選ぶこと
-- title: 自然でクリックしたくなる日本語タイトル（40〜60文字）。
+- title: 自然でクリックしたくなる日本語タイトル（全角26〜30文字以内を厳守。
+  スマホで途切れない長さにすること）。
 のような分類タグや、「｜満率3%」のような意味不明な造語・
 数値タグは絶対に入れないこと。
 例:「なぜ水道水はそのまま飲めるのか？意外すぎる仕組みを徹底比較！」
@@ -844,10 +974,17 @@ OUTLINE_PROMPT = """あなたはYouTube解説チャンネルの企画担当で�
 """
 
 SECTION_GUIDES = {
-0: """この部はだけで構成します。
-- 4コマ漫画を2セット作ること。1セット = 4シーンで、各シーンの panels は
-まったく同じ4コマの内容にし、reveal を 1,2,3,4 と増やすこと
-- panels の各コマ: bubble（短いセリフ、20文字以内）、pose、prop を指定
+0: """この部は4コマ漫画寸劇だけで構成します。4コマ漫画はこの1セット
+（4シーン）だけにし、動画全体で2回以上使わないこと。
+- 4シーンすべてで panels はまったく同じ4コマの内容にし、reveal を 1,2,3,4 と増やすこと
+- panels の各コマ: bubble、pose、prop、bg を指定すること
+- bubble はナレーション（display_text）とまったく同じ文を書いてはいけない。
+棒人間の心の声・短いリアクション・ツッコミだけを書くこと
+（例:「（心の声）前髪キマってるかな…」「えっ、そういうこと！？」）
+- bg はコマの背景・小道具イラスト: none / elevator / mirror / clock / graph /
+door / car / train / water / arrow / building / chart から場面に合うものを選ぶこと
+- pose は peek（覗き込む）/ headache（頭を抱える）/ shout（指さして叫ぶ）など
+全身の動きが大きいものも使い、棒立ちにしないこと
 - 1コマ目=日常の素朴な疑問・違和感、2コマ目=思い込みや予想、
 3コマ目=違和感の深まり、4コマ目=「あっ！」と気づく瞬間、の流れにすること
 - visual_type は全シーン "comic_4koma\"""",
@@ -888,12 +1025,24 @@ SECTION_PROMPT = """あなたはYouTube解説チャンネルの脚本担当で�
 - tts_text: 読み上げ専用テキスト。誤読されやすい熟語・専門用語・固有名詞・単位は
 すべてひらがな・カタカナに開くこと
 （例:「老朽化した配水管」→「ろうきゅうかした はいすいかん」）
+さらに発音アクセントが崩れやすい単語の区切りには読点（、）や半角スペースを入れ、
+自然な発音になるようにすること
+- 役割分担の鉄則: 画面に出す文字（heading / bubble / points / compare_points）は
+ナレーション（display_text）とまったく同じ文を書いてはいけない。
+画面の文字は「ナレーションへの短いリアクション・本音・ツッコミ・補足データ」に
+特化させること（例: ナレーション「つい髪型を見てしまいますよね」に対して
+画面は「（心の声）前髪キマってるかな…」「実はこれ、大きな勘違い！」）
+- se_type: そのシーンの効果音を次から選ぶこと
+pop（通常の進行・要素追加）/ question（疑問・違和感の提示）/
+idea（閃き・謎解きの核心）/ shock（衝撃の事実・意外な比較結果）/
+whoosh（レイアウト・場面の切り替え）
 - 語り口は少しミステリアスでワクワクする「謎解き・探究風」
 （例:「実はそこには、誰も気づかない意外なカラクリが隠されていたのです…」
 「一見すると不思議ですが、比べてみると驚くべき違いが見えてきます」）
 - pose の候補: question（疑問）/ surprise（驚き）/ idea（閃き）/ smug（納得・ドヤ顔）/
 troubled（困り顔）/ point（指差し）/ think（考える）/ happy（笑顔）/
-explain（解説）/ shock（衝撃）
+explain（解説）/ shock（衝撃）/ peek（覗き込む）/ headache（頭を抱える）/
+shout（指さして叫ぶ）
 - prop の候補: none / magnifier（虫眼鏡）/ bulb（ひらめき電球）/
 question_mark（？）/ exclamation（！）/ sweat（汗）
 
@@ -901,7 +1050,8 @@ question_mark（？）/ exclamation（！）/ sweat（汗）
 {{
 "heading": "大見出し（18文字以内）",
 "visual_type": "comic_4koma | ab_comparison | mystery_reveal",
-"panels": [{{"bubble": "セリフ", "pose": "question", "prop": "question_mark"}}],
+"panels": [{{"bubble": "心の声・リアクション", "pose": "question", "prop": "question_mark", "bg": "mirror"}}],
+"se_type": "pop",
 "reveal": 1,
 "a_label": "", "b_label": "", "a_pose": "think", "b_pose": "idea",
 "compare_points": [{{"label": "項目", "a": "Aの内容", "b": "Bの内容"}}],
@@ -919,7 +1069,7 @@ question_mark（？）/ exclamation（！）/ sweat（汗）
 {{"scenes": [シーンの配列]}}
 """
 
-SECTION_COUNTS = {0: 8, 1: 28, 2: 44, 3: 12}
+SECTION_COUNTS = {0: 4, 1: 28, 2: 48, 3: 12}
 
 
 def _gemini_json(client, prompt):
@@ -966,10 +1116,21 @@ def generate_script(past_themes):
     client = genai.Client(api_key=api_key)
 
     past = "\n".join(f"- {t}" for t in past_themes) if past_themes else "（まだありません）"
-    data = _gemini_json(client, OUTLINE_PROMPT.format(past_themes=past))
+    data = None
+    for attempt in range(3):
+        cand = _gemini_json(client, OUTLINE_PROMPT.format(past_themes=past))
+        title_len = len(cand.get("title") or "")
+        if cand.get("title") and len(cand.get("sections") or []) >= 4 \
+                and 26 <= title_len <= 30:
+            data = cand
+            break
+        log(f"企画リトライ {attempt + 1}: タイトル {title_len} 文字（26〜30文字が条件）")
+        data = cand
     sections = data.get("sections") or []
     if not data.get("title") or len(sections) < 4:
         fail("Gemini の企画出力に title / sections が不足しています")
+    if not (26 <= len(data["title"]) <= 30):
+        log(f"警告: タイトルが {len(data['title'])} 文字で 26〜30 文字に収まりませんでした")
     log(f"企画完了: テーマ『{data.get('theme')}』 部 {len(sections)}")
 
     scenes = []
@@ -997,12 +1158,52 @@ def generate_script(past_themes):
 
 # ---------------------------------------------------------------- 音声・動画
 def synthesize_tts(text, out_path):
-    """edge-tts でナレーションMP3を生成する（rate +13%）。"""
+    """edge-tts でナレーションMP3を生成する。"""
     def _run():
         run_cmd([sys.executable, "-m", "edge_tts", "--voice", TTS_VOICE,
                  f"--rate={TTS_RATE}", "--text", text,
                  "--write-media", out_path], label="edge-tts")
     with_retry(_run, tries=3, delay=5, label="音声合成")
+
+
+def split_sentences(text):
+    """文末（。！？）で文に分割する。"""
+    parts, cur = [], ""
+    for ch in text:
+        cur += ch
+        if ch in "。！？":
+            parts.append(cur)
+            cur = ""
+    if cur:
+        parts.append(cur)
+    return [p for p in (p.strip() for p in parts) if p]
+
+
+def make_scene_audio(tts_text, out_wav, workdir, idx):
+    """文ごとに合成し、文間に0.35秒の無音を挟んで1本のWAVにする。"""
+    sentences = split_sentences(tts_text) or [tts_text]
+    part_files = []
+    silence = os.path.join(workdir, "silence.wav")
+    if not os.path.exists(silence):
+        run_cmd(["ffmpeg", "-y", "-f", "lavfi",
+                 "-i", f"anullsrc=r=48000:cl=mono",
+                 "-t", str(SENTENCE_PAUSE), silence], label="無音生成")
+    inputs, filt_parts = [], []
+    n = 0
+    for si, sent in enumerate(sentences):
+        mp3 = os.path.join(workdir, f"tts_{idx:04d}_{si}.mp3")
+        synthesize_tts(sent, mp3)
+        inputs += ["-i", mp3]
+        filt_parts.append(f"[{n}:a]aresample=48000,aformat=channel_layouts=mono[s{n}]")
+        n += 1
+        if si < len(sentences) - 1:
+            inputs += ["-i", silence]
+            filt_parts.append(f"[{n}:a]aresample=48000,aformat=channel_layouts=mono[s{n}]")
+            n += 1
+    concat_in = "".join(f"[s{i}]" for i in range(n))
+    filt = ";".join(filt_parts) + f";{concat_in}concat=n={n}:v=0:a=1[a]"
+    run_cmd(["ffmpeg", "-y", *inputs, "-filter_complex", filt,
+             "-map", "[a]", "-ar", "48000", out_wav], label="シーン音声結合")
 
 
 def audio_duration(path):
@@ -1016,20 +1217,56 @@ def audio_duration(path):
 
 
 def make_se_files(workdir):
-    """効果音2種（ピコン/ポン）を生成してパスを返す。"""
-    pikon = os.path.join(workdir, "se_pikon.wav")
-    run_cmd(["ffmpeg", "-y",
-             "-f", "lavfi", "-i", "sine=frequency=1567.98:duration=0.07",
-             "-f", "lavfi", "-i", "sine=frequency=2093.00:duration=0.11",
-             "-filter_complex",
-             "[0:a][1:a]concat=n=2:v=0:a=1,volume=0.5,afade=t=out:st=0.08:d=0.1[a]",
-             "-map", "[a]", "-ar", "48000", pikon], label="効果音（ピコン）生成")
-    pon = os.path.join(workdir, "se_pon.wav")
-    run_cmd(["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=783.99:duration=0.16",
-             "-filter_complex", "[0:a]volume=0.55,afade=t=out:st=0:d=0.16[a]",
-             "-map", "[a]", "-ar", "48000", pon], label="効果音（ポン）生成")
-    return {"pikon": pikon, "pon": pon}
+    """効果音5種をFFmpeg合成で作り分ける。"""
+    out = {}
 
+    pop = os.path.join(workdir, "se_pop.wav")
+    run_cmd(["ffmpeg", "-y",
+             "-f", "lavfi", "-i", "sine=frequency=1318.51:duration=0.05",
+             "-f", "lavfi", "-i", "sine=frequency=1760.00:duration=0.09",
+             "-filter_complex",
+             "[0:a][1:a]concat=n=2:v=0:a=1,volume=0.5,afade=t=out:st=0.05:d=0.09[a]",
+             "-map", "[a]", "-ar", "48000", pop], label="SE pop 生成")
+    out["pop"] = pop
+
+    question = os.path.join(workdir, "se_question.wav")
+    run_cmd(["ffmpeg", "-y", "-f", "lavfi",
+             "-i", "aevalsrc=sin(2*PI*(520*t+820*t*t)):d=0.30:s=48000",
+             "-filter_complex", "[0:a]volume=0.42,afade=t=out:st=0.18:d=0.12[a]",
+             "-map", "[a]", "-ar", "48000", question], label="SE question 生成")
+    out["question"] = question
+
+    idea = os.path.join(workdir, "se_idea.wav")
+    run_cmd(["ffmpeg", "-y",
+             "-f", "lavfi", "-i", "sine=frequency=1046.50:duration=0.42",
+             "-f", "lavfi", "-i", "sine=frequency=1318.51:duration=0.35",
+             "-f", "lavfi", "-i", "sine=frequency=1567.98:duration=0.28",
+             "-filter_complex",
+             "[1:a]adelay=70[d1];[2:a]adelay=140[d2];"
+             "[0:a][d1][d2]amix=inputs=3:duration=longest:normalize=0,"
+             "volume=0.5,afade=t=out:st=0.25:d=0.3[a]",
+             "-map", "[a]", "-ar", "48000", idea], label="SE idea 生成")
+    out["idea"] = idea
+
+    shock = os.path.join(workdir, "se_shock.wav")
+    run_cmd(["ffmpeg", "-y",
+             "-f", "lavfi", "-i", "sine=frequency=68:duration=0.55",
+             "-f", "lavfi", "-i", "anoisesrc=duration=0.18:color=white",
+             "-filter_complex",
+             "[0:a]volume='0.9*exp(-5*t)':eval=frame[low];"
+             "[1:a]lowpass=f=320,volume='0.5*exp(-14*t)':eval=frame[noi];"
+             "[low][noi]amix=inputs=2:duration=longest:normalize=0[a]",
+             "-map", "[a]", "-ar", "48000", shock], label="SE shock 生成")
+    out["shock"] = shock
+
+    whoosh = os.path.join(workdir, "se_whoosh.wav")
+    run_cmd(["ffmpeg", "-y", "-f", "lavfi", "-i", "anoisesrc=duration=0.32:color=white",
+             "-filter_complex",
+             "[0:a]highpass=f=700,lowpass=f=3800,volume=0.4,"
+             "afade=t=in:st=0:d=0.10,afade=t=out:st=0.16:d=0.16[a]",
+             "-map", "[a]", "-ar", "48000", whoosh], label="SE whoosh 生成")
+    out["whoosh"] = whoosh
+    return out
 
 def make_segment(slide_png, audio_mp3, out_path, se_path=None):
     """静止スライド＋音声（＋任意で冒頭に効果音）のセグメント。"""
@@ -1069,21 +1306,55 @@ def make_chapter_segment(card_png, out_path, workdir):
              "-t", str(CARD_SECONDS), out_path], label="章カード生成")
 
 
-def make_bgm(total_seconds, out_path):
-    """少しミステリアスなマイナー調アンビエントパッドを生成する。"""
-    dur = f"{total_seconds:.1f}"
-    run_cmd(["ffmpeg", "-y",
-             "-f", "lavfi", "-i", f"sine=frequency=110.00:duration={dur}",
-             "-f", "lavfi", "-i", f"sine=frequency=164.81:duration={dur}",
-             "-f", "lavfi", "-i", f"sine=frequency=220.00:duration={dur}",
-             "-f", "lavfi", "-i", f"sine=frequency=261.63:duration={dur}",
-             "-filter_complex",
-             "[0:a][1:a][2:a][3:a]amix=inputs=4:duration=longest:normalize=0,"
-             "lowpass=f=500,"
-             "volume='0.7+0.3*sin(2*PI*t/41)':eval=frame,"
-             f"afade=t=in:st=0:d=3,afade=t=out:st={max(total_seconds - 5, 0):.1f}:d=5[a]",
-             "-map", "[a]", "-ar", "48000", out_path], label="BGM生成")
+def make_bgm_loop(out_path, workdir):
+    """コード進行（Am-F-C-G）＋控えめなプラックの16秒ループBGMを生成する。"""
+    chords = [
+        [110.00, 220.00, 261.63, 329.63],   # Am
+        [87.31, 174.61, 220.00, 261.63],    # F
+        [130.81, 196.00, 261.63, 329.63],   # C
+        [98.00, 196.00, 246.94, 293.66],    # G
+    ]
+    chord_files = []
+    for ci, freqs in enumerate(chords):
+        path = os.path.join(workdir, f"chord_{ci}.wav")
+        cmd = ["ffmpeg", "-y"]
+        for f in freqs:
+            cmd += ["-f", "lavfi", "-i", f"sine=frequency={f}:duration=4"]
+        filt = ("[0:a][1:a][2:a][3:a]amix=inputs=4:duration=longest:normalize=0,"
+                "lowpass=f=550,volume=0.55,"
+                "afade=t=in:st=0:d=0.5,afade=t=out:st=3.5:d=0.5[a]")
+        cmd += ["-filter_complex", filt, "-map", "[a]", "-ar", "48000", path]
+        run_cmd(cmd, label=f"BGMコード{ci}生成")
+        chord_files.append(path)
+    pad = os.path.join(workdir, "bgm_pad.wav")
+    cmd = ["ffmpeg", "-y"]
+    for p in chord_files:
+        cmd += ["-i", p]
+    cmd += ["-filter_complex",
+            "[0:a][1:a][2:a][3:a]concat=n=4:v=0:a=1[a]",
+            "-map", "[a]", "-ar", "48000", pad]
+    run_cmd(cmd, label="BGMパッド結合")
 
+    notes = [440.00, 523.25, 659.25, 523.25, 587.33, 659.25, 783.99, 659.25]
+    cmd = ["ffmpeg", "-y"]
+    for f in notes:
+        cmd += ["-f", "lavfi", "-i", f"sine=frequency={f}:duration=0.6"]
+    parts, labels = [], []
+    for i in range(len(notes)):
+        parts.append(f"[{i}:a]volume='0.20*exp(-4*t)':eval=frame,"
+                     f"adelay={i * 2000}[p{i}]")
+        labels.append(f"[p{i}]")
+    filt = ";".join(parts) + ";" + "".join(labels) + \
+        "amix=inputs=8:duration=longest:normalize=0,apad=whole_dur=16[pl]"
+    cmd += ["-filter_complex", filt, "-map", "[pl]", "-ar", "48000",
+            os.path.join(workdir, "bgm_pluck.wav")]
+    run_cmd(cmd, label="BGMプラック生成")
+
+    run_cmd(["ffmpeg", "-y", "-i", pad, "-i", os.path.join(workdir, "bgm_pluck.wav"),
+             "-filter_complex",
+             "[0:a][1:a]amix=inputs=2:duration=first:normalize=0[a]",
+             "-map", "[a]", "-ar", "48000", "-t", "16", out_path],
+            label="BGMループ完成")
 
 # ---------------------------------------------------------------- 字幕 (SRT)
 def split_phrases(text, max_len=20):
@@ -1184,7 +1455,7 @@ def upload_video(video_path, thumb_path, data):
 
 # ---------------------------------------------------------------- メイン
 def main():
-    log("=== auto-kaisetsu-youtube v3 開始 ===")
+    log("=== auto-kaisetsu-youtube v4 開始 ===")
     log(f"プライバシー設定: {VIDEO_PRIVACY} / TTS音声: {TTS_VOICE} ({TTS_RATE})")
 
     workdir = tempfile.mkdtemp(prefix="kaisetsu_")
@@ -1212,35 +1483,47 @@ def main():
         if s.get("section", 0) not in section_order:
             section_order.append(s.get("section", 0))
 
+    first_section = section_order[0] if section_order else None
+    prev_vtype = None
     for sec_no in section_order:
         sec_title = (sections[sec_no].get("title", "")
                      if sec_no < len(sections) else "")
-        card_png = os.path.join(workdir, f"card_{sec_no}.png")
-        render_chapter_card(sec_no + 1, sec_title, card_png)
-        card_seg = os.path.join(workdir, f"seg_{seg_idx:04d}.mp4")
-        seg_idx += 1
-        make_chapter_segment(card_png, card_seg, workdir)
-        segments.append(card_seg)
-        timeline += CARD_SECONDS
+        # 冒頭はタイトルカードで止めない（1秒目から本編開始）。カードは第2部以降のみ
+        if sec_no != first_section:
+            card_png = os.path.join(workdir, f"card_{sec_no}.png")
+            render_chapter_card(sec_no + 1, sec_title, card_png)
+            card_seg = os.path.join(workdir, f"seg_{seg_idx:04d}.mp4")
+            seg_idx += 1
+            make_chapter_segment(card_png, card_seg, workdir)
+            segments.append(card_seg)
+            timeline += CARD_SECONDS
 
         for scene in [s for s in scenes if s.get("section", 0) == sec_no]:
             idx = scenes.index(scene)
             slide_png = os.path.join(workdir, f"slide_{idx:04d}.png")
             render_slide(scene, idx, len(scenes), theme, sec_title,
                          slide_png, workdir)
-            audio_mp3 = os.path.join(workdir, f"audio_{idx:04d}.mp3")
-            synthesize_tts(scene.get("tts_text") or scene.get("display_text", ""),
-                           audio_mp3)
+            audio_wav = os.path.join(workdir, f"audio_{idx:04d}.wav")
+            make_scene_audio(scene.get("tts_text") or scene.get("display_text", ""),
+                             audio_wav, workdir, idx)
             vtype = (scene.get("visual_type") or "").lower()
-            if vtype == "comic_4koma":
-                se = se_files["pikon"]
-            elif vtype == "ab_comparison" or scene.get("emphasis"):
-                se = se_files["pon"]
+            st = (scene.get("se_type") or "").lower()
+            if st in se_files:
+                se = se_files[st]
+            elif vtype != prev_vtype and prev_vtype is not None:
+                se = se_files["whoosh"]
+            elif vtype == "comic_4koma":
+                se = se_files["pop"]
+            elif scene.get("pose") in ("idea",) or scene.get("prop") == "bulb":
+                se = se_files["idea"]
+            elif scene.get("emphasis"):
+                se = se_files["shock"]
             else:
-                se = None
+                se = se_files["pop"]
+            prev_vtype = vtype
             seg_path = os.path.join(workdir, f"seg_{seg_idx:04d}.mp4")
             seg_idx += 1
-            dur = make_segment(slide_png, audio_mp3, seg_path, se)
+            dur = make_segment(slide_png, audio_wav, seg_path, se)
             segments.append(seg_path)
             phrases = split_phrases(scene.get("display_text", ""))
             total_chars = sum(len(p) for p in phrases) or 1
@@ -1266,10 +1549,10 @@ def main():
              "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
              joined], label="ffmpeg 結合")
 
-    bgm_path = os.path.join(workdir, "bgm.wav")
-    make_bgm(timeline, bgm_path)
+    bgm_path = os.path.join(workdir, "bgm_loop.wav")
+    make_bgm_loop(bgm_path, workdir)
     mixed = os.path.join(workdir, "mixed.mp4")
-    run_cmd(["ffmpeg", "-y", "-i", joined, "-i", bgm_path,
+    run_cmd(["ffmpeg", "-y", "-i", joined, "-stream_loop", "-1", "-i", bgm_path,
              "-filter_complex",
              f"[1:a]volume={BGM_VOLUME}[bg];"
              "[0:a][bg]amix=inputs=2:duration=first:dropout_transition=0[a]",
