@@ -38,7 +38,7 @@ jobs:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           # 未審査のAPIプロジェクトでは private 固定になるため、既定は private
           VIDEO_PRIVACY: private
-          TTS_VOICE: ja-JP-KeitaNeural
+          TTS_VOICE: ja-JP-NanamiNeural
         run: python main.py
 
       - name: history.json の変更をコミット＆プッシュ
