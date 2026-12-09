@@ -1,1 +1,51 @@
+name: Daily Kaisetsu Video
+
+on:
+  schedule:
+    # 毎日 21:00 UTC = 翌日 06:00 JST
+    - cron: "0 21 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: リポジトリをチェックアウト
+        uses: actions/checkout@v4
+
+      - name: Python 3.11 をセットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: ffmpeg と日本語フォントをインストール
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-cjk
+
+      - name: Python 依存パッケージをインストール
+        run: pip install -r requirements.txt
+
+      - name: 動画を生成してアップロード
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          # 未審査のAPIプロジェクトでは private 固定になるため、既定は private
+          VIDEO_PRIVACY: private
+          TTS_VOICE: ja-JP-KeitaNeural
+        run: python main.py
+
+      - name: history.json の変更をコミット＆プッシュ
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add history.json
+          git diff --cached --quiet || git commit -m "Update history.json [skip ci]"
+          git push
 
