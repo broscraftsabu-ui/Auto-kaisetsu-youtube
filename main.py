@@ -38,6 +38,8 @@ from datetime import datetime
 WIDTH, HEIGHT = 1920, 1080
 FPS = 30
 MODEL = "gemini-3.5-flash-lite"
+# 利用可能なモデルを上から順に試す（上位モデルが使えれば台本の質が上がる）
+MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash"]
 SLIDE_MIN = 32
 SLIDE_MAX = 36
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
@@ -163,10 +165,12 @@ PROMPT_TEMPLATE = """あなたはYouTube解説チャンネルの企画・脚本�
 
 # 要件
 - テーマは過去テーマと重ならない新しいものを、あなた自身が選ぶこと
-- スライドは 32〜36 枚
-- ナレーション文の合計は 約3,000〜3,600 文字（動画の長さ 8〜15 分に相当）
-- 各スライドのナレーションは 80〜120 文字程度、落ち着いた丁寧な語り口
-- 1枚目のスライドは導入（疑問の提示）、最後のスライドはまとめ
+- この台本は前半・後半の2回に分けて作ります。これは前半です
+- 前半のスライドは 18 枚（1〜18枚目）
+- 各スライドのナレーションは 必ず100〜120 文字、落ち着いた丁寧な語り口
+- 構成: 1〜2枚目=導入（疑問の提示）、3〜6枚目=背景と基礎知識、
+  7〜14枚目=仕組みの核心、15〜18枚目=深掘り（具体例・数字）
+- 後半（19枚目以降）は次回に作るので、18枚目は後半への引きになる内容で終えること
 - 各スライドには図解タイプを1つ指定する: "diagram"（仕組み図）, "chart"（棒グラフ）,
   "table"（比較表）, "map"（地図風グラフィック）, "text"（文字中心）のいずれか
 - "chart" のスライドには chart_labels（項目名の配列）と chart_values（数値の配列）を付ける
@@ -198,23 +202,48 @@ PROMPT_TEMPLATE = """あなたはYouTube解説チャンネルの企画・脚本�
 }}
 """
 
+PROMPT_PART2 = """あなたはYouTube解説チャンネルの脚本担当です。
+テーマ『{theme}』（動画タイトル: {title}）の台本の後半を作成してください。
 
-def generate_script(past_themes):
-    """Gemini にテーマ選定と台本JSON生成をさせる。"""
-    from google import genai
+# 前半のスライド見出し（この続きを作ること。内容を重複させないこと）
+{headings}
+
+# 要件
+- 後半のスライドは {start}〜{end} 枚目にあたる {count} 枚
+- 各スライドのナレーションは 必ず100〜120 文字、落ち着いた丁寧な語り口
+- 構成: 前半の続き（応用・比較・具体例）→ 意外な事実や例外 → 最後の1枚はまとめ
+- 各スライドには図解タイプを1つ指定する: "diagram", "chart", "table", "map", "text"
+- "chart" には chart_labels と chart_values、"table" には table_rows（先頭行は見出し行）、
+  "diagram" には diagram_labels（最大4つ）、"map" には map_points（地名、最大5つ）を付ける
+- body はスライドに表示する短い箇条書き（1項目40文字以内、最大4項目）
+
+# 出力形式（JSONのみ。前置きや説明文は不要）
+{{
+  "slides": [
+    {{
+      "heading": "スライド見出し",
+      "body": ["箇条書き1", "箇条書き2"],
+      "diagram_type": "diagram",
+      "diagram_title": "図のタイトル",
+      "diagram_labels": ["要素1", "要素2", "要素3"],
+      "chart_labels": [],
+      "chart_values": [],
+      "table_rows": [],
+      "map_points": [],
+      "narration": "このスライドのナレーション文"
+    }}
+  ]
+}}
+"""
+
+
+def _gemini_json(client, prompt):
+    """利用可能なモデルを順に試しながら Gemini から JSON 応答を得る。"""
     from google.genai import types
 
-    api_key = os.environ.get("GEMINI_API_KEY")
-    if not api_key:
-        fail("環境変数 GEMINI_API_KEY が設定されていません")
-    client = genai.Client(api_key=api_key)
-
-    past = "\n".join(f"- {t}" for t in past_themes) if past_themes else "（まだありません）"
-    prompt = PROMPT_TEMPLATE.format(past_themes=past)
-
-    def _call():
+    def _call(model):
         resp = client.models.generate_content(
-            model=MODEL,
+            model=model,
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
@@ -228,9 +257,47 @@ def generate_script(past_themes):
                 text = text[4:]
         return json.loads(text)
 
-    data = with_retry(_call, tries=3, delay=10, label="Gemini 台本生成")
+    last_err = None
+    for model in MODELS:
+        try:
+            return with_retry(lambda: _call(model), tries=2, delay=8,
+                              label=f"Gemini 生成 ({model})")
+        except Exception as e:  # noqa: BLE001
+            last_err = e
+            if "404" in str(e) or "NOT_FOUND" in str(e):
+                log(f"モデル {model} は利用できないため次の候補を試します")
+                continue
+            raise
+    fail(f"利用可能な Gemini モデルがありません: {last_err}")
 
-    slides = data.get("slides") or []
+
+def generate_script(past_themes):
+    """Gemini にテーマ選定と台本JSON生成をさせる（前半・後半の2回生成）。"""
+    from google import genai
+
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key:
+        fail("環境変数 GEMINI_API_KEY が設定されていません")
+    client = genai.Client(api_key=api_key)
+
+    past = "\n".join(f"- {t}" for t in past_themes) if past_themes else "（まだありません）"
+    data = _gemini_json(client, PROMPT_TEMPLATE.format(past_themes=past))
+    slides1 = data.get("slides") or []
+    if not data.get("title") or not slides1:
+        fail("Gemini の出力に title / slides が含まれていません")
+    log(f"台本前半ができました: {len(slides1)} 枚")
+
+    headings = "\n".join(f"{i + 1}. {s.get('heading', '')}"
+                         for i, s in enumerate(slides1))
+    start = len(slides1) + 1
+    end = SLIDE_MAX
+    part2 = _gemini_json(client, PROMPT_PART2.format(
+        theme=data.get("theme", ""), title=data.get("title", ""),
+        headings=headings, start=start, end=end, count=end - start + 1))
+    slides2 = part2.get("slides") or []
+    data["slides"] = slides1 + slides2
+
+    slides = data["slides"]
     if not (28 <= len(slides) <= 40):
         log(f"警告: スライド数が想定範囲外です ({len(slides)} 枚)")
     total_chars = sum(len(s.get("narration", "")) for s in slides)
@@ -238,8 +305,6 @@ def generate_script(past_themes):
         f"ナレーション合計 {total_chars} 文字")
     if not (2500 <= total_chars <= 4200):
         log("警告: ナレーション総文字数が目安 (3,000〜3,600) から外れています")
-    if not data.get("title") or not slides:
-        fail("Gemini の出力に title / slides が含まれていません")
     return data
 
 
@@ -410,6 +475,9 @@ def render_slide(slide, index, total, theme, out_path):
 
     # ヘッダー
     draw.rectangle([0, 0, WIDTH, 12], fill=ACCENT)
+    # 進行バー（全体の何割まで進んだか）
+    prog_w = int(WIDTH * (index + 1) / max(total, 1))
+    draw.rectangle([0, 12, prog_w, 20], fill=ACCENT2)
     draw.text((80, 40), theme, font=get_font(34), fill=SUBTEXT)
     num = f"{index + 1} / {total}"
     f_num = get_font(34)
@@ -489,9 +557,14 @@ def audio_duration(path):
 
 
 def make_segment(slide_png, audio_mp3, index, out_path):
-    """ズームパン付きの1スライド分セグメント動画を作る。"""
+    """ズームパン付きの1スライド分セグメント動画を作る。
+
+    スライド間に 0.45 秒の無音（間）を入れて聞き取りやすくする。
+    """
     duration = audio_duration(audio_mp3)
-    frames = max(1, int(duration * FPS))
+    pad = 0.45
+    total_dur = duration + pad
+    frames = max(1, int(total_dur * FPS))
     if index % 2 == 0:  # ズームイン
         zexpr = "min(1+0.0012*on,1.25)"
     else:               # ズームアウト
@@ -501,13 +574,13 @@ def make_segment(slide_png, audio_mp3, index, out_path):
           f"zoompan=z='{zexpr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
           f":d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS},format=yuv420p")
     run_cmd(["ffmpeg", "-y", "-loop", "1", "-i", slide_png, "-i", audio_mp3,
-             "-filter_complex", f"[0:v]{vf}[v]",
-             "-map", "[v]", "-map", "1:a",
+             "-filter_complex", f"[0:v]{vf}[v];[1:a]apad=pad_dur={pad}[a]",
+             "-map", "[v]", "-map", "[a]",
              "-c:v", "libx264", "-preset", "medium", "-crf", "20",
              "-c:a", "aac", "-b:a", "160k",
-             "-t", f"{duration:.3f}", out_path],
+             "-t", f"{total_dur:.3f}", out_path],
             label="ffmpeg セグメント生成")
-    return duration
+    return total_dur
 
 
 def concat_segments(segments, out_path, workdir):
