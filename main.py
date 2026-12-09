@@ -50,28 +50,91 @@ MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash"]
 SCENE_MIN, SCENE_MAX = 80, 120
 
 VIDEO_PRIVACY = os.environ.get("VIDEO_PRIVACY", "private")
-TTS_VOICE = os.environ.get("TTS_VOICE", "ja-JP-NanamiNeural")
-TTS_RATE = "+7%"
+# 音声は VOICEVOX Engine（ローカルHTTPサーバー）で合成する
+VOICEVOX_URL = os.environ.get("VOICEVOX_URL", "http://127.0.0.1:50021")
+VV_SPEED = 1.24          # speedScale（1.23〜1.25）
 SCENE_PAD = 0.3
-SENTENCE_PAUSE = 0.35  # 文と文の間の自然な無音（秒）
+SENTENCE_PAUSE = 0.15    # 文と文の間の無音（秒）
 CARD_SECONDS = 1.5
 BGM_VOLUME = 0.19
+
+# 構成ローテーション（動画ごとに必ず切り替える）
+ANGLES = ["quiz_mystery", "what_if_sim", "myth_buster"]
+ANGLE_SPEAKERS = {  # 構成ごとの話者（名前, ノーマルのスタイルID）
+    "quiz_mystery": ("玄野武宏", 11),
+    "what_if_sim": ("青山龍星", 13),
+    "myth_buster": ("四国めたん", 2),
+}
+CUR_SPEAKER_ID = 11
+CUR_SPEAKER_NAME = "玄野武宏"
 
 HISTORY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "history.json")
 
-# 配色（オフホワイト〜クリーム × 濃紺 × 謎解きゴールド）
-BG_TOP = (248, 250, 252)     # #F8FAFC
-BG_BOTTOM = (254, 252, 232)  # #FEFCE8
-INK = (30, 41, 59)           # #1E293B 濃紺（文字・枠線）
-SUBINK = (100, 116, 139)     # 補足テキスト
-GOLD = (245, 158, 11)        # #F59E0B 謎解きゴールド
-RED = (239, 68, 68)          # #EF4444 強調レッド
-BLUE = (37, 99, 235)         # #2563EB 比較ブルー
-WHITE = (255, 255, 255)
-PANEL_BG = (255, 255, 255)
-SOFT = (241, 245, 249)       # 未表示パネル等
-CREAM = (254, 249, 195)
+# 配色テーマ（動画ごとにジャンルで自動選択される）
+THEMES = {
+    "clean_white": {  # データ・現代社会向け
+        "bg_top": (255, 255, 255), "bg_bottom": (241, 245, 249),
+        "ink": (30, 41, 59), "subink": (100, 116, 139),
+        "gold": (245, 158, 11), "red": (239, 68, 68), "blue": (37, 99, 235),
+        "panel": (255, 255, 255), "soft": (241, 245, 249),
+        "cream": (254, 249, 195), "head": (255, 255, 255),
+    },
+    "blackboard": {  # 歴史・仕組み解説向け（黒板＋チョーク）
+        "bg_top": (20, 83, 45), "bg_bottom": (5, 46, 22),
+        "ink": (248, 250, 252), "subink": (187, 247, 208),
+        "gold": (250, 204, 21), "red": (252, 165, 165), "blue": (147, 197, 253),
+        "panel": (22, 101, 52), "soft": (20, 83, 45),
+        "cream": (30, 120, 70), "head": (240, 253, 244),
+    },
+    "dark_mystery": {  # 宇宙・都市伝説・謎解き向け
+        "bg_top": (2, 6, 23), "bg_bottom": (15, 23, 42),
+        "ink": (248, 250, 252), "subink": (148, 163, 184),
+        "gold": (245, 158, 11), "red": (248, 113, 113), "blue": (56, 189, 248),
+        "panel": (30, 41, 59), "soft": (15, 23, 42),
+        "cream": (51, 65, 85), "head": (241, 245, 249),
+    },
+    "hazard_pop": {  # 衝撃検証・もしも系向け
+        "bg_top": (254, 252, 232), "bg_bottom": (254, 240, 138),
+        "ink": (17, 24, 39), "subink": (75, 85, 99),
+        "gold": (245, 158, 11), "red": (220, 38, 38), "blue": (29, 78, 216),
+        "panel": (255, 255, 255), "soft": (254, 249, 195),
+        "cream": (255, 255, 255), "head": (255, 255, 255),
+    },
+}
+CUR_THEME = "clean_white"
+BG_TOP = THEMES[CUR_THEME]["bg_top"]
+BG_BOTTOM = THEMES[CUR_THEME]["bg_bottom"]
+INK = THEMES[CUR_THEME]["ink"]
+SUBINK = THEMES[CUR_THEME]["subink"]
+GOLD = THEMES[CUR_THEME]["gold"]
+RED = THEMES[CUR_THEME]["red"]
+BLUE = THEMES[CUR_THEME]["blue"]
+WHITE = THEMES[CUR_THEME]["panel"]
+PANEL_BG = THEMES[CUR_THEME]["panel"]
+SOFT = THEMES[CUR_THEME]["soft"]
+CREAM = THEMES[CUR_THEME]["cream"]
+HEAD = THEMES[CUR_THEME]["head"]
+
+
+def apply_theme(name):
+    """動画全体のカラーテーマを切り替える。"""
+    global CUR_THEME, BG_TOP, BG_BOTTOM, INK, SUBINK, GOLD, RED, BLUE
+    global WHITE, PANEL_BG, SOFT, CREAM, HEAD
+    if name not in THEMES:
+        name = "clean_white"
+    CUR_THEME = name
+    t = THEMES[name]
+    BG_TOP, BG_BOTTOM = t["bg_top"], t["bg_bottom"]
+    INK, SUBINK = t["ink"], t["subink"]
+    GOLD, RED, BLUE = t["gold"], t["red"], t["blue"]
+    WHITE = PANEL_BG = t["panel"]
+    SOFT, CREAM, HEAD = t["soft"], t["cream"], t["head"]
+    log(f"カラーテーマ: {name}")
+
+
+def hex_of(rgb):
+    return "#%02x%02x%02x" % rgb
 
 POSES = ["question", "surprise", "idea", "smug", "troubled",
          "point", "think", "happy", "explain", "shock",
@@ -324,7 +387,7 @@ def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False):
         draw.line([cx, sh_y, *hand(1, arm * 0.62, arm * 0.38)], fill=ink, width=lw)
 
     # 頭
-    draw.ellipse([cx - r, top, cx + r, top + 2 * r], fill=WHITE, outline=ink, width=lw)
+    draw.ellipse([cx - r, top, cx + r, top + 2 * r], fill=HEAD, outline=ink, width=lw)
 
     # 表情
     ex = r * 0.37
@@ -808,6 +871,225 @@ def draw_statement_light(draw, scene, box):
                     x0 + (x1 - x0) // 2 + 90, ty + 22], fill=GOLD)
 
 
+
+# ---------------------------------------------------------------- 新図解（立体・断面・年表）
+def _shade(rgb, f):
+    return tuple(max(0, min(255, int(c * f))) for c in rgb)
+
+
+def draw_iso(draw, scene, box):
+    """アイソメトリック風の立体棒グラフ。"""
+    x0, y0, x1, y1 = box
+    labels = [str(v) for v in (scene.get("chart_labels") or [])][:6]
+    values = []
+    for v in (scene.get("chart_values") or [])[:6]:
+        try:
+            values.append(float(v))
+        except (TypeError, ValueError):
+            values.append(0.0)
+    if not labels or not values:
+        labels, values = ["データなし"], [1.0]
+    n = min(len(labels), len(values))
+    labels, values = labels[:n], values[:n]
+    shown = _reveal(scene, n)
+    vmax = max(values) or 1.0
+    base_y = y1 - 90
+    max_h = (base_y - y0) - 70
+    slot = (x1 - x0) / n
+    bw = slot * 0.52
+    depth = 30
+    f_val = get_font(36, "black")
+    f_lab = get_font(32, "bold")
+    base_cols = [BLUE, GOLD, RED, (16, 185, 129), (139, 92, 246), (249, 115, 22)]
+    for i in range(shown):
+        v = values[i]
+        bh = max(14, max_h * v / vmax)
+        bx = x0 + slot * i + (slot - bw) / 2
+        by = base_y - bh
+        col = base_cols[i % len(base_cols)]
+        # 側面（右）
+        draw.polygon([(bx + bw, by + depth * 0.6), (bx + bw + depth, by),
+                      (bx + bw + depth, base_y - depth * 0.4),
+                      (bx + bw, base_y)], fill=_shade(col, 0.62))
+        # 上面
+        draw.polygon([(bx, by + depth * 0.6), (bx + depth, by),
+                      (bx + bw + depth, by), (bx + bw, by + depth * 0.6)],
+                     fill=_shade(col, 1.3))
+        # 正面
+        draw.rectangle([bx, by + depth * 0.6, bx + bw, base_y], fill=col)
+        txt = f"{v:g}"
+        w = text_w(draw, txt, f_val)
+        draw.text((bx + (bw - w) / 2 + depth / 2, by - 52), txt,
+                  font=f_val, fill=INK)
+        lab = labels[i]
+        w = text_w(draw, lab, f_lab)
+        draw.text((bx + (bw - w) / 2, base_y + 18), lab, font=f_lab, fill=INK)
+    draw.line([x0 + 10, base_y, x1 - 10, base_y], fill=INK, width=4)
+
+
+def draw_section(draw, scene, box):
+    """断面図・レイヤー図解。"""
+    x0, y0, x1, y1 = box
+    layers = (scene.get("layers") or [])[:5]
+    if not layers:
+        layers = [{"label": "表面", "note": ""}, {"label": "内部", "note": ""}]
+    shown = _reveal(scene, len(layers))
+    gx1 = x1 - 330  # 図本体の右端（右側はラベル領域）
+    lh = (y1 - y0) / len(layers)
+    cols = [(147, 197, 253), (252, 211, 77), (134, 239, 172),
+            (203, 213, 225), (252, 165, 165)]
+    f_lab = get_font(36, "bold")
+    f_note = get_font(30, "bold")
+    for i, layer in enumerate(layers[:shown]):
+        ly = y0 + i * lh
+        col = cols[i % len(cols)]
+        pts = [(x0 + t * (gx1 - x0) / 16,
+                ly + 7 * math.sin(t / 2.4 + i * 1.7)) for t in range(17)]
+        pts += [(gx1, ly + lh), (x0, ly + lh)]
+        draw.polygon(pts, fill=col)
+        draw.line([(x0 + t * (gx1 - x0) / 16,
+                    ly + 7 * math.sin(t / 2.4 + i * 1.7)) for t in range(17)],
+                  fill=INK, width=3)
+        mid_y = ly + lh / 2
+        draw.line([gx1 + 8, mid_y, gx1 + 52, mid_y], fill=RED, width=5)
+        draw.polygon([(gx1 + 52, mid_y - 9), (gx1 + 52, mid_y + 9),
+                      (gx1 + 68, mid_y)], fill=RED)
+        label = str(layer.get("label", ""))
+        draw.text((gx1 + 80, mid_y - 40), label, font=f_lab, fill=INK)
+        note = str(layer.get("note", ""))
+        if note:
+            draw.text((gx1 + 80, mid_y + 4), note, font=f_note, fill=SUBINK)
+    draw.rectangle([x0, y0, gx1, y1], outline=INK, width=4)
+
+
+def draw_timeline(draw, scene, box):
+    """タイムライン年表・ビフォーアフター。"""
+    x0, y0, x1, y1 = box
+    miles = (scene.get("milestones") or [])[:6]
+    if not miles:
+        miles = [{"year": "昔", "label": "ビフォー"},
+                 {"year": "今", "label": "アフター"}]
+    shown = _reveal(scene, len(miles))
+    cy = (y0 + y1) // 2
+    draw.line([x0 + 10, cy, x1 - 40, cy], fill=INK, width=6)
+    draw.polygon([(x1 - 40, cy - 16), (x1 - 40, cy + 16), (x1 - 6, cy)], fill=INK)
+    f_year = get_font(40, "black")
+    f_lab = get_font(34, "bold")
+    span = (x1 - x0 - 120) / max(len(miles) - 1, 1)
+    for i, ms in enumerate(miles[:shown]):
+        mx = x0 + 60 + i * span
+        latest = (i == shown - 1)
+        r = 20 if latest else 15
+        draw.ellipse([mx - r, cy - r, mx + r, cy + r],
+                     fill=GOLD if latest else BLUE, outline=INK, width=3)
+        year = str(ms.get("year", ""))
+        w = text_w(draw, year, f_year)
+        above = (i % 2 == 0)
+        yy = cy - 128 if above else cy + 62
+        draw.line([mx, cy - r if above else cy + r, mx,
+                   yy + 44 if above else yy - 6], fill=SUBINK, width=3)
+        draw.text((mx - w / 2, yy), year, font=f_year, fill=RED if latest else INK)
+        lab = str(ms.get("label", ""))
+        font, lines, size = fit_text(draw, lab, 300, 2, 34, 24, "bold")
+        ly = yy + 52
+        for line in lines:
+            w2 = text_w(draw, line, font)
+            draw.text((mx - w2 / 2, ly), line, font=font, fill=INK)
+            ly += 44
+
+
+# ---------------------------------------------------------------- 動くグラフ
+def draw_chart_pillow(draw, scene, box, progress=1.0):
+    """Pillow製グラフ（bar/line/pie）。progress 0→1 でアニメーション。"""
+    x0, y0, x1, y1 = box
+    kind = (scene.get("chart_kind") or "bar").lower()
+    labels = [str(v) for v in (scene.get("chart_labels") or [])][:7]
+    values = []
+    for v in (scene.get("chart_values") or [])[:7]:
+        try:
+            values.append(float(v))
+        except (TypeError, ValueError):
+            values.append(0.0)
+    if not labels or not values:
+        labels, values = ["データなし"], [1.0]
+    n = min(len(labels), len(values))
+    labels, values = labels[:n], values[:n]
+    p = max(0.0, min(1.0, progress))
+    ease = 1 - (1 - p) ** 3
+    cols = [BLUE, GOLD, RED, (16, 185, 129), (139, 92, 246),
+            (249, 115, 22), (14, 165, 233)]
+    f_val = get_font(38, "black")
+    f_lab = get_font(34, "bold")
+    if kind == "pie":
+        total = sum(values) or 1.0
+        cx, cy = (x0 + x1) // 2 - 120, (y0 + y1) // 2
+        r = min(x1 - x0, y1 - y0) // 2 - 30
+        start = -90.0
+        for i, v in enumerate(values):
+            sweep = 360.0 * v / total
+            draw_sweep = sweep * ease
+            if draw_sweep > 0.5:
+                draw.pieslice([cx - r, cy - r, cx + r, cy + r],
+                              start=start, end=start + draw_sweep,
+                              fill=cols[i % len(cols)], outline=WHITE, width=3)
+            start += sweep
+        ly = y0 + 30
+        for i, lab in enumerate(labels):
+            draw.rectangle([x1 - 300, ly + 6, x1 - 268, ly + 38],
+                           fill=cols[i % len(cols)])
+            draw.text((x1 - 254, ly), f"{lab} {values[i]:g}",
+                      font=f_lab, fill=INK)
+            ly += 56
+    elif kind == "line":
+        gx0, gy0, gx1, gy1 = x0 + 30, y0 + 30, x1 - 30, y1 - 80
+        vmax = max(values) or 1.0
+        draw.line([gx0, gy0, gx0, gy1], fill=SUBINK, width=4)
+        draw.line([gx0, gy1, gx1, gy1], fill=SUBINK, width=4)
+        pts = []
+        total_seg = max(n - 1, 1)
+        upto = ease * total_seg
+        for i, v in enumerate(values):
+            px = gx0 + (gx1 - gx0) * i / total_seg
+            py = gy1 - (gy1 - gy0) * v / vmax
+            if i < upto:
+                pts.append((px, py))
+            elif i - 1 < upto:
+                frac = upto - (i - 1)
+                pv = values[i - 1]
+                py_prev = gy1 - (gy1 - gy0) * pv / vmax
+                px_prev = gx0 + (gx1 - gx0) * (i - 1) / total_seg
+                pts.append((px_prev + (px - px_prev) * frac,
+                            py_prev + (py - py_prev) * frac))
+                break
+            else:
+                break
+        if len(pts) >= 2:
+            draw.line(pts, fill=BLUE, width=8)
+        for (px, py) in pts:
+            draw.ellipse([px - 11, py - 11, px + 11, py + 11],
+                         fill=GOLD, outline=INK, width=3)
+        for i, lab in enumerate(labels):
+            px = gx0 + (gx1 - gx0) * i / total_seg
+            w = text_w(draw, lab, f_lab)
+            draw.text((px - w / 2, gy1 + 16), lab, font=f_lab, fill=INK)
+    else:  # bar
+        gx0, gy1 = x0 + 30, y1 - 80
+        vmax = max(values) or 1.0
+        slot = (x1 - x0 - 60) / n
+        for i, v in enumerate(values):
+            bh = (y1 - y0 - 160) * (v / vmax) * ease
+            bx = gx0 + slot * i + slot * 0.18
+            draw.rectangle([bx, gy1 - bh, bx + slot * 0.64, gy1],
+                           fill=cols[i % len(cols)])
+            txt = f"{v:g}"
+            w = text_w(draw, txt, f_val)
+            draw.text((bx + (slot * 0.64 - w) / 2, gy1 - bh - 54), txt,
+                      font=f_val, fill=INK)
+            w = text_w(draw, labels[i], f_lab)
+            draw.text((bx + (slot * 0.64 - w) / 2, gy1 + 16), labels[i],
+                      font=f_lab, fill=INK)
+        draw.line([gx0 - 10, gy1, x1 - 20, gy1], fill=INK, width=4)
+
 def draw_diagram(img, draw, scene, box, workdir, theme_seed=""):
     dtype = (scene.get("diagram_type") or "flow").lower()
     if dtype == "steps":
@@ -818,6 +1100,12 @@ def draw_diagram(img, draw, scene, box, workdir, theme_seed=""):
         draw_map_light(draw, scene, box, theme_seed)
     elif dtype == "chart":
         draw_chart_light(img, scene, box, workdir)
+    elif dtype == "iso":
+        draw_iso(draw, scene, box)
+    elif dtype == "section":
+        draw_section(draw, scene, box)
+    elif dtype == "timeline":
+        draw_timeline(draw, scene, box)
     elif dtype == "text":
         draw_statement_light(draw, scene, box)
     else:
@@ -842,12 +1130,19 @@ def draw_header(draw, scene, section_title, index, total):
     draw.text((MARGIN, 108), lines[0] if lines else "", font=font, fill=INK)
 
 
-def render_slide(scene, index, total, theme, section_title, out_path, workdir):
+def render_slide(scene, index, total, theme, section_title, out_path, workdir,
+                 chart_progress=1.0):
     from PIL import ImageDraw
     img = bg_image()
     draw = ImageDraw.Draw(img, "RGBA")
     draw_header(draw, scene, section_title, index, total)
     vtype = (scene.get("visual_type") or "mystery_reveal").lower()
+    if vtype == "isometric_3d":
+        scene = dict(scene, diagram_type="iso")
+    elif vtype == "cross_section":
+        scene = dict(scene, diagram_type="section")
+    elif vtype == "timeline_ba":
+        scene = dict(scene, diagram_type="timeline")
     if vtype == "comic_4koma":
         draw_comic(draw, scene)
     elif vtype == "ab_comparison":
@@ -884,8 +1179,12 @@ def render_slide(scene, index, total, theme, section_title, out_path, workdir):
         vtitle = str(scene.get("visual_title") or "")
         if vtitle:
             draw.text((830, 240), vtitle, font=get_font(38, "bold"), fill=BLUE)
-        draw_diagram(img, ImageDraw.Draw(img, "RGBA"), scene,
-                     (830, 315, WIDTH - MARGIN - 40, 920), workdir, theme)
+        if vtype == "animated_chart":
+            draw_chart_pillow(ImageDraw.Draw(img, "RGBA"), scene,
+                              (830, 315, WIDTH - MARGIN - 40, 920), chart_progress)
+        else:
+            draw_diagram(img, ImageDraw.Draw(img, "RGBA"), scene,
+                         (830, 315, WIDTH - MARGIN - 40, 920), workdir, theme)
     img.save(out_path)
 
 
@@ -936,8 +1235,9 @@ def render_thumbnail(data, out_path, workdir):
 
 # ---------------------------------------------------------------- Gemini 台本
 OUTLINE_PROMPT = """あなたはYouTube解説チャンネルの企画担当です。
-コンセプトは「日常の謎を棒人間の4コマ寸劇 × A vs B徹底比較で解き明かす、
-ミステリー雑学解説動画」。日常の身近な疑問・地理・科学・社会の仕組みを解き明かし、
+コンセプトは「日常の謎を、クイズ推理・もしもシミュレーション・常識のウソ検証など
+毎回違う切り口で解き明かすミステリー雑学解説動画」。
+日常の身近な疑問・地理・科学・社会の仕組みを解き明かし、
 「明日誰かに話したくなる雑学」を届けるチャンネルです。
 
 # 過去に扱ったテーマ（重なるテーマは絶対に避ける）
@@ -951,17 +1251,21 @@ OUTLINE_PROMPT = """あなたはYouTube解説チャンネルの企画担当で�
 数値タグは絶対に入れないこと。
 例:「なぜ水道水はそのまま飲めるのか？意外すぎる仕組みを徹底比較！」
 - catch: サムネイル用の衝撃の疑問文・キャッチ（10〜13文字）
-- sections: 必ず4つの部構成。各部に title（短い章タイトル）と summary（内容要約80文字程度）
-第1部=導入（棒人間の4コマ寸劇で日常の素朴な疑問・違和感を提示）
-第2部=A vs B徹底比較（世間の思い込み vs 実際の真実、方式A vs 方式B のギャップ）
-第3部=謎解きの核心（なぜそうなるのかのメカニズム解明）
-第4部=結び（明日誰かに話したくなる豆知識と納得感のある結論）
+- design: 動画全体のカラーテーマをテーマのジャンルに合わせて1つ選ぶこと
+clean_white（データ・現代社会）/ blackboard（歴史・仕組み）/
+dark_mystery（宇宙・都市伝説・謎）/ hazard_pop（衝撃検証・もしも系）
+- sections: 必ず4つの部構成。各部に title（短い章タイトル）と summary（内容要約80文字程度）。
+部の役割は今回の構成タイプの流れに厳密に従うこと
+
+# 今回の構成タイプ
+{angle_guide}
 
 # 出力形式（JSONのみ。前置き不要）
 {{
 "theme": "テーマ（短い題名）",
 "title": "動画タイトル",
 "catch": "サムネイル用キャッチ（10〜13文字）",
+"design": "clean_white",
 "description": "概要欄の文章（300文字程度）",
 "tags": ["タグ1", "タグ2", "タグ3", "タグ4", "タグ5"],
 "sections": [
@@ -973,40 +1277,45 @@ OUTLINE_PROMPT = """あなたはYouTube解説チャンネルの企画担当で�
 }}
 """
 
-SECTION_GUIDES = {
-0: """この部は4コマ漫画寸劇だけで構成します。4コマ漫画はこの1セット
-（4シーン）だけにし、動画全体で2回以上使わないこと。
-- 4シーンすべてで panels はまったく同じ4コマの内容にし、reveal を 1,2,3,4 と増やすこと
-- panels の各コマ: bubble、pose、prop、bg を指定すること
-- bubble はナレーション（display_text）とまったく同じ文を書いてはいけない。
-棒人間の心の声・短いリアクション・ツッコミだけを書くこと
-（例:「（心の声）前髪キマってるかな…」「えっ、そういうこと！？」）
-- bg はコマの背景・小道具イラスト: none / elevator / mirror / clock / graph /
-door / car / train / water / arrow / building / chart から場面に合うものを選ぶこと
-- pose は peek（覗き込む）/ headache（頭を抱える）/ shout（指さして叫ぶ）など
-全身の動きが大きいものも使い、棒立ちにしないこと
-- 1コマ目=日常の素朴な疑問・違和感、2コマ目=思い込みや予想、
-3コマ目=違和感の深まり、4コマ目=「あっ！」と気づく瞬間、の流れにすること
-- visual_type は全シーン "comic_4koma\"""",
-1: """この部はだけで構成します。
-- visual_type は全シーン "ab_comparison"
-- a_label（例: 世間のイメージ / 従来の方式）と b_label（例: 実際の仕組み / 新しい方式）を決めること
-- compare_points は3〜4項目（label と a と b の内容）。
-同じ比較が続くシーンでは compare_points を同じにし、reveal を 1,2,3… と増やすこと。
-比較の切り口が変わる場面では新しい compare_points にして reveal を 1 に戻すこと
-- a_pose / b_pose で両側の棒人間の表情も付けること""",
-2: """この部はだけで構成します。
-- visual_type は全シーン "mystery_reveal"
-- diagram_type は flow（因果フロー）/ steps（手順・年表）/ number（数値強調）/
-map（位置関係）/ chart（データ）/ text（大きな一文）から内容に合うものを選ぶこと
-- 同じ図解が続く場面ではデータ（items / numbers / map_points 等）を同じにし、
-reveal を 1,2,3… と増やすこと
-- pose は think → point → idea のように探究の深まりに合わせて変えること
-- 重要な数字やキーワードは emphasis に入れること""",
-3: """この部はです。visual_type は全シーン "mystery_reveal"。
-- 明日誰かに話したくなる豆知識を2〜3個紹介し、最後は納得感のある結論の一文で締めること
-- diagram_type は number や text を中心に。pose は happy や smug を使うこと""",
+ANGLE_GUIDES = {
+    "quiz_mystery": """構成A「クイズ・推理型」
+第1部=謎の提示:「実は○○なのはなぜ？」という謎と、答えの候補を3つ提示する
+第2部=ヒントと推理: ヒントを1つずつ3つ出し、消去法で候補を絞っていく
+第3部=真実の解明: 正解とその仕組み・メカニズムを図解で明かす
+第4部=結び: 驚きの結論と、明日話したくなる豆知識""",
+    "what_if_sim": """構成B「もしもシミュレーション型」
+第1部=仮定の提示:「もし○○がなかったら？」という仮定と、直感的な予想を提示する
+第2部=短期の変化: 1日後〜1週間後に起こる変化を検証する
+第3部=長期の変化: 1ヶ月後〜1年後に起こる予想外の変化を検証する
+第4部=結び: ○○の本当の価値が分かる結論と豆知識""",
+    "myth_buster": """構成C「常識のウソ検証型」
+第1部=思い込みの提示:「みんなが信じている○○」を提示し、本当か？と問いかける
+第2部=データ検証: 実際のデータ・数字で思い込みを検証する
+第3部=ギャップの理由: なぜ勘違いが広まったのか、真実とのギャップの理由を解明する
+第4部=結び: 検証結果のまとめと豆知識""",
 }
+
+VISUAL_GUIDE_COMMON = """ビジュアルは次の種類から内容に合うものを選び、同じ種類ばかり続けないこと。
+- ab_comparison: A vs B の左右比較（compare_points を使用）
+- mystery_reveal: 図解パネル。diagram_type は flow / steps / number / map / chart /
+text / iso（立体棒グラフ）/ section（断面レイヤー）/ timeline（年表）から選ぶ
+- animated_chart: 動くグラフ。chart_kind（bar / line / pie）と
+chart_labels / chart_values を必ず入れること
+- isometric_3d: 立体棒グラフ（chart_labels / chart_values を使用）
+- cross_section: 断面図。layers（label と note の配列、3〜5層）を必ず入れること
+- timeline_ba: 年表。milestones（year と label の配列、3〜6個）を必ず入れること
+画面の文字（heading / points / compare_points 等）はナレーションと別の情報
+（核心の数値・短いツッコミ・心の声・補足データ）にすること。"""
+
+SECTION_GUIDES = {
+    0: """冒頭パート。最初のシーンで謎・仮定・思い込みを強く提示すること。
+animated_chart を最低1シーン含めること。""",
+    1: """検証・推理パート。isometric_3d と cross_section を最低1シーンずつ含めること。""",
+    2: """解明パート。図解（flow / iso / section / chart / number）を厚く使うこと。""",
+    3: """結びパート。timeline_ba を最低1シーン含め、最後は diagram_type が text の
+結論シーンで締めること。""",
+}
+
 
 SECTION_PROMPT = """あなたはYouTube解説チャンネルの脚本担当です。
 テーマ『{theme}』（動画タイトル: {title}）の台本のうち、
@@ -1025,8 +1334,8 @@ SECTION_PROMPT = """あなたはYouTube解説チャンネルの脚本担当で�
 - tts_text: 読み上げ専用テキスト。誤読されやすい熟語・専門用語・固有名詞・単位は
 すべてひらがな・カタカナに開くこと
 （例:「老朽化した配水管」→「ろうきゅうかした はいすいかん」）
-さらに発音アクセントが崩れやすい単語の区切りには読点（、）や半角スペースを入れ、
-自然な発音になるようにすること
+ただし読点（、）や半角スペースは文の自然な位置にだけ置き、発音を整える目的で
+不自然な読点やスペースを単語の区切りに絶対に入れないこと（ひらがなに開く処理のみ行う）
 - 役割分担の鉄則: 画面に出す文字（heading / bubble / points / compare_points）は
 ナレーション（display_text）とまったく同じ文を書いてはいけない。
 画面の文字は「ナレーションへの短いリアクション・本音・ツッコミ・補足データ」に
@@ -1049,7 +1358,10 @@ question_mark（？）/ exclamation（！）/ sweat（汗）
 # シーンの形式
 {{
 "heading": "大見出し（18文字以内）",
-"visual_type": "comic_4koma | ab_comparison | mystery_reveal",
+"visual_type": "ab_comparison | mystery_reveal | animated_chart | isometric_3d | cross_section | timeline_ba",
+"chart_kind": "bar",
+"layers": [{{"label": "層の名前", "note": "短い補足"}}],
+"milestones": [{{"year": "年代", "label": "出来事"}}],
 "panels": [{{"bubble": "心の声・リアクション", "pose": "question", "prop": "question_mark", "bg": "mirror"}}],
 "se_type": "pop",
 "reveal": 1,
@@ -1106,7 +1418,16 @@ def _gemini_json(client, prompt):
     fail(f"利用可能な Gemini モデルがありません: {last_err}")
 
 
-def generate_script(past_themes):
+def next_angle(history):
+    """history の直近の構成タイプから次のローテーションを決める。"""
+    videos = history.get("videos", [])
+    last = videos[-1].get("angle") if videos else None
+    if last in ANGLES:
+        return ANGLES[(ANGLES.index(last) + 1) % len(ANGLES)]
+    return ANGLES[0]
+
+
+def generate_script(past_themes, angle):
     """企画（アウトライン）＋部ごとのシーン生成で台本を組み立てる。"""
     from google import genai
 
@@ -1118,7 +1439,8 @@ def generate_script(past_themes):
     past = "\n".join(f"- {t}" for t in past_themes) if past_themes else "（まだありません）"
     data = None
     for attempt in range(3):
-        cand = _gemini_json(client, OUTLINE_PROMPT.format(past_themes=past))
+        cand = _gemini_json(client, OUTLINE_PROMPT.format(
+            past_themes=past, angle_guide=ANGLE_GUIDES.get(angle, "")))
         title_len = len(cand.get("title") or "")
         if cand.get("title") and len(cand.get("sections") or []) >= 4 \
                 and 26 <= title_len <= 30:
@@ -1139,7 +1461,9 @@ def generate_script(past_themes):
             theme=data.get("theme", ""), title=data.get("title", ""),
             no=i + 1, section_title=sec.get("title", ""),
             section_summary=sec.get("summary", ""),
-            guide=SECTION_GUIDES.get(i, SECTION_GUIDES[2]),
+            guide=(ANGLE_GUIDES.get(angle, "") + "\n\n"
+                   + SECTION_GUIDES.get(i, SECTION_GUIDES[2]) + "\n"
+                   + VISUAL_GUIDE_COMMON),
             count=SECTION_COUNTS.get(i, 16))
         part = _gemini_json(client, prompt)
         got = part.get("scenes") or []
@@ -1157,14 +1481,53 @@ def generate_script(past_themes):
 
 
 # ---------------------------------------------------------------- 音声・動画
-def synthesize_tts(text, out_path):
-    """edge-tts でナレーションMP3を生成する。"""
-    def _run():
-        run_cmd([sys.executable, "-m", "edge_tts", "--voice", TTS_VOICE,
-                 f"--rate={TTS_RATE}", "--text", text,
-                 "--write-media", out_path], label="edge-tts")
-    with_retry(_run, tries=3, delay=5, label="音声合成")
+def _vv_post(path, params, data=None):
+    """VOICEVOX Engine への POST（JSON応答 or バイナリ応答）。"""
+    import urllib.parse
+    url = VOICEVOX_URL.rstrip("/") + path + "?" + urllib.parse.urlencode(params)
+    body = None
+    headers = {}
+    if data is not None:
+        body = json.dumps(data).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        return resp.read()
 
+
+def voicevox_speaker_id(name, fallback):
+    """エンジンの /speakers から話者名→ノーマルスタイルIDを引く。"""
+    try:
+        url = VOICEVOX_URL.rstrip("/") + "/speakers"
+        with urllib.request.urlopen(url, timeout=30) as resp:
+            speakers = json.loads(resp.read().decode("utf-8"))
+        for sp in speakers:
+            if sp.get("name") == name:
+                for st in sp.get("styles", []):
+                    if st.get("name") == "ノーマル":
+                        return int(st["id"])
+                if sp.get("styles"):
+                    return int(sp["styles"][0]["id"])
+    except Exception as e:  # noqa: BLE001
+        log(f"警告: /speakers の取得に失敗（フォールバックID使用）: {e}")
+    return fallback
+
+
+def synthesize_tts(text, out_path):
+    """VOICEVOX Engine で1文を合成してWAVを書く（speedScale 1.24）。"""
+    def _run():
+        raw = _vv_post("/audio_query",
+                       {"text": text, "speaker": CUR_SPEAKER_ID})
+        query = json.loads(raw.decode("utf-8"))
+        query["speedScale"] = VV_SPEED
+        query["intonationScale"] = 1.15
+        query["volumeScale"] = 1.0
+        query["prePhonemeLength"] = 0.05
+        query["postPhonemeLength"] = 0.05
+        wav = _vv_post("/synthesis", {"speaker": CUR_SPEAKER_ID}, data=query)
+        with open(out_path, "wb") as f:
+            f.write(wav)
+    with_retry(_run, tries=3, delay=5, label="VOICEVOX 合成")
 
 def split_sentences(text):
     """文末（。！？）で文に分割する。"""
@@ -1191,9 +1554,9 @@ def make_scene_audio(tts_text, out_wav, workdir, idx):
     inputs, filt_parts = [], []
     n = 0
     for si, sent in enumerate(sentences):
-        mp3 = os.path.join(workdir, f"tts_{idx:04d}_{si}.mp3")
-        synthesize_tts(sent, mp3)
-        inputs += ["-i", mp3]
+        part = os.path.join(workdir, f"tts_{idx:04d}_{si}.wav")
+        synthesize_tts(sent, part)
+        inputs += ["-i", part]
         filt_parts.append(f"[{n}:a]aresample=48000,aformat=channel_layouts=mono[s{n}]")
         n += 1
         if si < len(sentences) - 1:
@@ -1287,6 +1650,50 @@ def make_segment(slide_png, audio_mp3, out_path, se_path=None):
     run_cmd(cmd, label="ffmpeg セグメント生成")
     return duration
 
+
+
+def render_chart_frames(scene, idx, total, theme, section_title, workdir,
+                        n_frames=48):
+    """animated_chart 用の連番フレームと最終フレーム（ホールド用）を描く。"""
+    frames_dir = os.path.join(workdir, f"frames_{idx:04d}")
+    os.makedirs(frames_dir, exist_ok=True)
+    for fi in range(n_frames):
+        p = (fi + 1) / n_frames
+        path = os.path.join(frames_dir, f"frame{fi:03d}.png")
+        render_slide(scene, idx, total, theme, section_title, path, workdir,
+                     chart_progress=p)
+    hold = os.path.join(workdir, f"hold_{idx:04d}.png")
+    render_slide(scene, idx, total, theme, section_title, hold, workdir,
+                 chart_progress=1.0)
+    return frames_dir, hold
+
+
+def make_anim_segment(frames_dir, n_frames, hold_png, audio_path, out_path,
+                      se_path=None, fps=15):
+    """連番フレーム（約3.2秒）＋ホールド画像＋音声のセグメント。"""
+    duration = audio_duration(audio_path)
+    total = duration + SCENE_PAD
+    anim_dur = n_frames / fps
+    hold_dur = max(total - anim_dur, 0.1)
+    cmd = ["ffmpeg", "-y", "-framerate", str(fps), "-i",
+           os.path.join(frames_dir, "frame%03d.png"),
+           "-loop", "1", "-i", hold_png, "-i", audio_path]
+    filt = (f"[0:v]fps={FPS},format=yuv420p[v0];"
+            f"[1:v]fps={FPS},trim=0:{hold_dur:.3f},format=yuv420p[v1];"
+            "[v0][v1]concat=n=2:v=1:a=0[v];")
+    if se_path:
+        cmd += ["-i", se_path]
+        filt += (f"[2:a]apad=pad_dur={SCENE_PAD}[n];[3:a]volume=0.5[se];"
+                 "[n][se]amix=inputs=2:duration=first:dropout_transition=0[a]")
+    else:
+        filt += f"[2:a]apad=pad_dur={SCENE_PAD}[a]"
+    cmd += ["-filter_complex", filt, "-map", "[v]", "-map", "[a]",
+            "-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast",
+            "-crf", "20", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
+            "-t", f"{total:.3f}", out_path]
+    run_cmd(cmd, label="アニメセグメント生成")
+    return duration
 
 def make_chapter_segment(card_png, out_path, workdir):
     """章タイトルカード (1.5秒) ＋切り替え効果音のセグメント。"""
@@ -1455,8 +1862,9 @@ def upload_video(video_path, thumb_path, data):
 
 # ---------------------------------------------------------------- メイン
 def main():
-    log("=== auto-kaisetsu-youtube v4 開始 ===")
-    log(f"プライバシー設定: {VIDEO_PRIVACY} / TTS音声: {TTS_VOICE} ({TTS_RATE})")
+    global CUR_SPEAKER_ID, CUR_SPEAKER_NAME
+    log("=== auto-kaisetsu-youtube v5 開始 ===")
+    log(f"プライバシー設定: {VIDEO_PRIVACY} / 音声: VOICEVOX (speed {VV_SPEED})")
 
     workdir = tempfile.mkdtemp(prefix="kaisetsu_")
     log(f"作業ディレクトリ: {workdir}")
@@ -1467,7 +1875,16 @@ def main():
     past_themes = [v.get("theme", "") for v in history.get("videos", [])]
     log(f"過去テーマ数: {len(past_themes)}")
 
-    data = generate_script(past_themes)
+    angle = next_angle(history)
+    sp_name, sp_fallback = ANGLE_SPEAKERS[angle]
+    CUR_SPEAKER_ID = voicevox_speaker_id(sp_name, sp_fallback)
+    CUR_SPEAKER_NAME = sp_name
+    log(f"今回の構成: {angle} / 話者: {sp_name} (id={CUR_SPEAKER_ID})")
+
+    data = generate_script(past_themes, angle)
+    apply_theme(data.get("design", "clean_white"))
+    data["description"] = (data.get("description", "")
+                           + f"\n\n音声: VOICEVOX:{sp_name}")
     scenes = data["scenes"]
     sections = data.get("sections") or []
     theme = data.get("theme", "")
@@ -1523,7 +1940,13 @@ def main():
             prev_vtype = vtype
             seg_path = os.path.join(workdir, f"seg_{seg_idx:04d}.mp4")
             seg_idx += 1
-            dur = make_segment(slide_png, audio_wav, seg_path, se)
+            if vtype == "animated_chart":
+                frames_dir, hold_png = render_chart_frames(
+                    scene, idx, len(scenes), theme, sec_title, workdir)
+                dur = make_anim_segment(frames_dir, 48, hold_png, audio_wav,
+                                        seg_path, se)
+            else:
+                dur = make_segment(slide_png, audio_wav, seg_path, se)
             segments.append(seg_path)
             phrases = split_phrases(scene.get("display_text", ""))
             total_chars = sum(len(p) for p in phrases) or 1
@@ -1591,6 +2014,9 @@ def main():
         "title": data.get("title", ""),
         "video_id": video_id,
         "privacy": VIDEO_PRIVACY,
+        "angle": angle,
+        "design": CUR_THEME,
+        "speaker": CUR_SPEAKER_NAME,
     })
     save_history(history)
     log("history.json を更新しました")
