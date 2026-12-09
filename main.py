@@ -46,7 +46,7 @@ HEIGHT = 1080
 FPS = 30
 MARGIN = 100  # 安全余白 (px)
 
-MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash"]
+MODELS = ["gemini-3.5-flash", "gemini-3-flash", "gemini-3.5-flash-lite"]
 SCENE_MIN, SCENE_MAX = 80, 120
 
 VIDEO_PRIVACY = os.environ.get("VIDEO_PRIVACY", "private")
@@ -1641,7 +1641,7 @@ def _gemini_json(client, prompt):
     last_err = None
     for model in MODELS:
         try:
-            return with_retry(lambda: _call(model), tries=2, delay=8,
+            return with_retry(lambda: _call(model), tries=3, delay=15,
                               label=f"Gemini 生成 ({model})")
         except Exception as e:  # noqa: BLE001
             last_err = e
@@ -1651,6 +1651,10 @@ def _gemini_json(client, prompt):
                 continue
             if "429" in msg or "RESOURCE_EXHAUSTED" in msg or "quota" in msg.lower():
                 log(f"モデル {model} はクォータ上限のため次の候補を試します")
+                continue
+            if "503" in msg or "500" in msg or "UNAVAILABLE" in msg \
+                    or "overloaded" in msg.lower():
+                log(f"モデル {model} は一時的に過負荷のため次の候補を試します")
                 continue
             raise
     fail(f"利用可能な Gemini モデルがありません: {last_err}")
