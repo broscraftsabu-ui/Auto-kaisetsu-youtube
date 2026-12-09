@@ -990,7 +990,9 @@ def draw_iso(draw, scene, box):
                       (bx + bw + depth, by), (bx + bw, by + depth * 0.6)],
                      fill=_shade(col, 1.3))
         # 正面
-        draw.rectangle([bx, by + depth * 0.6, bx + bw, base_y], fill=col)
+        shade_top = by + depth * 0.6
+        if shade_top < base_y:
+            draw.rectangle([bx, shade_top, bx + bw, base_y], fill=col)
         txt = f"{v:g}"
         w = text_w(draw, txt, f_val)
         draw.text((bx + (bw - w) / 2 + depth / 2, by - 52), txt,
