@@ -29,13 +29,17 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
+import traceback
 from datetime import datetime
 
 # ---------------------------------------------------------------- 定数
 WIDTH, HEIGHT = 1920, 1080
 FPS = 30
 MODEL = "gemini-3.5-flash-lite"
+SLIDE_MIN = 32
+SLIDE_MAX = 36
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 
 VIDEO_PRIVACY = os.environ.get("VIDEO_PRIVACY", "private")
@@ -590,7 +594,22 @@ def main():
     past_themes = [v.get("theme", "") for v in history.get("videos", [])]
     log(f"過去テーマ数: {len(past_themes)}")
 
-    data = generate_script(past_themes)
+    # 台本の分量が目安に届かない場合は生成し直す（最大3回、最良のものを採用）
+    data = None
+    best = None
+    for attempt in range(3):
+        cand = generate_script(past_themes)
+        n = len(cand["slides"])
+        total = sum(len(s.get("narration", "")) for s in cand["slides"])
+        score = (min(n, SLIDE_MAX), total)
+        if best is None or score > best[0]:
+            best = (score, cand)
+        if SLIDE_MIN <= n <= SLIDE_MAX and 2800 <= total <= 3800:
+            data = cand
+            break
+        log(f"台本の分量が目安外のため再生成します ({attempt + 1}/3): {n} 枚 / {total} 文字")
+    if data is None:
+        data = best[1]
     slides = data["slides"]
     theme = data.get("theme", "")
 
@@ -650,4 +669,5 @@ if __name__ == "__main__":
         raise
     except Exception as e:  # noqa: BLE001
         print(f"ERROR: 予期しないエラーが発生しました: {e}", file=sys.stderr)
+        traceback.print_exc()
         sys.exit(1)
