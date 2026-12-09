@@ -138,8 +138,9 @@ def hex_of(rgb):
 
 POSES = ["question", "surprise", "idea", "smug", "troubled",
          "point", "think", "happy", "explain", "shock",
-         "peek", "headache", "shout"]
-PROPS = ["none", "magnifier", "bulb", "question_mark", "exclamation", "sweat"]
+         "peek", "headache", "shout", "sly"]
+PROPS = ["none", "magnifier", "bulb", "question_mark", "exclamation", "sweat",
+         "heart", "scale", "brain"]
 
 
 def log(msg):
@@ -315,6 +316,23 @@ def save_history(history):
 
 
 # ---------------------------------------------------------------- 棒人間エンジン
+def draw_brain_icon(draw, cx, cy, r):
+    """脳の簡易アイコン（ピンクの塊＋脳ミソ曲線）。"""
+    pink = (249, 168, 212)
+    dark = (219, 39, 119)
+    draw.ellipse([cx - r, cy - r * 0.85, cx + r, cy + r * 0.85],
+                 fill=pink, outline=dark, width=max(3, int(r * 0.09)))
+    draw.line([cx, cy - r * 0.8, cx, cy + r * 0.8], fill=dark,
+              width=max(3, int(r * 0.07)))
+    for s in (-1, 1):
+        for k in range(2):
+            yy = cy - r * 0.35 + k * r * 0.55
+            draw.arc([cx + s * r * 0.12 - r * 0.3, yy - r * 0.22,
+                      cx + s * r * 0.12 + r * 0.3, yy + r * 0.22],
+                     start=300 if s > 0 else 120, end=120 if s > 0 else 300,
+                     fill=dark, width=max(2, int(r * 0.06)))
+
+
 def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False):
     """棒人間を描く。cx=中心x, top=頭のてっぺん, h=全高。"""
     if pose not in POSES:
@@ -473,6 +491,16 @@ def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False):
                           ey + er * 1.2], fill=ink)
         draw.ellipse([cx - r * 0.30, head_cy + r * 0.22, cx + r * 0.30,
                       head_cy + r * 0.78], fill=ink)
+    elif pose == "sly":  # ニヤリ: 半目＋大きなニヤけ口＋片眉上げ
+        for s in (-1, 1):
+            bx = cx + s * ex
+            draw.line([bx - er * 1.8, ey, bx + er * 1.8, ey], fill=ink,
+                      width=max(3, int(lw * 0.7)))
+        draw.line([cx - ex - er, ey - r * 0.40, cx - ex + er * 1.6,
+                   ey - r * 0.52], fill=ink, width=max(3, int(lw * 0.6)))
+        draw.arc([cx - r * 0.52, head_cy + r * 0.05, cx + r * 0.52,
+                  head_cy + r * 0.72], start=0, end=180, fill=ink,
+                 width=max(3, int(lw * 0.8)))
     else:  # explain / point / idea
         for s in (-1, 1):
             bx = cx + s * ex
@@ -516,6 +544,28 @@ def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False):
                       (sx + sr * 0.8, sy + sr * 0.4)], fill=(125, 211, 252))
         draw.ellipse([sx - sr * 0.8, sy, sx + sr * 0.8, sy + sr * 1.4],
                      fill=(125, 211, 252))
+    elif prop == "heart":
+        hx, hy = cx + r * 1.15, top + r * 0.1
+        hr = h * 0.075
+        draw.ellipse([hx - hr, hy - hr * 0.4, hx, hy + hr * 0.6], fill=(244, 114, 182))
+        draw.ellipse([hx, hy - hr * 0.4, hx + hr, hy + hr * 0.6], fill=(244, 114, 182))
+        draw.polygon([(hx - hr * 0.92, hy + hr * 0.3), (hx + hr * 0.92, hy + hr * 0.3),
+                      (hx, hy + hr * 1.5)], fill=(244, 114, 182))
+    elif prop == "scale":  # 心の天秤
+        sx, sy = cx + m * arm * 0.95, sh_y + arm * 0.30
+        sw = h * 0.16
+        draw.line([sx, sy - sw * 0.7, sx, sy + sw * 0.7], fill=ink, width=lw)
+        draw.line([sx - sw, sy - sw * 0.7, sx + sw, sy - sw * 0.55], fill=ink, width=lw)
+        for sgn, dy in ((-1, 0), (1, sw * 0.15)):
+            px = sx + sgn * sw
+            py = sy - sw * 0.7 + (dy if sgn > 0 else 0)
+            draw.line([px, py, px - sw * 0.32, py + sw * 0.5], fill=ink, width=max(3, lw - 2))
+            draw.line([px, py, px + sw * 0.32, py + sw * 0.5], fill=ink, width=max(3, lw - 2))
+            draw.arc([px - sw * 0.34, py + sw * 0.28, px + sw * 0.34,
+                      py + sw * 0.72], start=0, end=180, fill=GOLD,
+                     width=max(3, lw - 1))
+    elif prop == "brain":
+        draw_brain_icon(draw, cx + r * 1.25, top + r * 0.35, h * 0.085)
 
 
 def _reveal(scene, total, default=None):
@@ -528,7 +578,8 @@ def _reveal(scene, total, default=None):
 
 # ---------------------------------------------------------------- パターンA: 4コマ
 PANEL_BGS = ["none", "elevator", "mirror", "clock", "graph", "door",
-             "car", "train", "water", "arrow", "building", "chart"]
+             "car", "train", "water", "arrow", "building", "chart",
+             "office", "school", "chat"]
 
 
 def draw_panel_bg(draw, box, kind):
@@ -605,6 +656,29 @@ def draw_panel_bg(draw, box, kind):
         draw.rectangle([x0 + w * 0.16, ay - 16, x0 + w * 0.62, ay + 16], fill=GOLD)
         draw.polygon([(x0 + w * 0.62, ay - 42), (x0 + w * 0.62, ay + 42),
                       (x0 + w * 0.88, ay)], fill=GOLD)
+    elif kind == "office":
+        draw.rectangle([x0 + w * 0.1, y1 - h * 0.3, x1 - w * 0.1, y1 - h * 0.22],
+                       fill=mid)
+        draw.rectangle([x0 + w * 0.34, y0 + h * 0.16, x0 + w * 0.62, y0 + h * 0.52],
+                       outline=mid, width=6)
+        draw.line([x0 + w * 0.48, y0 + h * 0.52, x0 + w * 0.48, y1 - h * 0.3],
+                  fill=mid, width=5)
+        draw.rectangle([x0 + w * 0.7, y0 + h * 0.1, x1 - w * 0.08, y0 + h * 0.4],
+                       outline=mid, width=4)
+    elif kind == "school":
+        draw.rectangle([x0 + w * 0.08, y0 + h * 0.06, x1 - w * 0.08, y0 + h * 0.5],
+                       outline=mid, width=6)
+        draw.line([x0 + w * 0.16, y0 + h * 0.2, x1 - w * 0.3, y0 + h * 0.2],
+                  fill=light, width=5)
+        draw.line([x0 + w * 0.16, y0 + h * 0.34, x1 - w * 0.42, y0 + h * 0.34],
+                  fill=light, width=5)
+        draw.rectangle([x0 + w * 0.2, y1 - h * 0.26, x1 - w * 0.2, y1 - h * 0.18],
+                       fill=mid)
+    elif kind == "chat":
+        draw.rounded_rectangle([x0 + w * 0.1, y0 + h * 0.1, x0 + w * 0.52,
+                                y0 + h * 0.38], radius=18, outline=mid, width=5)
+        draw.rounded_rectangle([x0 + w * 0.48, y0 + h * 0.48, x0 + w * 0.9,
+                                y0 + h * 0.76], radius=18, outline=mid, width=5)
     elif kind == "building":
         for i, bh in enumerate([0.55, 0.8, 0.65]):
             bx = x0 + w * (0.14 + i * 0.27)
@@ -1090,6 +1164,47 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
                       font=f_lab, fill=INK)
         draw.line([gx0 - 10, gy1, x1 - 20, gy1], fill=INK, width=4)
 
+
+def draw_scene_reenact(draw, scene, box):
+    """あるあるシーン再現図: 背景＋2人の棒人間＋表面セリフ/心の声の対比吹き出し。"""
+    x0, y0, x1, y1 = box
+    draw_panel_bg(draw, (x0 + 8, y0 + 8, x1 - 8, y1 - 190), scene.get("bg", "office"))
+    fig_h = (y1 - y0) * 0.52
+    fig_top = y0 + (y1 - y0) * 0.30
+    draw_stick(draw, x0 + (x1 - x0) * 0.28, fig_top, fig_h,
+               scene.get("a_pose", "explain"), scene.get("a_prop", "none"))
+    draw_stick(draw, x0 + (x1 - x0) * 0.74, fig_top, fig_h,
+               scene.get("pose", "troubled"), scene.get("prop", "sweat"), flip=True)
+    # 表面上のセリフ（実線吹き出し）
+    surface = str(scene.get("surface_text") or "")
+    if surface:
+        font, lines, size = fit_text(draw, surface, (x1 - x0) * 0.52, 2, 40, 26, "bold")
+        bh = len(lines) * int(size * 1.3) + 24
+        bx0, by0 = x0 + 26, y0 + 16
+        draw.rounded_rectangle([bx0, by0, bx0 + (x1 - x0) * 0.56, by0 + bh],
+                               radius=16, fill=WHITE, outline=INK, width=4)
+        ty = by0 + 12
+        for line in lines:
+            draw.text((bx0 + 20, ty), line, font=font, fill=INK)
+            ty += int(size * 1.3)
+        draw.text((bx0 + (x1 - x0) * 0.56 + 14, by0 + 6), "表面",
+                  font=get_font(30, "bold"), fill=SUBINK)
+    # 心の声（点線風吹き出し）
+    inner = str(scene.get("inner_text") or "")
+    if inner:
+        font, lines, size = fit_text(draw, inner, (x1 - x0) * 0.6, 2, 42, 26, "bold")
+        bh = len(lines) * int(size * 1.3) + 24
+        bx0, by0 = x0 + (x1 - x0) * 0.34, y1 - bh - 14
+        bw = (x1 - x0) * 0.64
+        draw.rounded_rectangle([bx0, by0, bx0 + bw, by0 + bh],
+                               radius=16, fill=CREAM, outline=RED, width=4)
+        ty = by0 + 12
+        for line in lines:
+            draw.text((bx0 + 20, ty), line, font=font, fill=RED)
+            ty += int(size * 1.3)
+        draw.text((bx0 - 118, by0 + 6), "心の声",
+                  font=get_font(30, "black"), fill=RED)
+
 def draw_diagram(img, draw, scene, box, workdir, theme_seed=""):
     dtype = (scene.get("diagram_type") or "flow").lower()
     if dtype == "steps":
@@ -1106,6 +1221,8 @@ def draw_diagram(img, draw, scene, box, workdir, theme_seed=""):
         draw_section(draw, scene, box)
     elif dtype == "timeline":
         draw_timeline(draw, scene, box)
+    elif dtype == "scene":
+        draw_scene_reenact(draw, scene, box)
     elif dtype == "text":
         draw_statement_light(draw, scene, box)
     else:
@@ -1212,33 +1329,87 @@ def render_chapter_card(section_no, section_title, out_path):
     img.save(out_path)
 
 
+def _thumb_text(draw, cx, y, text, max_w, max_size, suffix_yellow=0):
+    """サムネ用極太文字: 黒の二重縁取り＋影。末尾 suffix_yellow 文字を黄色に。"""
+    font, lines, size = fit_text(draw, text, max_w, 1, max_size, 40, "black")
+    line = lines[0] if lines else ""
+    w = text_w(draw, line, font)
+    x = cx - w / 2
+    draw.text((x + 6, y + 7), line, font=font, fill=(0, 0, 0))
+    draw.text((x, y), line, font=font, fill=(255, 255, 255),
+              stroke_width=max(6, size // 9), stroke_fill=(0, 0, 0))
+    if suffix_yellow > 0 and len(line) > suffix_yellow:
+        suffix = line[-suffix_yellow:]
+        sw = text_w(draw, suffix, font)
+        draw.text((x + w - sw, y), suffix, font=font, fill=(250, 204, 21),
+                  stroke_width=max(6, size // 9), stroke_fill=(0, 0, 0))
+    return size
+
+
 def render_thumbnail(data, out_path, workdir):
-    """サムネイル (1280x720): クリーム背景＋棒人間＋極太文字。"""
+    """サムネイル (1280x720): 上下サンドイッチ型 × 王道解説風。"""
     from PIL import ImageDraw
-    img = bg_image().resize((1280, 720))
+    W, H = 1280, 720
+    img = bg_image().resize((W, H))
     draw = ImageDraw.Draw(img, "RGBA")
-    # 右側: 対比の丸背景＋棒人間
-    draw.ellipse([760, 90, 1240, 570], fill=(254, 243, 199), outline=GOLD, width=8)
-    draw_stick(draw, 1000, 150, 400, "question", "magnifier")
-    draw.text((54, 30), "日常の謎を徹底比較で解明！",
-              font=get_font(36, "bold"), fill=BLUE)
-    catch = str(data.get("catch") or data.get("title") or "")
-    font, lines, size = fit_text(draw, catch, 690, 3, 175, 60, "black")
-    y = 120
-    for line in lines:
-        draw.text((58, y + 7), line, font=font, fill=WHITE)
-        draw.text((54, y), line, font=font, fill=INK,
-                  stroke_width=7, stroke_fill=(0, 0, 0))
-        y += int(size * 1.2)
+    top_h, bot_y = 158, 562
+    cx_mid, cy_mid = W // 2, (top_h + bot_y) // 2
+
+    # 中央: 集中線
+    for k in range(40):
+        ang = 2 * math.pi * k / 40
+        ex = cx_mid + 900 * math.cos(ang)
+        ey = cy_mid + 620 * math.sin(ang)
+        draw.line([cx_mid, cy_mid, ex, ey], fill=(229, 231, 235), width=5)
+    # 左: 思い込み側
+    draw.rounded_rectangle([86, top_h + 26, 330, top_h + 84], radius=14,
+                           fill=(75, 85, 99))
+    f_chip = get_font(40, "black")
+    chip = "思い込み"
+    draw.text((208 - text_w(draw, chip, f_chip) / 2, top_h + 33), chip,
+              font=f_chip, fill=(255, 255, 255))
+    draw_stick(draw, 300, top_h + 108, 268, "headache", "sweat")
+    # 右: 真実側
+    draw.rounded_rectangle([950, top_h + 26, 1194, top_h + 84], radius=14,
+                           fill=RED)
+    chip2 = "心理の真実"
+    draw.text((1072 - text_w(draw, chip2, f_chip) / 2, top_h + 33), chip2,
+              font=f_chip, fill=(255, 255, 255))
+    draw_stick(draw, 980, top_h + 108, 268, "sly", "brain")
+    # 赤い太矢印（中央→右）と丸囲み
+    draw.polygon([(700, cy_mid + 66), (892, cy_mid + 66), (892, cy_mid + 34),
+                  (972, cy_mid + 96), (892, cy_mid + 158), (892, cy_mid + 126),
+                  (700, cy_mid + 126)], fill=RED)
+    draw.ellipse([872, top_h + 84, 1092, top_h + 304], outline=RED, width=10)
+    # VSバッジ
+    draw.ellipse([cx_mid - 66, cy_mid - 66, cx_mid + 66, cy_mid + 66],
+                 fill=RED, outline=(255, 255, 255), width=7)
+    f_vs = get_font(64, "black")
+    vs = "VS"
+    draw.text((cx_mid - text_w(draw, vs, f_vs) / 2, cy_mid - 44), vs,
+              font=f_vs, fill=(255, 255, 255))
+
+    # 上部帯
+    draw.rectangle([0, 0, W, top_h], fill=(17, 24, 39))
+    top_text = str(data.get("thumb_top") or data.get("catch") or "")
+    _thumb_text(draw, W // 2, 26, top_text, 1200, 118, suffix_yellow=3)
+    # 下部帯
+    draw.rectangle([0, bot_y, W, H], fill=(220, 38, 38))
+    bot_text = str(data.get("thumb_bottom") or "")
+    if bot_text:
+        _thumb_text(draw, W // 2, bot_y + 30, bot_text, 1200, 104, suffix_yellow=0)
     img.convert("RGB").save(out_path)
 
 
 # ---------------------------------------------------------------- Gemini 台本
-OUTLINE_PROMPT = """あなたはYouTube解説チャンネルの企画担当です。
-コンセプトは「日常の謎を、クイズ推理・もしもシミュレーション・常識のウソ検証など
-毎回違う切り口で解き明かすミステリー雑学解説動画」。
-日常の身近な疑問・地理・科学・社会の仕組みを解き明かし、
-「明日誰かに話したくなる雑学」を届けるチャンネルです。
+OUTLINE_PROMPT = """あなたはYouTube「人の心理」解説チャンネルの企画担当です。
+コンセプトは「あるある共感 × 心理描写」。日常の何気ない行動や人間関係の裏にある
+心の仕組みを、専門用語の羅列ではなく、あるあるシーンの再現と登場人物の
+心の声・心理描写を中心に分かりやすく解き明かすチャンネルです。
+難しい心理学の専門用語や学術名はできるだけ使わないこと。
+
+# 今回のサブジャンル（この範囲からテーマを選ぶこと）
+{subgenre_guide}
 
 # 過去に扱ったテーマ（重なるテーマは絶対に避ける）
 {past_themes}
@@ -1249,11 +1420,15 @@ OUTLINE_PROMPT = """あなたはYouTube解説チャンネルの企画担当で�
   スマホで途切れない長さにすること）。
 のような分類タグや、「｜満率3%」のような意味不明な造語・
 数値タグは絶対に入れないこと。
-例:「なぜ水道水はそのまま飲めるのか？意外すぎる仕組みを徹底比較！」
-- catch: サムネイル用の衝撃の疑問文・キャッチ（10〜13文字）
-- design: 動画全体のカラーテーマをテーマのジャンルに合わせて1つ選ぶこと
-clean_white（データ・現代社会）/ blackboard（歴史・仕組み）/
-dark_mystery（宇宙・都市伝説・謎）/ hazard_pop（衝撃検証・もしも系）
+例:「なぜ好かれる人は聞き上手なのか？無意識の仕草の正体」
+- thumb_top: サムネイル上部帯の極太キャッチ（8〜12文字）。衝撃の対比・疑問を短く。
+- thumb_bottom: サムネイル下部帯の結論フック（8〜12文字）。思わずクリックしたくなる一言。
+- 【最重要】title と thumb_top / thumb_bottom は、同じフレーズや単語を
+  絶対に重複させないこと。タイトルは「疑問や対象」を示し、サムネイルは
+  「衝撃の対比や裏の心理」を見せる役割分担にすること。
+- design: 動画全体のカラーテーマを1つ選ぶこと
+clean_white（クリーン白図解）/ blackboard（黒板講義風）/
+dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエロー＆ブラック）
 - sections: 必ず4つの部構成。各部に title（短い章タイトル）と summary（内容要約80文字程度）。
 部の役割は今回の構成タイプの流れに厳密に従うこと
 
@@ -1264,7 +1439,8 @@ dark_mystery（宇宙・都市伝説・謎）/ hazard_pop（衝撃検証・も�
 {{
 "theme": "テーマ（短い題名）",
 "title": "動画タイトル",
-"catch": "サムネイル用キャッチ（10〜13文字）",
+"thumb_top": "サムネ上部キャッチ（8〜12文字）",
+"thumb_bottom": "サムネ下部フック（8〜12文字）",
 "design": "clean_white",
 "description": "概要欄の文章（300文字程度）",
 "tags": ["タグ1", "タグ2", "タグ3", "タグ4", "タグ5"],
@@ -1279,33 +1455,53 @@ dark_mystery（宇宙・都市伝説・謎）/ hazard_pop（衝撃検証・も�
 
 ANGLE_GUIDES = {
     "quiz_mystery": """構成A「クイズ・推理型」
-第1部=謎の提示:「実は○○なのはなぜ？」という謎と、答えの候補を3つ提示する
-第2部=ヒントと推理: ヒントを1つずつ3つ出し、消去法で候補を絞っていく
-第3部=真実の解明: 正解とその仕組み・メカニズムを図解で明かす
-第4部=結び: 驚きの結論と、明日話したくなる豆知識""",
+第1部=謎の提示:「実は○○な人が無意識にやっている行動とは？」と謎を出し、
+答えの候補となる心理サインを3つ提示する
+第2部=ヒントと推理: 3つの心理サインをあるあるシーンで1つずつ検証し、本音を推理する
+第3部=真実の解明: 本音の正体と心の仕組みを図解で明かす
+第4部=結び: 明日から使える見抜き方・接し方と豆知識""",
     "what_if_sim": """構成B「もしもシミュレーション型」
-第1部=仮定の提示:「もし○○がなかったら？」という仮定と、直感的な予想を提示する
-第2部=短期の変化: 1日後〜1週間後に起こる変化を検証する
-第3部=長期の変化: 1ヶ月後〜1年後に起こる予想外の変化を検証する
-第4部=結び: ○○の本当の価値が分かる結論と豆知識""",
+第1部=仮定の提示:「もしこの心理バイアスがなかったら？／この習慣を変えたら？」と提示する
+第2部=短期の変化: まず起こる小さな変化をあるあるシーンで検証する
+第3部=長期の変化: 積み重なるとどう変わるか、予想外の展開を検証する
+第4部=結び: 結論と、今日から試せる小さな一歩""",
     "myth_buster": """構成C「常識のウソ検証型」
-第1部=思い込みの提示:「みんなが信じている○○」を提示し、本当か？と問いかける
-第2部=データ検証: 実際のデータ・数字で思い込みを検証する
-第3部=ギャップの理由: なぜ勘違いが広まったのか、真実とのギャップの理由を解明する
-第4部=結び: 検証結果のまとめと豆知識""",
+第1部=思い込みの提示:「良かれと思ってやっている○○」を提示し、本当に正しいか問いかける
+第2部=データ検証: 心理実験の割合や行動データで思い込みを検証する
+第3部=ギャップの理由: なぜ逆効果になるのか、心の仕組みから理由を解明する
+第4部=結び: 本当に効果のあるやり方と豆知識""",
+}
+
+SUBGENRES = ["relationships", "brain_mental"]
+SUBGENRE_GUIDES = {
+    "relationships": """サブジャンル1「人間関係・本音の見抜き方」
+例: 好かれる人 vs 嫌われる人の無意識の仕草／嘘や本音を隠している人の目線と行動／
+距離を縮めたい時に無意識に出るサイン／返信の速さと温度感に表れる本音 など。
+会話シーンや職場・学校のあるある再現を中心にすること。""",
+    "brain_mental": """サブジャンル2「脳のバグ・メンタルの仕組み」
+例: やる気が出ない本当の脳内メカニズム／なぜか嫌な記憶ばかり思い出す理由／
+先延ばし癖が止まらない脳の罠／スマホがやめられない仕組み など。
+脳の断面図や心のメカニズム図解を中心にすること。""",
 }
 
 VISUAL_GUIDE_COMMON = """ビジュアルは次の種類から内容に合うものを選び、同じ種類ばかり続けないこと。
+- mystery_reveal の diagram_type "scene": あるあるシーン再現図。bg（office / school /
+chat / mirror / elevator 等）と a_pose（相手役）、pose / prop（主人公）、
+surface_text（表面上のセリフ）と inner_text（心の声）を必ず入れること
 - ab_comparison: A vs B の左右比較（compare_points を使用）
 - mystery_reveal: 図解パネル。diagram_type は flow / steps / number / map / chart /
-text / iso（立体棒グラフ）/ section（断面レイヤー）/ timeline（年表）から選ぶ
+text / iso（立体棒グラフ）/ section（断面レイヤー。脳の仕組みは layers で
+表面→感情→本能のように層で表す）/ timeline（年表・未来分岐）から選ぶ
 - animated_chart: 動くグラフ。chart_kind（bar / line / pie）と
-chart_labels / chart_values を必ず入れること
+chart_labels / chart_values を必ず入れること（心理実験の割合など）
 - isometric_3d: 立体棒グラフ（chart_labels / chart_values を使用）
 - cross_section: 断面図。layers（label と note の配列、3〜5層）を必ず入れること
-- timeline_ba: 年表。milestones（year と label の配列、3〜6個）を必ず入れること
+- timeline_ba: 年表・分岐図。milestones（year と label の配列、3〜6個）を必ず入れること
 画面の文字（heading / points / compare_points 等）はナレーションと別の情報
-（核心の数値・短いツッコミ・心の声・補足データ）にすること。"""
+（核心の数値・短いツッコミ・心の声・補足データ）にすること。
+prop には heart（好意）/ scale（心の天秤）/ brain（脳）も使える。
+pose の sly はニヤリ（本音を見抜いた表情）。"""
+
 
 SECTION_GUIDES = {
     0: """冒頭パート。最初のシーンで謎・仮定・思い込みを強く提示すること。
@@ -1351,8 +1547,9 @@ whoosh（レイアウト・場面の切り替え）
 - pose の候補: question（疑問）/ surprise（驚き）/ idea（閃き）/ smug（納得・ドヤ顔）/
 troubled（困り顔）/ point（指差し）/ think（考える）/ happy（笑顔）/
 explain（解説）/ shock（衝撃）/ peek（覗き込む）/ headache（頭を抱える）/
-shout（指さして叫ぶ）
+shout（指さして叫ぶ）/ sly（ニヤリ）
 - prop の候補: none / magnifier（虫眼鏡）/ bulb（ひらめき電球）/
+heart（ハート）/ scale（心の天秤）/ brain（脳）/
 question_mark（？）/ exclamation（！）/ sweat（汗）
 
 # シーンの形式
@@ -1364,6 +1561,8 @@ question_mark（？）/ exclamation（！）/ sweat（汗）
 "milestones": [{{"year": "年代", "label": "出来事"}}],
 "panels": [{{"bubble": "心の声・リアクション", "pose": "question", "prop": "question_mark", "bg": "mirror"}}],
 "se_type": "pop",
+"surface_text": "表面上のセリフ（scene用）", "inner_text": "心の声（scene用）",
+"bg": "office", "a_prop": "none",
 "reveal": 1,
 "a_label": "", "b_label": "", "a_pose": "think", "b_pose": "idea",
 "compare_points": [{{"label": "項目", "a": "Aの内容", "b": "Bの内容"}}],
@@ -1427,7 +1626,26 @@ def next_angle(history):
     return ANGLES[0]
 
 
-def generate_script(past_themes, angle):
+def next_subgenre(history):
+    """サブジャンル（人間関係/脳メンタル）を交互に切り替える。"""
+    videos = history.get("videos", [])
+    last = videos[-1].get("subgenre") if videos else None
+    if last in SUBGENRES:
+        return SUBGENRES[(SUBGENRES.index(last) + 1) % len(SUBGENRES)]
+    return SUBGENRES[0]
+
+
+def _text_overlap(a, b, n=3):
+    """a と b に共通する n 文字以上の部分文字列があるか（サムネ重複チェック）。"""
+    a = (a or "").replace(" ", "").replace("　", "")
+    b = (b or "").replace(" ", "").replace("　", "")
+    if len(a) < n or len(b) < n:
+        return False
+    grams = {a[i:i + n] for i in range(len(a) - n + 1)}
+    return any(b[i:i + n] in grams for i in range(len(b) - n + 1))
+
+
+def generate_script(past_themes, angle, subgenre):
     """企画（アウトライン）＋部ごとのシーン生成で台本を組み立てる。"""
     from google import genai
 
@@ -1440,13 +1658,21 @@ def generate_script(past_themes, angle):
     data = None
     for attempt in range(3):
         cand = _gemini_json(client, OUTLINE_PROMPT.format(
-            past_themes=past, angle_guide=ANGLE_GUIDES.get(angle, "")))
+            past_themes=past, angle_guide=ANGLE_GUIDES.get(angle, ""),
+            subgenre_guide=SUBGENRE_GUIDES.get(subgenre, "")))
         title_len = len(cand.get("title") or "")
-        if cand.get("title") and len(cand.get("sections") or []) >= 4 \
-                and 26 <= title_len <= 30:
+        top = cand.get("thumb_top") or ""
+        bottom = cand.get("thumb_bottom") or ""
+        overlap = (_text_overlap(cand.get("title", ""), top)
+                   or _text_overlap(cand.get("title", ""), bottom)
+                   or _text_overlap(top, bottom))
+        ok = (cand.get("title") and len(cand.get("sections") or []) >= 4
+              and 26 <= title_len <= 30 and top and bottom and not overlap)
+        if ok:
             data = cand
             break
-        log(f"企画リトライ {attempt + 1}: タイトル {title_len} 文字（26〜30文字が条件）")
+        log(f"企画リトライ {attempt + 1}: タイトル {title_len} 文字 / "
+            f"サムネ重複 {'あり' if overlap else 'なし'}")
         data = cand
     sections = data.get("sections") or []
     if not data.get("title") or len(sections) < 4:
@@ -1863,7 +2089,7 @@ def upload_video(video_path, thumb_path, data):
 # ---------------------------------------------------------------- メイン
 def main():
     global CUR_SPEAKER_ID, CUR_SPEAKER_NAME
-    log("=== auto-kaisetsu-youtube v5 開始 ===")
+    log("=== auto-kaisetsu-youtube v6 開始 ===")
     log(f"プライバシー設定: {VIDEO_PRIVACY} / 音声: VOICEVOX (speed {VV_SPEED})")
 
     workdir = tempfile.mkdtemp(prefix="kaisetsu_")
@@ -1876,12 +2102,14 @@ def main():
     log(f"過去テーマ数: {len(past_themes)}")
 
     angle = next_angle(history)
+    subgenre = next_subgenre(history)
     sp_name, sp_fallback = ANGLE_SPEAKERS[angle]
     CUR_SPEAKER_ID = voicevox_speaker_id(sp_name, sp_fallback)
     CUR_SPEAKER_NAME = sp_name
-    log(f"今回の構成: {angle} / 話者: {sp_name} (id={CUR_SPEAKER_ID})")
+    log(f"今回の構成: {angle} / サブジャンル: {subgenre} / "
+        f"話者: {sp_name} (id={CUR_SPEAKER_ID})")
 
-    data = generate_script(past_themes, angle)
+    data = generate_script(past_themes, angle, subgenre)
     apply_theme(data.get("design", "clean_white"))
     data["description"] = (data.get("description", "")
                            + f"\n\n音声: VOICEVOX:{sp_name}")
@@ -2015,6 +2243,7 @@ def main():
         "video_id": video_id,
         "privacy": VIDEO_PRIVACY,
         "angle": angle,
+        "subgenre": subgenre,
         "design": CUR_THEME,
         "speaker": CUR_SPEAKER_NAME,
     })
