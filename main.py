@@ -311,7 +311,7 @@ CHAPTER_PROMPT = """あなたはYouTube解説チャンネルの脚本担当で�
 
 # 要件
 - シーン数は {count} シーン
-- 1シーン = ナレーション1〜2文（30〜55文字）。動画全体では約{total_scenes}シーンになる分量です
+- 1シーン = ナレーション1〜2文（30〜45文字）。動画全体では約{total_scenes}シーンになる分量です
 - 落ち着いた丁寧な語り口。ただし第1章の最初の6シーンは、常識を覆す問いかけや
 意外な事実を提示して視聴者を強く惹きつけること
 - 図解 (visual_type) は内容に合うものを選ぶこと:
@@ -790,7 +790,7 @@ def make_segment(slide_png, audio_mp3, out_path):
              "-map", "0:v", "-map", "[a]",
              "-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast",
              "-crf", "20", "-pix_fmt", "yuv420p",
-             "-c:a", "aac", "-b:a", "160k",
+             "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
              "-t", f"{total:.3f}", out_path], label="ffmpeg セグメント生成")
     return duration
 
@@ -809,7 +809,7 @@ def make_chapter_segment(card_png, out_path, workdir):
     run_cmd(["ffmpeg", "-y", "-loop", "1", "-i", card_png, "-i", se_path,
              "-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast",
              "-crf", "20", "-pix_fmt", "yuv420p",
-             "-c:a", "aac", "-b:a", "160k",
+             "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
              "-t", str(CARD_SECONDS), out_path], label="章カード生成")
 
 
@@ -1002,8 +1002,11 @@ def main():
         for seg in segments:
             f.write(f"file '{seg}'\n")
     joined = os.path.join(workdir, "joined.mp4")
+    # 音声は再エンコードして単一の正常なAACストリームにする
+    # （コピー結合だとサンプルレート混在で音声が壊れるため）
     run_cmd(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", list_path,
-             "-c", "copy", joined], label="ffmpeg 結合")
+             "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
+             joined], label="ffmpeg 結合")
 
     # BGM 合成
     bgm_path = os.path.join(workdir, "bgm.wav")
