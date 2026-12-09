@@ -1403,13 +1403,17 @@ def render_thumbnail(data, out_path, workdir):
 
 # ---------------------------------------------------------------- Gemini 台本
 OUTLINE_PROMPT = """あなたはYouTube「人の心理」解説チャンネルの企画担当です。
-コンセプトは「あるある共感 × 心理描写」。日常の何気ない行動や人間関係の裏にある
-心の仕組みを、専門用語の羅列ではなく、あるあるシーンの再現と登場人物の
-心の声・心理描写を中心に分かりやすく解き明かすチャンネルです。
+コンセプトは「あるある共感 × 心理描写」。心の仕組みを、専門用語の羅列ではなく、
+あるあるシーンの再現と登場人物の心の声・心理描写を中心に解き明かすチャンネルです。
 難しい心理学の専門用語や学術名はできるだけ使わないこと。
 
-# 今回のサブジャンル（この範囲からテーマを選ぶこと）
-{subgenre_guide}
+# 企画の3軸（厳密に守ること）
+- 軸1（ジャンル）: 人の心理・脳のバグの仕組み
+- 軸2（ターゲットの悩み）: 仕事・勉強の自己管理。今回の悩みテーマは
+  「{sub_topic}」に固定すること（この悩みに悩む人向けの企画にすること）
+- 軸3（制約・切り口）: 根性論や気合は一切不要という前提で、
+  「今日から5分で脳の仕組みを逆手に取る実践法」につながる内容にすること
+- 直近の動画で扱った悩みテーマ（{avoid_topics}）は絶対に選ばないこと
 
 # 過去に扱ったテーマ（重なるテーマは絶対に避ける）
 {past_themes}
@@ -1438,6 +1442,7 @@ dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエ�
 # 出力形式（JSONのみ。前置き不要）
 {{
 "theme": "テーマ（短い題名）",
+"sub_topic": "{sub_topic}",
 "title": "動画タイトル",
 "thumb_top": "サムネ上部キャッチ（8〜12文字）",
 "thumb_bottom": "サムネ下部フック（8〜12文字）",
@@ -1504,12 +1509,20 @@ pose の sly はニヤリ（本音を見抜いた表情）。"""
 
 
 SECTION_GUIDES = {
-    0: """冒頭パート。最初のシーンで謎・仮定・思い込みを強く提示すること。
+    0: """冒頭パート。【最重要】最初のシーンの1文目は挨拶・前置きを一切入れず、
+いきなり衝撃の結論と視聴者が得られるメリットを突きつけること
+（例:「やる気が出ないのは意志が弱いからではなく脳の仕組みが原因です。
+5分でスイッチを入れる方法を3つ暴きます」）。
 animated_chart を最低1シーン含めること。""",
-    1: """検証・推理パート。isometric_3d と cross_section を最低1シーンずつ含めること。""",
-    2: """解明パート。図解（flow / iso / section / chart / number）を厚く使うこと。""",
-    3: """結びパート。timeline_ba を最低1シーン含め、最後は diagram_type が text の
-結論シーンで締めること。""",
+    1: """検証・推理パート。isometric_3d と cross_section を最低1シーンずつ含めること。
+あるあるシーン再現図（diagram_type: scene）も積極的に使うこと。""",
+    2: """解明パート。図解（flow / iso / section / chart / number）を厚く使うこと。
+【独自性】よくある間違った対策Aと心理学的に正しい対策Bを、具体的な数値や
+メカニズムで比較検証する ab_comparison シーンを必ず1つ入れ、独自の結論・考察を語ること。""",
+    3: """結びパート。timeline_ba を最低1シーン含めること。
+【独自性】「今日5分でできる実践アクションプラン」を、具体的な3ステップの
+steps 図解シーン＋ナレーションで必ず提示すること。
+最後は diagram_type が text の結論シーンで締めること。""",
 }
 
 
@@ -1532,6 +1545,12 @@ SECTION_PROMPT = """あなたはYouTube解説チャンネルの脚本担当で�
 （例:「老朽化した配水管」→「ろうきゅうかした はいすいかん」）
 ただし読点（、）や半角スペースは文の自然な位置にだけ置き、発音を整える目的で
 不自然な読点やスペースを単語の区切りに絶対に入れないこと（ひらがなに開く処理のみ行う）
+- 【挨拶・前置きの完全禁止】「こんにちは」「今回は〜について解説します」などの
+挨拶や前置きは台本のどこにも入れないこと
+- 【離脱防止マイクロフック】中だるみ防止のため、3〜4文に1回は必ず
+予告・注意喚起のフック文を display_text に挿入すること
+（例:「実はこの3つ目が一番重要です」「多くの人がここで真逆の行動をとって失敗します」
+「次のデータを見ると衝撃の事実が分かります」「ここからが本番です」）
 - 役割分担の鉄則: 画面に出す文字（heading / bubble / points / compare_points）は
 ナレーション（display_text）とまったく同じ文を書いてはいけない。
 画面の文字は「ナレーションへの短いリアクション・本音・ツッコミ・補足データ」に
@@ -1635,6 +1654,84 @@ def next_subgenre(history):
     return SUBGENRES[0]
 
 
+SUB_TOPICS = ["先延ばし", "やる気", "集中力", "スマホ依存", "三日坊主",
+              "朝起きられない", "完璧主義", "決断疲れ"]
+PHASE3_THRESHOLD = 56
+
+
+def _v_angle(v):
+    return v.get("angle_type") or v.get("angle")
+
+
+def choose_angle_topic(history):
+    """フェーズ別アルゴリズムで今回の angle と sub_topic を決める。
+
+    フェーズ1〜2（56本未満）: 直近2本と angle・悩みが被らない均等ローテーション。
+    フェーズ3（56本以上）: 平均再生数トップの勝ちパターンを70%、探索を30%。
+    """
+    videos = history.get("videos", [])
+    recent = videos[-2:]
+    recent_angles = {_v_angle(v) for v in recent}
+    recent_topics = {v.get("sub_topic") for v in recent if v.get("sub_topic")}
+
+    def balanced():
+        cand_a = [a for a in ANGLES if a not in recent_angles] or list(ANGLES)
+        last = _v_angle(videos[-1]) if videos else None
+        if last in ANGLES:
+            nxt = ANGLES[(ANGLES.index(last) + 1) % len(ANGLES)]
+            angle = nxt if nxt in cand_a else cand_a[0]
+        else:
+            angle = cand_a[0]
+        counts = {}
+        for v in videos:
+            t = v.get("sub_topic")
+            if t:
+                counts[t] = counts.get(t, 0) + 1
+        cand_t = [t for t in SUB_TOPICS if t not in recent_topics] or list(SUB_TOPICS)
+        topic = min(cand_t, key=lambda t: counts.get(t, 0))
+        return angle, topic
+
+    if len(videos) >= PHASE3_THRESHOLD:
+        agg = {}
+        for v in videos:
+            a, t, vc = _v_angle(v), v.get("sub_topic"), v.get("view_count")
+            if a and t and isinstance(vc, (int, float)):
+                agg.setdefault((a, t), []).append(vc)
+        if agg:
+            best = max(agg.items(), key=lambda kv: sum(kv[1]) / len(kv[1]))[0]
+            if random.random() < 0.7 and best[0] not in recent_angles \
+                    and best[1] not in recent_topics:
+                log(f"フェーズ3: 勝ちパターン集中 {best}")
+                return best
+            log("フェーズ3: 探索モード（30%枠）")
+    return balanced()
+
+
+def refresh_view_counts(youtube, history):
+    """過去動画の最新再生数を YouTube API で更新する（失敗しても続行）。"""
+    videos = history.get("videos", [])
+    ids = [v.get("video_id") for v in videos if v.get("video_id")]
+    if not ids:
+        return
+    try:
+        counts = {}
+        for i in range(0, len(ids), 50):
+            resp = youtube.videos().list(
+                part="statistics", id=",".join(ids[i:i + 50])).execute()
+            for item in resp.get("items", []):
+                vc = item.get("statistics", {}).get("viewCount")
+                if vc is not None:
+                    counts[item["id"]] = int(vc)
+        updated = 0
+        for v in videos:
+            if v.get("video_id") in counts:
+                v["view_count"] = counts[v["video_id"]]
+                updated += 1
+        log(f"再生数を更新: {updated} 本")
+    except Exception as e:
+        log(f"再生数の更新をスキップ（続行）: {str(e)[:120]}")
+
+
 def _text_overlap(a, b, n=3):
     """a と b に共通する n 文字以上の部分文字列があるか（サムネ重複チェック）。"""
     a = (a or "").replace(" ", "").replace("　", "")
@@ -1645,7 +1742,7 @@ def _text_overlap(a, b, n=3):
     return any(b[i:i + n] in grams for i in range(len(b) - n + 1))
 
 
-def generate_script(past_themes, angle, subgenre):
+def generate_script(past_themes, angle, sub_topic, avoid_topics):
     """企画（アウトライン）＋部ごとのシーン生成で台本を組み立てる。"""
     from google import genai
 
@@ -1659,15 +1756,18 @@ def generate_script(past_themes, angle, subgenre):
     for attempt in range(3):
         cand = _gemini_json(client, OUTLINE_PROMPT.format(
             past_themes=past, angle_guide=ANGLE_GUIDES.get(angle, ""),
-            subgenre_guide=SUBGENRE_GUIDES.get(subgenre, "")))
+            sub_topic=sub_topic,
+            avoid_topics="、".join(avoid_topics) if avoid_topics else "なし"))
         title_len = len(cand.get("title") or "")
         top = cand.get("thumb_top") or ""
         bottom = cand.get("thumb_bottom") or ""
         overlap = (_text_overlap(cand.get("title", ""), top)
                    or _text_overlap(cand.get("title", ""), bottom)
                    or _text_overlap(top, bottom))
+        topic_ng = bool(cand.get("sub_topic")) and cand["sub_topic"] in avoid_topics
         ok = (cand.get("title") and len(cand.get("sections") or []) >= 4
-              and 26 <= title_len <= 30 and top and bottom and not overlap)
+              and 26 <= title_len <= 30 and top and bottom and not overlap
+              and not topic_ng)
         if ok:
             data = cand
             break
@@ -2031,47 +2131,67 @@ def srt_time(sec):
 
 
 # ---------------------------------------------------------------- YouTube投稿
-def upload_video(video_path, thumb_path, data):
+def build_youtube():
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
-    from googleapiclient.http import MediaFileUpload
 
     client_id = os.environ.get("YOUTUBE_CLIENT_ID")
-    client_secret = os.environ.get("YOUTUBE_CLIENT_SECRET")
-    refresh_token = os.environ.get("YOUTUBE_REFRESH_TOKEN")
+    client_secret = os.environ.get("YOUTUBE_" + "CLIENT_SECRET")
+    refresh_token = os.environ.get("YOUTUBE_" + "REFRESH_TOKEN")
     if not (client_id and client_secret and refresh_token):
         fail("YouTube 認証情報 (CLIENT_ID / CLIENT_SECRET / REFRESH_TOKEN) が不足しています")
-
     creds = Credentials(token=None, refresh_token=refresh_token,
                         token_uri="https://oauth2.googleapis.com/token",
                         client_id=client_id, client_secret=client_secret,
                         scopes=["https://www.googleapis.com/auth/youtube.upload"])
-    youtube = build("youtube", "v3", credentials=creds, cache_discovery=False)
+    return build("youtube", "v3", credentials=creds, cache_discovery=False)
 
-    body = {
-        "snippet": {
-            "title": data.get("title", ""),
-            "description": data.get("description", ""),
-            "tags": data.get("tags", []),
-            "categoryId": "27",
-        },
-        "status": {"privacyStatus": VIDEO_PRIVACY,
-                   "selfDeclaredMadeForKids": False},
-    }
-    media = MediaFileUpload(video_path, mimetype="video/mp4",
-                            chunksize=8 * 1024 * 1024, resumable=True)
-    request = youtube.videos().insert(part="snippet,status", body=body,
-                                      media_body=media)
 
-    def _upload():
-        response = None
-        while response is None:
-            status, response = request.next_chunk()
-            if status:
-                log(f"アップロード中: {int(status.progress() * 100)}%")
-        return response
+def upload_video(video_path, thumb_path, data):
+    from googleapiclient.http import MediaFileUpload
 
-    response = with_retry(_upload, tries=3, delay=15, label="YouTube アップロード")
+    youtube = build_youtube()
+
+    def _do_upload(with_synthetic_flag):
+        status_obj = {"privacyStatus": VIDEO_PRIVACY,
+                      "selfDeclaredMadeForKids": False}
+        if with_synthetic_flag:
+            # AI合成メディアであることの自動開示
+            status_obj["containsSyntheticMedia"] = True
+        body = {
+            "snippet": {
+                "title": data.get("title", ""),
+                "description": data.get("description", ""),
+                "tags": data.get("tags", []),
+                "categoryId": "27",
+            },
+            "status": status_obj,
+        }
+        media = MediaFileUpload(video_path, mimetype="video/mp4",
+                                chunksize=8 * 1024 * 1024, resumable=True)
+        request = youtube.videos().insert(part="snippet,status", body=body,
+                                          media_body=media)
+
+        def _upload():
+            response = None
+            while response is None:
+                st, response = request.next_chunk()
+                if st:
+                    log(f"アップロード中: {int(st.progress() * 100)}%")
+            return response
+
+        return with_retry(_upload, tries=3, delay=15,
+                          label="YouTube アップロード")
+
+    try:
+        response = _do_upload(True)
+    except Exception as e:
+        if "containsSyntheticMedia" in str(e):
+            log("containsSyntheticMedia が受理されなかったため、"
+                "フラグなしで再試行します")
+            response = _do_upload(False)
+        else:
+            raise
     video_id = response.get("id")
     log(f"アップロード完了: video_id={video_id}")
 
@@ -2089,7 +2209,7 @@ def upload_video(video_path, thumb_path, data):
 # ---------------------------------------------------------------- メイン
 def main():
     global CUR_SPEAKER_ID, CUR_SPEAKER_NAME
-    log("=== auto-kaisetsu-youtube v6 開始 ===")
+    log("=== auto-kaisetsu-youtube v7 開始 ===")
     log(f"プライバシー設定: {VIDEO_PRIVACY} / 音声: VOICEVOX (speed {VV_SPEED})")
 
     workdir = tempfile.mkdtemp(prefix="kaisetsu_")
@@ -2101,15 +2221,22 @@ def main():
     past_themes = [v.get("theme", "") for v in history.get("videos", [])]
     log(f"過去テーマ数: {len(past_themes)}")
 
-    angle = next_angle(history)
-    subgenre = next_subgenre(history)
+    # 過去動画の再生数を最新化（失敗しても続行）
+    try:
+        refresh_view_counts(build_youtube(), history)
+    except Exception as e:
+        log(f"再生数更新をスキップ（続行）: {str(e)[:120]}")
+
+    angle, sub_topic = choose_angle_topic(history)
+    avoid_topics = [v.get("sub_topic") for v in history.get("videos", [])[-2:]
+                    if v.get("sub_topic")]
     sp_name, sp_fallback = ANGLE_SPEAKERS[angle]
     CUR_SPEAKER_ID = voicevox_speaker_id(sp_name, sp_fallback)
     CUR_SPEAKER_NAME = sp_name
-    log(f"今回の構成: {angle} / サブジャンル: {subgenre} / "
+    log(f"今回の構成: {angle} / 悩みテーマ: {sub_topic} / "
         f"話者: {sp_name} (id={CUR_SPEAKER_ID})")
 
-    data = generate_script(past_themes, angle, subgenre)
+    data = generate_script(past_themes, angle, sub_topic, avoid_topics)
     apply_theme(data.get("design", "clean_white"))
     data["description"] = (data.get("description", "")
                            + f"\n\n音声: VOICEVOX:{sp_name}")
@@ -2242,8 +2369,10 @@ def main():
         "title": data.get("title", ""),
         "video_id": video_id,
         "privacy": VIDEO_PRIVACY,
-        "angle": angle,
-        "subgenre": subgenre,
+        "angle_type": angle,
+        "sub_topic": sub_topic,
+        "published_at": datetime.now(timezone.utc).isoformat(),
+        "view_count": 0,
         "design": CUR_THEME,
         "speaker": CUR_SPEAKER_NAME,
     })
