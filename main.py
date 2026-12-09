@@ -46,7 +46,7 @@ HEIGHT = 1080
 FPS = 30
 MARGIN = 100  # 安全余白 (px)
 
-MODELS = ["gemini-3.5-flash", "gemini-3-flash", "gemini-3.5-flash-lite"]
+MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview"]
 SCENE_MIN, SCENE_MAX = 80, 120
 
 VIDEO_PRIVACY = os.environ.get("VIDEO_PRIVACY", "private")
@@ -163,7 +163,7 @@ def run_cmd(cmd, label="コマンド"):
     return proc
 
 
-def with_retry(func, tries=3, delay=10, label="処理"):
+def with_retry(func, tries=3, delay=10, label="処理", fatal=None):
     last = None
     for i in range(tries):
         try:
@@ -173,6 +173,9 @@ def with_retry(func, tries=3, delay=10, label="処理"):
         except Exception as e:  # noqa: BLE001
             last = e
             log(f"{label} に失敗 ({i + 1}/{tries}): {e}")
+            if fatal is not None and fatal(e):
+                log(f"{label}: 回復見込みのないエラーのため即座に打ち切ります")
+                break
             if i < tries - 1:
                 time.sleep(delay * (i + 1))
     raise last
@@ -1641,8 +1644,12 @@ def _gemini_json(client, prompt):
     last_err = None
     for model in MODELS:
         try:
-            return with_retry(lambda: _call(model), tries=3, delay=15,
-                              label=f"Gemini 生成 ({model})")
+            return with_retry(
+                lambda: _call(model), tries=4, delay=20,
+                label=f"Gemini 生成 ({model})",
+                fatal=lambda e: any(k in str(e) for k in
+                                    ("404", "NOT_FOUND", "429",
+                                     "RESOURCE_EXHAUSTED")))
         except Exception as e:  # noqa: BLE001
             last_err = e
             msg = str(e)
