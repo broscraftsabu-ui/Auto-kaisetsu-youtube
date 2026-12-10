@@ -2326,19 +2326,65 @@ def main():
     except Exception as e:
         log(f"再生数更新をスキップ（続行）: {str(e)[:120]}")
 
-    angle, sub_topic = choose_angle_topic(history)
-    avoid_topics = [v.get("sub_topic") for v in history.get("videos", [])[-2:]
+    # --- 台本ストック方式 ---
+    # 承認済みストックがあればそれを本番化する。なければ台本を1本生成して
+    # ストック（レビュー待ち）に積み、その回は動画生成しない。
+    # レビュー待ちが3本溜まっていたら新規生成もしない（無駄な生成を防ぐ）。
+    stock = history.setdefault("stock", [])
+    recent = list(history.get("videos", [])) + [
+        {"sub_topic": s.get("sub_topic"), "intro_type": s.get("intro_type"),
+         "theme": s.get("theme", "")}
+        for s in stock if s.get("status") in ("draft", "approved")]
+    avoid_topics = [v.get("sub_topic") for v in recent[-2:]
                     if v.get("sub_topic")]
-    avoid_intros = [v.get("intro_type") for v in history.get("videos", [])[-3:]
+    avoid_intros = [v.get("intro_type") for v in recent[-3:]
                     if v.get("intro_type")]
+    all_themes = past_themes + [s.get("theme", "") for s in stock
+                                if s.get("status") in ("draft", "approved")]
+
+    stock_entry = None
+    approved = [s for s in stock if s.get("status") == "approved"]
+    if approved:
+        stock_entry = approved[0]
+        angle = stock_entry.get("angle_type", "")
+        sub_topic = stock_entry.get("sub_topic", "")
+        data = stock_entry["data"]
+        log(f"承認済みストックを使用: {stock_entry.get('theme', '')}")
+    else:
+        drafts = [s for s in stock if s.get("status") == "draft"]
+        if len(drafts) >= 3:
+            log("レビュー待ちの台本が3本あるため、今回は生成をスキップします")
+            save_history(history)
+            return
+        angle, sub_topic = choose_angle_topic(history)
+        sp_name, sp_fallback = ANGLE_SPEAKERS[angle]
+        CUR_SPEAKER_ID = voicevox_speaker_id(sp_name, sp_fallback)
+        CUR_SPEAKER_NAME = sp_name
+        log(f"台本ストック生成: {angle} / 悩みテーマ: {sub_topic} / "
+            f"話者: {sp_name} (id={CUR_SPEAKER_ID})")
+        new_data = generate_script(all_themes, angle, sub_topic,
+                                   avoid_topics, avoid_intros)
+        stock.append({
+            "id": f"stock-{len(stock) + 1:03d}",
+            "status": "draft",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "angle_type": angle,
+            "sub_topic": sub_topic,
+            "intro_type": new_data.get("intro_type", ""),
+            "theme": new_data.get("theme", ""),
+            "title": new_data.get("title", ""),
+            "data": new_data,
+        })
+        save_history(history)
+        log(f"台本をストックに追加: {new_data.get('theme', '')}"
+            "（レビュー待ちのため今回は動画生成しません）")
+        return
+
     sp_name, sp_fallback = ANGLE_SPEAKERS[angle]
     CUR_SPEAKER_ID = voicevox_speaker_id(sp_name, sp_fallback)
     CUR_SPEAKER_NAME = sp_name
     log(f"今回の構成: {angle} / 悩みテーマ: {sub_topic} / "
         f"話者: {sp_name} (id={CUR_SPEAKER_ID})")
-
-    data = generate_script(past_themes, angle, sub_topic, avoid_topics,
-                           avoid_intros)
     apply_theme(data.get("design", "clean_white"))
     data["description"] = (data.get("description", "")
                            + f"\n\n音声: VOICEVOX:{sp_name}")
@@ -2485,6 +2531,9 @@ def main():
         "design": CUR_THEME,
         "speaker": CUR_SPEAKER_NAME,
     })
+    if stock_entry is not None:
+        stock_entry["status"] = "used"
+        stock_entry["video_id"] = video_id
     save_history(history)
     log("history.json を更新しました")
     log("=== 完了 ===")
