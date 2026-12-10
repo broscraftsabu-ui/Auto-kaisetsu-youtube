@@ -46,7 +46,7 @@ HEIGHT = 1080
 FPS = 30
 MARGIN = 100  # 安全余白 (px)
 
-MODELS = ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview"]
+MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview"]
 SCENE_MIN, SCENE_MAX = 80, 120
 
 VIDEO_PRIVACY = os.environ.get("VIDEO_PRIVACY", "private")
