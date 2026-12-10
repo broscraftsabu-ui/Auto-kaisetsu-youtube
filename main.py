@@ -181,6 +181,35 @@ def with_retry(func, tries=3, delay=10, label="処理", fatal=None):
     raise last
 
 
+def _with_timeout(func, timeout_s, label):
+    """func をデーモンスレッドで実行し、timeout_s 秒で打ち切る。
+
+    2026-12-10 の実行 #17 では Gemini の呼び出しが応答を返さないまま
+    24 分間ログが止まったため、1 回の呼び出しに上限を設ける。
+    タイムアウト時はスレッド側が残ってもプロセス終了は妨げない。
+    """
+    import queue
+    import threading
+
+    q = queue.Queue()
+
+    def _run():
+        try:
+            q.put(("ok", func()))
+        except BaseException as e:  # noqa: BLE001
+            q.put(("err", e))
+
+    t = threading.Thread(target=_run, daemon=True)
+    t.start()
+    try:
+        kind, val = q.get(timeout=timeout_s)
+    except queue.Empty:
+        raise TimeoutError(f"{label} が {timeout_s} 秒以内に応答しませんでした")
+    if kind == "err":
+        raise val
+    return val
+
+
 # ---------------------------------------------------------------- フォント
 _FONT_URLS = {
     "black": "https://raw.githubusercontent.com/google/fonts/main/ofl/mplus1p/MPLUS1p-Black.ttf",
@@ -1650,12 +1679,20 @@ def _gemini_json(client, prompt):
     last_err = None
     for model in MODELS:
         try:
+            # 過負荷 (503/500/UNAVAILABLE) は同じモデルでの再試行は無意味な
+            # ため即座に次のモデルへ回す。2026-12-10 の実行 #17 では
+            # 過負荷モデルを 4 回ずつ再試行し、1 回の呼び出しも無応答の
+            # まま放置されたため 24 分間ログが止まった。1 回の呼び出しは
+            # 180 秒で打ち切り、JSON 崩れなどの一過性の失敗だけ再試行する。
             return with_retry(
-                lambda: _call(model), tries=4, delay=20,
+                lambda: _with_timeout(lambda: _call(model), 180,
+                                      f"Gemini 生成 ({model})"),
+                tries=4, delay=20,
                 label=f"Gemini 生成 ({model})",
-                fatal=lambda e: any(k in str(e) for k in
-                                    ("404", "NOT_FOUND", "429",
-                                     "RESOURCE_EXHAUSTED")))
+                fatal=lambda e: isinstance(e, TimeoutError) or any(
+                    k in str(e) for k in
+                    ("404", "NOT_FOUND", "429", "RESOURCE_EXHAUSTED",
+                     "503", "500", "UNAVAILABLE", "overloaded")))
         except Exception as e:  # noqa: BLE001
             last_err = e
             msg = str(e)
@@ -1668,6 +1705,9 @@ def _gemini_json(client, prompt):
             if "503" in msg or "500" in msg or "UNAVAILABLE" in msg \
                     or "overloaded" in msg.lower():
                 log(f"モデル {model} は一時的に過負荷のため次の候補を試します")
+                continue
+            if isinstance(e, TimeoutError):
+                log(f"モデル {model} は応答がなかったため次の候補を試します")
                 continue
             raise
     fail(f"利用可能な Gemini モデルがありません: {last_err}")
