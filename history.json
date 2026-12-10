@@ -55,7 +55,7 @@
   "stock": [
     {
       "id": "stock-001",
-      "status": "draft",
+      "status": "approved",
       "created_at": "2026-12-10T22:02:56.310171+00:00",
       "angle_type": "myth_buster",
       "sub_topic": "やる気",
@@ -3266,7 +3266,8 @@
             "tts_text": "ものでつらなくても あなたののうは まえにすすんだじっかんさえあればどこまでもかってに むちゅうになれるのです"
           }
         ]
-      }
+      },
+      "approved_at": "2026-12-10T22:35:42.673Z"
     }
   ],
   "edit_profile": {
