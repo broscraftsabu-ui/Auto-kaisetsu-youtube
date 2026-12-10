@@ -50,7 +50,9 @@ SAFE_MARGIN = 80  # 全テキストが画面端から最低限離れる距離 (p
 MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview"]
 SCENE_MIN, SCENE_MAX = 80, 120
 
-VIDEO_PRIVACY = os.environ.get("VIDEO_PRIVACY", "private")
+# 公開設定は public 固定（2026-12-11 ユーザー指示）。
+# workflow 側の VIDEO_PRIVACY=private よりこちらを優先する。
+VIDEO_PRIVACY = "public"
 # 音声は VOICEVOX Engine（ローカルHTTPサーバー）で合成する
 VOICEVOX_URL = os.environ.get("VOICEVOX_URL", "http://127.0.0.1:50021")
 VV_SPEED = 1.1           # speedScale（落ち着いた読み上げ）
@@ -4125,7 +4127,10 @@ def main():
                 stock_request_id = req["id"]
         except Exception as e:
             log(f"stock_request.json の読み込みをスキップ: {str(e)[:120]}")
-    if isinstance(stock_request, int) and stock_request > 0:
+    # 承認済みストックがある回は動画生成を優先し、一括生成は次回に回す
+    has_approved = any(s.get("status") == "approved" for s in stock)
+    if isinstance(stock_request, int) and stock_request > 0 \
+            and not has_approved:
         log(f"ストック一括生成モード: {stock_request}本生成します")
         for i in range(stock_request):
             recent = list(history.get("videos", [])) + [
