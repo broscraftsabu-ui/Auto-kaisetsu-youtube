@@ -1408,31 +1408,13 @@ def render_thumbnail(data, out_path, workdir):
 
 
 # ---------------------------------------------------------------- Gemini 台本
-CREATOR_PROFILE = """作者本人（高校生）の実感に寄せるためのペルソナ。個人が特定される情報
-（実名・学校名・地名・所属）は絶対に出さず、視聴者にも当てはまる形に普遍化すること。
-- 生活リズム: 学校・テスト勉強・競技スポーツの練習を両立していて、平日の自由時間は少ない。
-  帰宅後に「少し休んでからやろう」と思うと、そのまま開始が遅れやすい。
-- よくあるクセ: やる気が出るのを待って着手が遅れる／スマホを「5分だけ」見始めて
-  気づくと時間が溶ける／夜に作業がずれ込んで睡眠が削れる／完璧にやろうとして
-  最初の一歩が重くなる／計画を立てるのは好きだが詰め込みすぎて崩れる／
-  締切が近づくと急に集中できるのに、普段はエンジンがかかりにくい。
-- 判断の傾向: 根性論や精神論では納得しない。「仕組みで変える」「環境を先に変える」
-  「数字と比較で確かめる」「手順が具体的」の4点があると行動に移しやすい。
-  逆に、抽象的な励ましや大きすぎる目標だけだと心が動かない。
-- 台本への活かし方: 主人公の場面は、教室・テスト前・帰宅直後の机・部活や練習の後・
-  ベッドでスマホを触る夜・朝起きる瞬間など、高校生の生活導線に寄せること。
-  実践アクションは「勉強を始める前の5分」「スマホを置く場所を変える」
-  「最初の1問だけ解く」など、その日の生活の中で再現できる小ささにすること。
-  説教調・上から目線にせず、「自分もまさにこれだった」という共感の温度感で書くこと。"""
-
-
 OUTLINE_PROMPT = """あなたはYouTube「人の心理」解説チャンネルの企画担当です。
 コンセプトは「あるある共感 × 心理描写」。心の仕組みを、専門用語の羅列ではなく、
 あるあるシーンの再現と登場人物の心の声・心理描写を中心に解き明かすチャンネルです。
 難しい心理学の専門用語や学術名はできるだけ使わないこと。
 
-# 作者ペルソナ（テーマ選定に必ず反映する）
-{creator_profile}
+# 作者の修正傾向（過去の台本レビューから学習したルール。必ず反映する）
+{edit_rules}
 
 # 企画の3軸（厳密に守ること）
 - 軸1（ジャンル）: 人の心理・脳のバグの仕組み
@@ -1572,8 +1554,8 @@ SECTION_PROMPT = """あなたはYouTube解説チャンネルの脚本担当で�
 # この部の作り方
 {guide}
 
-# 作者ペルソナ（場面と実践法に必ず反映する）
-{creator_profile}
+# 作者の修正傾向（過去の台本レビューから学習したルール。必ず反映する）
+{edit_rules}
 
 # 共通ルール
 - シーン数は {count} シーン（1シーン = ナレーション1〜2文、約4〜6秒）
@@ -1864,12 +1846,19 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros):
         fail("環境変数 GEMINI_API_KEY が設定されていません")
     client = genai.Client(api_key=api_key)
 
+    try:
+        _rules = (load_history().get("edit_profile") or {}).get("rules") or []
+    except Exception:  # noqa: BLE001
+        _rules = []
+    edit_rules_text = ("\n".join(f"- {r}" for r in _rules)
+                       if _rules else "（まだ学習したルールはありません）")
+
     past = "\n".join(f"- {t}" for t in past_themes) if past_themes else "（まだありません）"
     data = None
     for attempt in range(3):
         cand = _gemini_json(client, OUTLINE_PROMPT.format(
             past_themes=past, angle_guide=ANGLE_GUIDES.get(angle, ""),
-            creator_profile=CREATOR_PROFILE,
+            edit_rules=edit_rules_text,
             sub_topic=sub_topic,
             avoid_topics="、".join(avoid_topics) if avoid_topics else "なし",
             avoid_intros="、".join(avoid_intros) if avoid_intros else "なし"))
@@ -1900,7 +1889,7 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros):
     scenes = []
     for i, sec in enumerate(sections[:4]):
         prompt = SECTION_PROMPT.format(
-            creator_profile=CREATOR_PROFILE,
+            edit_rules=edit_rules_text,
             theme=data.get("theme", ""), title=data.get("title", ""),
             no=i + 1, section_title=sec.get("title", ""),
             section_summary=sec.get("summary", ""),
