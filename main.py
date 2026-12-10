@@ -45,6 +45,7 @@ WIDTH = 1920
 HEIGHT = 1080
 FPS = 30
 MARGIN = 100  # 安全余白 (px)
+SAFE_MARGIN = 80  # 全テキストが画面端から最低限離れる距離 (px)
 
 MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview"]
 SCENE_MIN, SCENE_MAX = 80, 120
@@ -52,7 +53,7 @@ SCENE_MIN, SCENE_MAX = 80, 120
 VIDEO_PRIVACY = os.environ.get("VIDEO_PRIVACY", "private")
 # 音声は VOICEVOX Engine（ローカルHTTPサーバー）で合成する
 VOICEVOX_URL = os.environ.get("VOICEVOX_URL", "http://127.0.0.1:50021")
-VV_SPEED = 1.24          # speedScale（1.23〜1.25）
+VV_SPEED = 1.1           # speedScale（落ち着いた読み上げ）
 SCENE_PAD = 0.3
 SENTENCE_PAUSE = 0.15    # 文と文の間の無音（秒）
 CHUNK_PAUSE = 0.13       # 字幕チャンク間の無音（秒）
@@ -61,11 +62,14 @@ BGM_VOLUME = 0.19
 
 # 構成ローテーション（動画ごとに必ず切り替える）
 ANGLES = ["quiz_mystery", "what_if_sim", "myth_buster"]
-ANGLE_SPEAKERS = {  # 構成ごとの話者（名前, ノーマルのスタイルID）
+ANGLE_SPEAKERS = {  # 話者は全構成で玄野武宏に固定（名前, ノーマルのスタイルID）
     "quiz_mystery": ("玄野武宏", 11),
-    "what_if_sim": ("青山龍星", 13),
-    "myth_buster": ("四国めたん", 2),
+    "what_if_sim": ("玄野武宏", 11),
+    "myth_buster": ("玄野武宏", 11),
 }
+ANIM_FPS = 12            # フレーム単位レンダリングのfps（出力は24fpsへ複製）
+SUBTITLE_BASE_SIZE = 68  # 字幕の基準サイズ（現行SRT相当）。幅に合わせ自動縮小
+SUBTITLE_MAX_W = WIDTH - 160
 CUR_SPEAKER_ID = 11
 CUR_SPEAKER_NAME = "玄野武宏"
 
@@ -131,6 +135,7 @@ def apply_theme(name):
     GOLD, RED, BLUE = t["gold"], t["red"], t["blue"]
     WHITE = PANEL_BG = t["panel"]
     SOFT, CREAM, HEAD = t["soft"], t["cream"], t["head"]
+    globals()["_BG_CACHE"] = None
     log(f"カラーテーマ: {name}")
 
 
@@ -366,17 +371,19 @@ def draw_brain_icon(draw, cx, cy, r):
                      fill=dark, width=max(2, int(r * 0.06)))
 
 
-def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False):
+def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False,
+               ink=None, head=None):
     """棒人間を描く。cx=中心x, top=頭のてっぺん, h=全高。"""
     if pose not in POSES:
         pose = "explain"
     m = -1 if flip else 1
-    ink = INK
-    r = h * 0.16
-    lw = max(6, int(h * 0.024))
+    ink = ink or INK
+    head_fill = head or HEAD
+    r = h * 0.19
+    lw = max(15, int(h * 0.06))  # 極太マジック風ライン（従来の約2.5倍）
     head_cy = top + r
     body_top = top + 2 * r
-    body_len = h * 0.36
+    body_len = h * 0.30
     hip_y = body_top + body_len
     feet_y = top + h
     sh_y = body_top + h * 0.05
@@ -438,7 +445,7 @@ def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False):
         draw.line([cx, sh_y, *hand(1, arm * 0.62, arm * 0.38)], fill=ink, width=lw)
 
     # 頭
-    draw.ellipse([cx - r, top, cx + r, top + 2 * r], fill=HEAD, outline=ink, width=lw)
+    draw.ellipse([cx - r, top, cx + r, top + 2 * r], fill=head_fill, outline=ink, width=lw)
 
     # 表情
     ex = r * 0.37
@@ -609,6 +616,572 @@ def _reveal(scene, total, default=None):
     return max(1, min(r, total)) if total > 0 else 0
 
 
+# ---------------------------------------------------------------- アニメーション
+# 関節のある棒人間をフレーム単位で動かすエンジン＋背景装飾＋1行字幕。
+ACTIONS = ["walk", "run", "sit_think", "phone", "point", "celebrate",
+           "tired", "write", "read", "question", "surprise", "idle"]
+
+_ACTION_KEYWORDS = [
+    ("phone", ["スマホ", "通知", "SNS", "画面を見", "スクロール", "LINE"]),
+    ("run", ["走る", "走っ", "急い", "駆け", "全力疾走"]),
+    ("walk", ["歩く", "歩い", "進む", "向かう", "通勤", "通学", "帰り道", "行き"]),
+    ("write", ["書く", "書い", "メモ", "記録", "書き殴", "ノートに", "手帳"]),
+    ("read", ["読む", "読ん", "勉強", "参考書", "本を", "暗記"]),
+    ("tired", ["疲れ", "眠い", "眠く", "だる", "しんど", "消耗", "やる気が出ない",
+               "動けない", "寝不足", "ぐったり"]),
+    ("celebrate", ["嬉し", "成功", "達成", "やった", "ご褒美", "ケーキ",
+                   "勝ち", "合格", "喜び", "夢中"]),
+    ("surprise", ["驚き", "衝撃", "まさか", "実は", "逆効果", "倍増", "半分以下"]),
+    ("question", ["なぜ", "どうして", "疑問", "不思議", "？", "わからない"]),
+    ("sit_think", ["考え", "悩", "迷", "思い込", "錯覚", "脳", "心理", "実験"]),
+    ("point", ["注目", "ここ", "ポイント", "重要", "核心", "対策", "方法"]),
+]
+_POSE_TO_ACTION = {
+    "question": "question", "surprise": "surprise", "shock": "surprise",
+    "idea": "point", "happy": "celebrate", "troubled": "tired",
+    "headache": "tired", "think": "sit_think", "point": "point",
+    "shout": "point", "peek": "question", "smug": "point", "sly": "point",
+    "explain": "idle",
+}
+_POSE_TO_FACE = {
+    "question": "question", "surprise": "surprise", "shock": "surprise",
+    "idea": "happy", "happy": "happy", "troubled": "troubled",
+    "headache": "troubled", "think": "think", "point": "normal",
+    "shout": "surprise", "peek": "question", "smug": "smug",
+    "sly": "smug", "explain": "normal",
+}
+
+
+def infer_action(scene):
+    """シーンの action を決める。action 指定がなければキーワード→pose→種別。"""
+    a = str(scene.get("action") or "").lower()
+    if a in ACTIONS:
+        return a
+    text = " ".join([str(scene.get("heading") or ""),
+                     str(scene.get("display_text") or ""),
+                     str(scene.get("emphasis") or ""),
+                     str(scene.get("visual_title") or ""),
+                     " ".join(str(p) for p in (scene.get("points") or []))])
+    for act, words in _ACTION_KEYWORDS:
+        if any(w in text for w in words):
+            return act
+    pose = str(scene.get("pose") or "")
+    if pose in _POSE_TO_ACTION:
+        return _POSE_TO_ACTION[pose]
+    vtype = str(scene.get("visual_type") or "").lower()
+    if vtype in ("ab_comparison", "animated_chart", "isometric_3d"):
+        return "point"
+    if vtype == "timeline_ba":
+        return "walk"
+    return "idle"
+
+
+def _ease_out(p):
+    p = max(0.0, min(1.0, p))
+    return 1 - (1 - p) ** 3
+
+
+def _seg(draw, p1, p2, p3, fill, width):
+    draw.line([p1, p2], fill=fill, width=width)
+    draw.line([p2, p3], fill=fill, width=width)
+    r = width / 2
+    for p in (p1, p2, p3):
+        draw.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=fill)
+
+
+def _draw_face(draw, cx, cy, r, face, ink, t, look_dx=0, look_dy=0):
+    ex, ey, er = r * 0.37, cy - r * 0.10 + look_dy, max(4.0, r * 0.13)
+    lw = max(6, int(r * 0.17))  # 表情パーツも極太に
+    # 太眉（表情ごとに角度を変える）
+    brow_dy = {"surprise": -r * 0.62, "happy": -r * 0.52,
+               "troubled": -r * 0.40, "tired": -r * 0.36}.get(face, -r * 0.48)
+    for sgn in (-1, 1):
+        bx = cx + sgn * ex + look_dx
+        tilt = ((r * 0.10 if face == "troubled" else -r * 0.11)
+                if face in ("troubled", "tired") else -r * 0.05) * sgn
+        draw.line([bx - er * 1.9, ey + brow_dy + tilt,
+                   bx + er * 1.9, ey + brow_dy - tilt], fill=ink, width=lw)
+    if face == "happy":  # キラキラ目
+        for sgn in (-1, 1):
+            bx = cx + sgn * ex + look_dx
+            sr = er * 1.15
+            draw.polygon([(bx, ey - sr), (bx + sr * 0.32, ey - sr * 0.32),
+                          (bx + sr, ey), (bx + sr * 0.32, ey + sr * 0.32),
+                          (bx, ey + sr), (bx - sr * 0.32, ey + sr * 0.32),
+                          (bx - sr, ey), (bx - sr * 0.32, ey - sr * 0.32)],
+                         fill=(245, 158, 11))
+    if face in ("troubled",):  # 怒りマーク
+        ax, ay, ar = cx + r * 0.92, cy - r * 0.95, r * 0.30
+        for k in range(4):
+            ang = math.pi / 4 + k * math.pi / 2
+            draw.arc([ax - ar, ay - ar, ax + ar, ay + ar],
+                     start=math.degrees(ang) - 42,
+                     end=math.degrees(ang) + 42, fill=(220, 38, 38),
+                     width=max(5, int(r * 0.13)))
+    if face in ("surprise", "tired"):  # ガーン線（頭の上から放射）
+        for k in range(7):
+            ang = math.radians(200 + k * 23)
+            x1 = cx + math.cos(ang) * r * 1.18
+            y1 = cy + math.sin(ang) * r * 1.18
+            x2 = cx + math.cos(ang) * r * 1.52
+            y2 = cy + math.sin(ang) * r * 1.52
+            draw.line([x1, y1, x2, y2], fill=(100, 116, 139),
+                      width=max(4, int(r * 0.10)))
+    blink = (t % 3.4) < 0.12 and face in ("normal", "think", "question")
+    for s in (-1, 1):
+        bx = cx + s * ex + look_dx
+        if blink or face == "smug":
+            draw.line([bx - er * 1.7, ey, bx + er * 1.7, ey], fill=ink, width=lw)
+        elif face == "happy":
+            draw.arc([bx - er * 1.7, ey - er * 1.3, bx + er * 1.7, ey + er * 1.5],
+                     start=180, end=360, fill=ink, width=lw)
+        elif face in ("surprise",):
+            draw.ellipse([bx - er * 1.2, ey - er * 1.7, bx + er * 1.2, ey + er * 1.7],
+                         outline=ink, width=lw)
+            draw.ellipse([bx - er * 0.5, ey - er * 0.5, bx + er * 0.5, ey + er * 0.5],
+                         fill=ink)
+            draw.line([bx - er * 1.6, ey - r * 0.52, bx + er * 1.6, ey - r * 0.64],
+                      fill=ink, width=lw)
+        elif face == "troubled":
+            draw.line([bx - er * 1.5, ey - er * 1.2, bx + er * 0.4, ey + er * 0.5],
+                      fill=ink, width=lw)
+            draw.line([bx + er * 0.4, ey + er * 0.5, bx - er * 1.5, ey + er * 1.7],
+                      fill=ink, width=lw)
+        elif face == "tired":
+            draw.arc([bx - er * 1.6, ey - er * 1.8, bx + er * 1.6, ey + er * 0.6],
+                     start=20, end=160, fill=ink, width=lw)
+            draw.ellipse([bx - er * 0.7, ey - er * 0.2, bx + er * 0.7, ey + er * 0.9],
+                         fill=ink)
+        else:
+            draw.ellipse([bx - er, ey - er, bx + er, ey + er], fill=ink)
+    my = cy + r * 0.42 + look_dy
+    if face == "happy":
+        draw.arc([cx - r * 0.42, cy + r * 0.08, cx + r * 0.42, cy + r * 0.78],
+                 start=0, end=180, fill=ink, width=lw)
+    elif face == "surprise":
+        draw.ellipse([cx - r * 0.17, my - r * 0.1, cx + r * 0.17, my + r * 0.34],
+                     fill=ink)
+    elif face in ("troubled", "tired"):
+        pts = [(cx - r * 0.38 + i * r * 0.13,
+                my + (r * 0.09 if i % 2 else -r * 0.02)) for i in range(7)]
+        draw.line(pts, fill=ink, width=lw)
+    elif face == "question":
+        draw.ellipse([cx - r * 0.13, my - r * 0.12, cx + r * 0.13, my + r * 0.16],
+                     outline=ink, width=lw)
+    elif face == "smug":
+        draw.arc([cx - r * 0.05, cy + r * 0.16, cx + r * 0.55, cy + r * 0.64],
+                 start=300, end=120, fill=ink, width=lw)
+    elif face == "think":
+        draw.line([cx - r * 0.28, my, cx + r * 0.28, my], fill=ink, width=lw)
+    else:  # normal: 話しているように口が小さく開閉
+        open_h = r * (0.10 + 0.10 * abs(math.sin(t * 7.0)))
+        draw.ellipse([cx - r * 0.20, my - open_h, cx + r * 0.20, my + open_h],
+                     fill=ink)
+
+
+def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
+                    head=None, face=None):
+    """関節のある棒人間を action に合わせてアニメーション描画する。
+
+    cx=中心x, ground=地面y, h=全高, t=シーン開始からの秒数。
+    """
+    ink = ink or INK
+    head_fill = head or HEAD
+    m = 1 if flip >= 0 else -1
+    if action not in ACTIONS:
+        action = "idle"
+    lw = max(15, int(h * 0.065))  # 極太マジック風ライン（従来の2.5倍）
+    r = h * 0.185
+    sitting = action in ("sit_think", "write")
+    jump = 0.0
+    bob = 0.0
+    lean = 0.0
+    head_tilt = 0.0
+    look_dx = look_dy = 0.0
+    if face is None:
+        face = {"walk": "normal", "run": "normal", "sit_think": "think",
+                "phone": "normal", "point": "normal", "celebrate": "happy",
+                "tired": "tired", "write": "think", "read": "normal",
+                "question": "question", "surprise": "surprise",
+                "idle": "normal"}[action]
+
+    # --- 体の上下・傾き ---
+    if action == "walk":
+        bob = -abs(math.sin(t * math.pi * 2 * 1.05)) * h * 0.018
+        lean = h * 0.02
+    elif action == "run":
+        bob = -abs(math.sin(t * math.pi * 2 * 1.7)) * h * 0.035
+        lean = h * 0.07
+        face = "normal"
+    elif action == "celebrate":
+        jump = abs(math.sin(t * math.pi * 1.5)) * h * 0.11
+    elif action == "surprise":
+        jump = math.exp(-t * 3.2) * abs(math.sin(min(t, 0.5) * math.pi * 2)) * h * 0.09
+        cx += math.sin(t * 40) * h * 0.004 * math.exp(-t * 1.2)
+    elif action == "tired":
+        bob = math.sin(t * 1.6) * h * 0.012
+        lean = h * 0.055
+        head_tilt = h * 0.03
+        look_dy = r * 0.25
+    elif action in ("phone", "read", "write"):
+        bob = math.sin(t * 2.0) * h * 0.006
+        head_tilt = h * 0.035
+        look_dy = r * 0.3
+    elif action == "question":
+        head_tilt = math.sin(t * 2.2) * h * 0.02
+    elif action == "point":
+        bob = -abs(math.sin(t * math.pi * 2 * 0.9)) * h * 0.014
+        lean = h * 0.025
+    else:  # idle / sit_think
+        bob = math.sin(t * 2.4) * h * 0.008
+
+    hip_y = ground - (h * 0.30 if sitting else h * 0.42) + bob - jump
+    sh_y = hip_y - h * 0.26
+    sh_x = cx + m * lean
+    head_cx = sh_x + m * head_tilt
+    head_cy = sh_y - r * 1.02
+    hip = (cx, hip_y)
+    shoulder = (sh_x, sh_y)
+
+    # --- 地面・影・速度線などの背景要素 ---
+    ground_col = tuple(int(c + (255 - c) * 0.45) for c in SUBINK)
+    draw.line([cx - h * 0.62, ground + 4, cx + h * 0.62, ground + 4],
+              fill=ground_col, width=max(3, lw - 3))
+    shadow_w = h * 0.21 * (1 - jump / max(h, 1) * 1.6)
+    draw.ellipse([cx - shadow_w, ground - h * 0.009, cx + shadow_w,
+                  ground + h * 0.009], fill=ground_col)
+    if action in ("walk", "run"):
+        speed = h * (0.55 if action == "walk" else 1.15)
+        spacing = h * 0.34
+        off = (t * speed) % spacing
+        for k in range(-2, 3):
+            gx = cx - h * 0.62 + k * spacing - off + spacing
+            if cx - h * 0.62 < gx < cx + h * 0.62:
+                draw.line([gx, ground + h * 0.035, gx + h * 0.13, ground + h * 0.035],
+                          fill=ground_col, width=max(3, lw - 3))
+    if action == "run":
+        for k in range(4):
+            yy = ground - h * (0.25 + k * 0.17)
+            xx = cx - m * h * (0.34 + 0.1 * math.sin(t * 9 + k * 1.7))
+            draw.line([xx, yy, xx - m * h * 0.22, yy], fill=SUBINK,
+                      width=max(3, lw - 2))
+
+    # --- 脚 ---
+    def leg(foot, knee_fwd):
+        knee = ((hip[0] + foot[0]) / 2 + m * knee_fwd,
+                (hip[1] + foot[1]) / 2)
+        _seg(draw, hip, knee, foot, ink, lw)
+
+    if sitting:
+        for s, dz in ((1, 0), (-1, -h * 0.015)):
+            knee = (cx + m * h * 0.24, hip_y + dz)
+            foot = (cx + m * h * 0.24, ground)
+            _seg(draw, hip, knee, foot, ink, lw)
+        # 椅子
+        seat_y = hip_y + h * 0.02
+        draw.line([cx - m * h * 0.20, seat_y, cx + m * h * 0.26, seat_y],
+                  fill=SUBINK, width=lw)
+        draw.line([cx - m * h * 0.18, seat_y, cx - m * h * 0.18, ground],
+                  fill=SUBINK, width=lw - 1)
+        draw.line([cx - m * h * 0.18, seat_y, cx - m * h * 0.18, seat_y - h * 0.34],
+                  fill=SUBINK, width=lw - 1)
+    elif action in ("walk", "run"):
+        freq = 1.05 if action == "walk" else 1.7
+        amp = h * (0.17 if action == "walk" else 0.26)
+        lift = h * (0.055 if action == "walk" else 0.13)
+        for phase in (0, math.pi):
+            ph = t * math.pi * 2 * freq + phase
+            foot = (cx + m * math.sin(ph) * amp,
+                    ground - jump - max(0.0, math.cos(ph)) * lift)
+            leg(foot, h * 0.05)
+    elif action == "celebrate":
+        spread = h * (0.13 + 0.05 * math.sin(t * math.pi * 3))
+        leg((cx - spread, ground - jump), h * 0.03)
+        leg((cx + spread, ground - jump), h * 0.03)
+    elif action == "tired":
+        leg((cx - h * 0.10, ground), h * 0.02)
+        leg((cx + h * 0.15, ground), h * 0.04)
+    else:
+        sway = math.sin(t * 2.0) * h * 0.008
+        leg((cx - h * 0.13 + sway, ground - jump), h * 0.025)
+        leg((cx + h * 0.13 - sway, ground - jump), h * 0.025)
+
+    # --- 胴体 ---
+    draw.line([hip, shoulder], fill=ink, width=lw)
+    for p in (hip, shoulder):
+        draw.ellipse([p[0] - lw / 2, p[1] - lw / 2, p[0] + lw / 2, p[1] + lw / 2],
+                     fill=ink)
+
+    # --- 腕（アクション別）。hand/elbow を決めて描く ---
+    arm = h * 0.30
+
+    def arm_to(side, hand, elbow_bend=h * 0.05):
+        elbow = ((shoulder[0] + hand[0]) / 2 + side * elbow_bend,
+                 (shoulder[1] + hand[1]) / 2 + h * 0.03)
+        _seg(draw, shoulder, elbow, hand, ink, lw)
+        return hand
+
+    extra = None  # 小道具の描画を頭の後に回すための情報
+    if action in ("walk", "run"):
+        freq = 1.05 if action == "walk" else 1.7
+        amp = h * (0.15 if action == "walk" else 0.22)
+        for side, phase in ((1, math.pi), (-1, 0)):
+            ph = t * math.pi * 2 * freq + phase
+            hand = (sh_x + m * math.sin(ph) * amp,
+                    sh_y + arm * (0.78 if action == "walk" else 0.55)
+                    + math.cos(ph) * h * 0.03)
+            arm_to(side, hand, h * 0.04)
+    elif action == "celebrate":
+        wave = math.sin(t * math.pi * 3) * h * 0.05
+        arm_to(1, (sh_x + m * arm * 0.98, sh_y - arm * 0.88 + wave), h * 0.02)
+        arm_to(-1, (sh_x - m * arm * 0.98, sh_y - arm * 0.88 - wave), h * 0.02)
+        extra = "confetti"
+    elif action == "surprise":
+        shake = math.sin(t * 30) * h * 0.01 * math.exp(-t * 0.8)
+        arm_to(1, (sh_x + m * arm * 0.78 + shake, sh_y - arm * 0.8), h * 0.02)
+        arm_to(-1, (sh_x - m * arm * 0.78 - shake, sh_y - arm * 0.8), h * 0.02)
+        extra = "exclaim"
+    elif action == "point":
+        bounce = math.sin(t * math.pi * 2 * 0.9) * h * 0.02
+        hand = arm_to(1, (sh_x + m * arm * 1.02, sh_y - arm * 0.18 + bounce),
+                      h * 0.01)
+        arm_to(-1, (cx - m * h * 0.16, hip_y - h * 0.02), -h * 0.09)
+        extra = ("sparkle", hand)
+    elif action == "phone":
+        tap = abs(math.sin(t * 6.0)) * h * 0.012
+        hx, hy = sh_x + m * h * 0.17, sh_y + h * 0.20
+        arm_to(1, (hx + m * h * 0.045, hy + h * 0.05 - tap), h * 0.07)
+        arm_to(-1, (hx - m * h * 0.045, hy + h * 0.05), -h * 0.07)
+        extra = ("phone", (hx, hy))
+    elif action == "read":
+        hx, hy = sh_x + m * h * 0.10, sh_y + h * 0.20
+        arm_to(1, (hx + m * h * 0.16, hy + h * 0.07), h * 0.06)
+        arm_to(-1, (hx - m * h * 0.16, hy + h * 0.07), -h * 0.06)
+        extra = ("book", (hx, hy))
+    elif action == "write":
+        scribble = (math.sin(t * 11) * h * 0.016, math.cos(t * 13) * h * 0.008)
+        hx = cx + m * h * 0.34 + scribble[0]
+        hy = hip_y - h * 0.045 + scribble[1]
+        arm_to(1, (hx, hy), h * 0.05)
+        arm_to(-1, (cx + m * h * 0.22, hip_y - h * 0.04), -h * 0.05)
+        extra = ("desk", (hx, hy))
+    elif action == "sit_think":
+        arm_to(1, (head_cx + m * r * 0.35, head_cy + r * 0.85), h * 0.10)
+        arm_to(-1, (cx + m * h * 0.10, hip_y - h * 0.03), -h * 0.06)
+        extra = "thought"
+    elif action == "question":
+        scratch = math.sin(t * 9.0) * h * 0.018
+        arm_to(1, (head_cx + m * r * 0.75 + scratch, head_cy - r * 0.55), h * 0.09)
+        arm_to(-1, (cx - m * h * 0.05, hip_y - h * 0.06), -h * 0.10)
+        extra = "question_mark"
+    elif action == "tired":
+        sway = math.sin(t * 1.6) * h * 0.02
+        arm_to(1, (sh_x + m * arm * 0.50 + sway, sh_y + arm * 0.95), h * 0.02)
+        arm_to(-1, (sh_x - m * arm * 0.50 + sway, sh_y + arm * 0.95), h * 0.02)
+        extra = "zzz"
+    else:  # idle: 説明ジェスチャー（腕が交互に動く）
+        g = math.sin(t * 3.4)
+        arm_to(1, (sh_x + m * arm * 0.66, sh_y + arm * (0.30 - 0.28 * max(g, 0))),
+               h * 0.05)
+        arm_to(-1, (sh_x - m * arm * 0.66, sh_y + arm * (0.30 - 0.28 * max(-g, 0))),
+               h * 0.05)
+
+    # --- 頭・表情 ---
+    draw.ellipse([head_cx - r, head_cy - r, head_cx + r, head_cy + r],
+                 fill=head_fill, outline=ink, width=lw)
+    # 顔パーツは頭の明るさに応じて反転（白い頭に白い顔、を防ぐ）
+    lum = 0.299 * head_fill[0] + 0.587 * head_fill[1] + 0.114 * head_fill[2]
+    face_ink = (17, 24, 39) if lum > 140 else (255, 255, 255)
+    _draw_face(draw, head_cx, head_cy, r, face, face_ink, t,
+               look_dx=m * r * 0.08, look_dy=look_dy)
+
+    # --- 小道具・エフェクト ---
+    if extra == "confetti":
+        cols = [RED, GOLD, BLUE, (16, 185, 129), (244, 114, 182)]
+        for k in range(26):
+            seed = k * 137.5
+            px = cx + math.sin(seed) * h * 0.62
+            py = ground - h * 1.12 + ((t * h * 0.34 + seed * 7) % (h * 1.05))
+            ang = t * 3 + seed
+            dx, dy = math.cos(ang) * h * 0.022, math.sin(ang) * h * 0.022
+            draw.line([px - dx, py - dy, px + dx, py + dy],
+                      fill=cols[k % len(cols)], width=max(3, lw - 2))
+    elif extra == "exclaim":
+        pop = _ease_out(min(t / 0.35, 1.0))
+        f = get_font(max(12, int(h * 0.42 * pop)), "black")
+        draw.text((head_cx + r + h * 0.04, head_cy - r - h * 0.16), "!",
+                  font=f, fill=RED, stroke_width=max(2, int(h * 0.008)),
+                  stroke_fill=(255, 255, 255))
+    elif extra == "question_mark":
+        f = get_font(int(h * 0.40), "black")
+        bob_q = math.sin(t * 3.0) * h * 0.02
+        draw.text((head_cx + r + h * 0.05, head_cy - r - h * 0.14 + bob_q), "?",
+                  font=f, fill=GOLD, stroke_width=max(2, int(h * 0.008)),
+                  stroke_fill=(255, 255, 255))
+    elif extra == "thought":
+        for k in range(3):
+            p = ((t * 0.45 + k / 3) % 1.0)
+            bx = head_cx + m * (r + h * 0.10 + p * h * 0.16)
+            by = head_cy - r - p * h * 0.20
+            br = h * (0.025 + p * 0.055)
+            draw.ellipse([bx - br, by - br, bx + br, by + br],
+                         fill=(255, 255, 255), outline=SUBINK, width=3)
+        bx = head_cx + m * (r + h * 0.34)
+        by = head_cy - r - h * 0.30
+        draw.ellipse([bx - h * 0.15, by - h * 0.11, bx + h * 0.15, by + h * 0.11],
+                     fill=(255, 255, 255), outline=SUBINK, width=4)
+        draw_brain_icon(draw, bx, by, h * 0.105)
+    elif extra == "zzz":
+        for k in range(3):
+            p = ((t * 0.35 + k / 3) % 1.0)
+            f = get_font(int(h * (0.09 + p * 0.08)), "black")
+            draw.text((head_cx + r + p * h * 0.16, head_cy - r - p * h * 0.24),
+                      "Z", font=f, fill=SUBINK)
+        # 汗
+        sy = head_cy - r * 0.4 + ((t * 0.8) % 1.0) * h * 0.16
+        sx = head_cx - r * 1.05
+        sr = h * 0.05
+        draw.polygon([(sx, sy - sr * 1.5), (sx - sr * 0.8, sy + sr * 0.4),
+                      (sx + sr * 0.8, sy + sr * 0.4)], fill=(125, 211, 252))
+        draw.ellipse([sx - sr * 0.8, sy, sx + sr * 0.8, sy + sr * 1.4],
+                     fill=(125, 211, 252))
+    elif isinstance(extra, tuple) and extra[0] == "sparkle":
+        hx, hy = extra[1]
+        for k in range(4):
+            ang = t * 2.4 + k * math.pi / 2
+            px, py = hx + m * h * 0.07 + math.cos(ang) * h * 0.045, \
+                hy + math.sin(ang) * h * 0.045
+            s = h * 0.015
+            draw.line([px - s, py, px + s, py], fill=GOLD, width=max(3, lw // 3))
+            draw.line([px, py - s, px, py + s], fill=GOLD, width=max(3, lw // 3))
+    elif isinstance(extra, tuple) and extra[0] == "phone":
+        hx, hy = extra[1]
+        pw, ph = h * 0.165, h * 0.31
+        draw.rounded_rectangle([hx - pw / 2, hy - ph / 2, hx + pw / 2, hy + ph / 2],
+                               radius=int(h * 0.02), fill=(15, 23, 42),
+                               outline=ink, width=max(3, lw - 2))
+        draw.rounded_rectangle([hx - pw / 2 + 5, hy - ph / 2 + 8,
+                                hx + pw / 2 - 5, hy + ph / 2 - 8],
+                               radius=int(h * 0.014), fill=(219, 234, 254))
+        for k in range(3):
+            ly = hy - ph * 0.30 + k * ph * 0.24
+            draw.line([hx - pw * 0.32, ly, hx + pw * 0.32, ly],
+                      fill=(147, 197, 253), width=max(3, lw - 3))
+        if (t % 2.2) < 1.4:  # 通知ドット
+            dr = h * 0.028 * (1 + 0.25 * math.sin(t * 10))
+            draw.ellipse([hx + pw / 2 - dr, hy - ph / 2 - dr,
+                          hx + pw / 2 + dr, hy - ph / 2 + dr], fill=RED)
+    elif isinstance(extra, tuple) and extra[0] == "book":
+        hx, hy = extra[1]
+        bw, bh = h * 0.27, h * 0.20
+        draw.polygon([(hx, hy - bh * 0.7), (hx - bw, hy - bh), (hx - bw, hy + bh * 0.6),
+                      (hx, hy + bh * 0.9)], fill=(255, 255, 255), outline=ink)
+        draw.polygon([(hx, hy - bh * 0.7), (hx + bw, hy - bh), (hx + bw, hy + bh * 0.6),
+                      (hx, hy + bh * 0.9)], fill=(241, 245, 249), outline=ink)
+        draw.line([hx, hy - bh * 0.7, hx, hy + bh * 0.9], fill=ink, width=max(3, lw - 2))
+        for k in range(3):
+            ly = hy - bh * 0.45 + k * bh * 0.42
+            draw.line([hx - bw * 0.82, ly, hx - bw * 0.16, ly + bh * 0.12],
+                      fill=SUBINK, width=max(2, lw - 4))
+            draw.line([hx + bw * 0.16, ly + bh * 0.12, hx + bw * 0.82, ly],
+                      fill=SUBINK, width=max(2, lw - 4))
+        flip_p = (t % 2.6) / 2.6  # ページめくり
+        if flip_p > 0.82:
+            a = (flip_p - 0.82) / 0.18 * math.pi
+            px = hx + math.cos(a) * bw
+            draw.polygon([(hx, hy - bh * 0.7), (px, hy - bh * 0.95),
+                          (px, hy + bh * 0.65), (hx, hy + bh * 0.9)],
+                         fill=(254, 249, 195), outline=ink)
+    elif isinstance(extra, tuple) and extra[0] == "desk":
+        desk_y = hip_y - h * 0.015
+        dx0, dx1 = cx + m * h * 0.06, cx + m * h * 0.58
+        if dx0 > dx1:
+            dx0, dx1 = dx1, dx0
+        draw.rectangle([dx0, desk_y, dx1, desk_y + h * 0.035], fill=SUBINK)
+        draw.line([dx1 - m * h * 0.03, desk_y, dx1 - m * h * 0.03, ground],
+                  fill=SUBINK, width=lw - 1)
+        # 紙と書き進む行
+        px0, py0 = cx + m * h * 0.20, desk_y - h * 0.012
+        pw = h * 0.26
+        draw.rectangle([min(px0, px0 + m * pw), py0 - h * 0.008,
+                        max(px0, px0 + m * pw), py0 + h * 0.01],
+                       fill=(255, 255, 255), outline=SUBINK, width=2)
+        prog = (t % 4.0) / 4.0
+        draw.line([px0, py0, px0 + m * pw * prog, py0], fill=BLUE,
+                  width=max(3, lw - 3))
+        hx, hy = extra[1]  # 鉛筆
+        draw.line([hx, hy, hx + m * h * 0.045, hy - h * 0.075], fill=GOLD,
+                  width=max(4, lw - 1))
+
+
+# ---------------------------------------------------------------- 背景装飾
+def _decor_shapes(seed):
+    rnd = random.Random(seed * 7919 + 13)
+    shapes = []
+    for _ in range(14):
+        shapes.append((rnd.random(), rnd.random(), rnd.choice(
+            ["circle", "plus", "dot", "ring", "tri"]),
+            rnd.uniform(9, 30), rnd.uniform(6, 18), rnd.random() * 6.28))
+    return shapes
+
+
+def draw_bg_decorations(draw, t, seed):
+    """ゆっくり漂う図形で画面に常時動きを付ける（薄い装飾）。"""
+    cols = [GOLD, BLUE, RED, SUBINK]
+    for i, (fx, fy, kind, size, speed, ph) in enumerate(_decor_shapes(seed)):
+        x = (fx * WIDTH + math.sin(t * 0.35 + ph) * 26) % WIDTH
+        y = (fy * HEIGHT + t * speed) % (HEIGHT + 80) - 40
+        col = cols[i % len(cols)] + (34,)
+        s = size * (0.9 + 0.1 * math.sin(t * 0.8 + ph))
+        if kind == "circle":
+            draw.ellipse([x - s, y - s, x + s, y + s], fill=col)
+        elif kind == "ring":
+            draw.ellipse([x - s, y - s, x + s, y + s], outline=col, width=5)
+        elif kind == "plus":
+            draw.line([x - s, y, x + s, y], fill=col, width=7)
+            draw.line([x, y - s, x, y + s], fill=col, width=7)
+        elif kind == "tri":
+            draw.polygon([(x, y - s), (x - s, y + s * 0.8), (x + s, y + s * 0.8)],
+                         outline=col, width=5)
+        else:
+            draw.ellipse([x - s * 0.3, y - s * 0.3, x + s * 0.3, y + s * 0.3],
+                         fill=col)
+
+
+# ---------------------------------------------------------------- 1行字幕
+def fit_one_line(draw, text, max_w, base_size=SUBTITLE_BASE_SIZE, min_size=20):
+    """1行に収まる最大フォントを返す（折り返しなし・はみ出しなし保証）。"""
+    text = str(text or "").replace("\n", "").strip()
+    size = base_size
+    while size > min_size:
+        font = get_font(size, "xbold")
+        if text_w(draw, text, font) + max(8, size // 4) <= max_w:
+            return font, size
+        size -= 2
+    font = get_font(min_size, "xbold")
+    while text_w(draw, text, font) > max_w and min_size > 10:
+        min_size -= 2
+        font = get_font(min_size, "xbold")
+    return font, min_size
+
+
+def draw_subtitle(draw, text):
+    """白文字＋黒縁取り・背景帯なし・下部固定の1行字幕。"""
+    text = str(text or "").replace("\n", "").strip()
+    if not text:
+        return
+    font, size = fit_one_line(draw, text, SUBTITLE_MAX_W)
+    stroke = max(4, size // 8)
+    bbox = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    x = (WIDTH - tw) / 2 - bbox[0]
+    y = HEIGHT - SAFE_MARGIN - th - bbox[1]
+    draw.text((x, y), text, font=font, fill=(255, 255, 255),
+              stroke_width=stroke, stroke_fill=(0, 0, 0))
+    FRAME_TEXT_BOXES.append((x + bbox[0], y + bbox[1],
+                             x + bbox[2], y + bbox[3]))
+
+
 # ---------------------------------------------------------------- パターンA: 4コマ
 PANEL_BGS = ["none", "elevator", "mirror", "clock", "graph", "door",
              "car", "train", "water", "arrow", "building", "chart",
@@ -727,8 +1300,8 @@ def draw_comic(draw, scene):
     while len(panels) < 4:
         panels.append({"bubble": "", "pose": "explain", "prop": "none"})
     shown = _reveal(scene, 4)
-    gx, gy = MARGIN, 215
-    gw, gh = WIDTH - 2 * MARGIN, 740
+    gx, gy = SAFE_MARGIN, 205
+    gw, gh = WIDTH - 2 * SAFE_MARGIN, 675
     gap = 28
     pw, ph = (gw - gap) // 2, (gh - gap) // 2
     for i, panel in enumerate(panels[:4]):
@@ -772,7 +1345,7 @@ def draw_comic(draw, scene):
 
 
 # ---------------------------------------------------------------- パターンB: A vs B
-def draw_ab(draw, scene):
+def draw_ab(draw, scene, anim_base=False):
     y0, y1 = 215, 955
     sides = [
         (MARGIN, str(scene.get("a_label") or "A"), BLUE, WHITE,
@@ -792,9 +1365,10 @@ def draw_ab(draw, scene):
         font, lines, _ = fit_text(draw, label, 760, 1, 46, 28, "xbold")
         w = text_w(draw, lines[0], font)
         draw.text((x0 + (818 - w) / 2, y0 + 16), lines[0], font=font, fill=band_text)
-        draw_stick(draw, x0 + 409, y0 + 108, 185, pose, "none")
+        if not anim_base:
+            draw_stick(draw, x0 + 409, y0 + 108, 185, pose, "none")
         py = y0 + 330
-        for j, pt in enumerate(points):
+        for j, pt in enumerate([] if anim_base else points):
             if j >= shown:
                 break
             lab = str(pt.get("label", ""))
@@ -809,6 +1383,8 @@ def draw_ab(draw, scene):
                 draw.text((x0 + 44, vy), line, font=vfont, fill=INK)
                 vy += int(vsize * 1.25)
             py = vy + 16
+    if anim_base:
+        return
     # VS バッジ
     cx, cy = WIDTH // 2, 560
     draw.ellipse([cx - 56, cy - 56, cx + 56, cy + 56], fill=RED, outline=WHITE, width=6)
@@ -876,9 +1452,11 @@ def draw_number_light(draw, scene, box):
                   fill=RED, stroke_width=2, stroke_fill=INK)
         label = str(item.get("label", ""))
         if label:
-            f_lab = get_font(40, "bold")
-            w = text_w(draw, label, f_lab)
-            draw.text((x0 + ((x1 - x0) - w) / 2, by + size + 30), label,
+            f_lab, llines, _ = fit_text(draw, label, x1 - x0 - 40, 1, 40,
+                                         22, "bold")
+            lab = llines[0] if llines else label
+            w = text_w(draw, lab, f_lab)
+            draw.text((x0 + ((x1 - x0) - w) / 2, by + size + 30), lab,
                       font=f_lab, fill=INK)
         if i < shown - 1:
             draw.line([x0 + 60, by + block_h - 6, x1 - 60, by + block_h - 6],
@@ -910,8 +1488,11 @@ def draw_map_light(draw, scene, box, theme_seed=""):
         py_ = cy + int(ry * rad * math.sin(ang))
         draw.ellipse([px_ - 16, py_ - 16, px_ + 16, py_ + 16],
                      fill=RED, outline=WHITE, width=4)
-        draw.text((px_ + 24, py_ - 22), name, font=f_pin, fill=INK,
-                  stroke_width=4, stroke_fill=WHITE)
+        name_w = text_w(draw, name, f_pin)
+        tx = min(px_ + 24, WIDTH - SAFE_MARGIN - name_w)
+        tx = max(SAFE_MARGIN, tx)
+        draw.text((tx, max(SAFE_MARGIN, py_ - 22)), name, font=f_pin,
+                  fill=INK, stroke_width=4, stroke_fill=WHITE)
 
 
 def draw_chart_light(img, scene, box, workdir):
@@ -1028,11 +1609,15 @@ def draw_iso(draw, scene, box):
             draw.rectangle([bx, shade_top, bx + bw, base_y], fill=col)
         txt = f"{v:g}"
         w = text_w(draw, txt, f_val)
-        draw.text((bx + (bw - w) / 2 + depth / 2, by - 52), txt,
-                  font=f_val, fill=INK)
-        lab = labels[i]
-        w = text_w(draw, lab, f_lab)
-        draw.text((bx + (bw - w) / 2, base_y + 18), lab, font=f_lab, fill=INK)
+        tx = max(SAFE_MARGIN, min(bx + (bw - w) / 2 + depth / 2,
+                                  WIDTH - SAFE_MARGIN - w))
+        draw.text((tx, max(SAFE_MARGIN, by - 52)), txt, font=f_val, fill=INK)
+        lfont, llines, _ = fit_text(draw, labels[i], slot * 1.4, 1, 32, 20,
+                                     "bold")
+        lab = llines[0] if llines else labels[i]
+        w = text_w(draw, lab, lfont)
+        tx = max(SAFE_MARGIN, min(bx + (bw - w) / 2, WIDTH - SAFE_MARGIN - w))
+        draw.text((tx, base_y + 18), lab, font=lfont, fill=INK)
     draw.line([x0 + 10, base_y, x1 - 10, base_y], fill=INK, width=4)
 
 
@@ -1064,10 +1649,15 @@ def draw_section(draw, scene, box):
         draw.polygon([(gx1 + 52, mid_y - 9), (gx1 + 52, mid_y + 9),
                       (gx1 + 68, mid_y)], fill=RED)
         label = str(layer.get("label", ""))
-        draw.text((gx1 + 80, mid_y - 40), label, font=f_lab, fill=INK)
+        lab_w = max(60, x1 - (gx1 + 80))
+        lfont, llines, _ = fit_text(draw, label, lab_w, 1, 36, 22, "bold")
+        draw.text((gx1 + 80, mid_y - 40), llines[0] if llines else label,
+                  font=lfont, fill=INK)
         note = str(layer.get("note", ""))
         if note:
-            draw.text((gx1 + 80, mid_y + 4), note, font=f_note, fill=SUBINK)
+            nfont, nlines, _ = fit_text(draw, note, lab_w, 1, 30, 20, "bold")
+            draw.text((gx1 + 80, mid_y + 4), nlines[0] if nlines else note,
+                      font=nfont, fill=SUBINK)
     draw.rectangle([x0, y0, gx1, y1], outline=INK, width=4)
 
 
@@ -1092,18 +1682,21 @@ def draw_timeline(draw, scene, box):
         draw.ellipse([mx - r, cy - r, mx + r, cy + r],
                      fill=GOLD if latest else BLUE, outline=INK, width=3)
         year = str(ms.get("year", ""))
-        w = text_w(draw, year, f_year)
+        yfont, ylines, _ = fit_text(draw, year, 300, 1, 40, 22, "black")
+        year = ylines[0] if ylines else year
+        w = text_w(draw, year, yfont)
         above = (i % 2 == 0)
         yy = cy - 128 if above else cy + 62
         draw.line([mx, cy - r if above else cy + r, mx,
                    yy + 44 if above else yy - 6], fill=SUBINK, width=3)
-        draw.text((mx - w / 2, yy), year, font=f_year, fill=RED if latest else INK)
+        draw.text((max(SAFE_MARGIN, min(mx - w / 2, WIDTH - SAFE_MARGIN - w)), yy), year, font=yfont, fill=RED if latest else INK)
         lab = str(ms.get("label", ""))
         font, lines, size = fit_text(draw, lab, 300, 2, 34, 24, "bold")
         ly = yy + 52
         for line in lines:
             w2 = text_w(draw, line, font)
-            draw.text((mx - w2 / 2, ly), line, font=font, fill=INK)
+            tx = max(SAFE_MARGIN, min(mx - w2 / 2, WIDTH - SAFE_MARGIN - w2))
+            draw.text((tx, ly), line, font=font, fill=INK)
             ly += 44
 
 
@@ -1146,8 +1739,10 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
         for i, lab in enumerate(labels):
             draw.rectangle([x1 - 300, ly + 6, x1 - 268, ly + 38],
                            fill=cols[i % len(cols)])
-            draw.text((x1 - 254, ly), f"{lab} {values[i]:g}",
-                      font=f_lab, fill=INK)
+            pie_txt = f"{lab} {values[i]:g}"
+            pfont, plines, _ = fit_text(draw, pie_txt, 240, 1, 34, 20, "bold")
+            draw.text((x1 - 254, ly), plines[0] if plines else pie_txt,
+                      font=pfont, fill=INK)
             ly += 56
     elif kind == "line":
         gx0, gy0, gx1, gy1 = x0 + 30, y0 + 30, x1 - 30, y1 - 80
@@ -1179,8 +1774,11 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
                          fill=GOLD, outline=INK, width=3)
         for i, lab in enumerate(labels):
             px = gx0 + (gx1 - gx0) * i / total_seg
-            w = text_w(draw, lab, f_lab)
-            draw.text((px - w / 2, gy1 + 16), lab, font=f_lab, fill=INK)
+            lfont, llines, _ = fit_text(draw, lab, 260, 1, 34, 20, "bold")
+            lab2 = llines[0] if llines else lab
+            w = text_w(draw, lab2, lfont)
+            tx = max(SAFE_MARGIN, min(px - w / 2, WIDTH - SAFE_MARGIN - w))
+            draw.text((tx, gy1 + 16), lab2, font=lfont, fill=INK)
     else:  # bar
         gx0, gy1 = x0 + 30, y1 - 80
         vmax = max(values) or 1.0
@@ -1192,11 +1790,17 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
                            fill=cols[i % len(cols)])
             txt = f"{v:g}"
             w = text_w(draw, txt, f_val)
-            draw.text((bx + (slot * 0.64 - w) / 2, gy1 - bh - 54), txt,
+            tx = max(SAFE_MARGIN, min(bx + (slot * 0.64 - w) / 2,
+                                      WIDTH - SAFE_MARGIN - w))
+            draw.text((tx, max(SAFE_MARGIN, gy1 - bh - 54)), txt,
                       font=f_val, fill=INK)
-            w = text_w(draw, labels[i], f_lab)
-            draw.text((bx + (slot * 0.64 - w) / 2, gy1 + 16), labels[i],
-                      font=f_lab, fill=INK)
+            lfont, llines, _ = fit_text(draw, labels[i], slot * 1.5, 1, 34,
+                                         20, "bold")
+            lab = llines[0] if llines else labels[i]
+            w = text_w(draw, lab, lfont)
+            tx = max(SAFE_MARGIN, min(bx + (slot * 0.64 - w) / 2,
+                                      WIDTH - SAFE_MARGIN - w))
+            draw.text((tx, gy1 + 16), lab, font=lfont, fill=INK)
         draw.line([gx0 - 10, gy1, x1 - 20, gy1], fill=INK, width=4)
 
 
@@ -1264,176 +1868,1117 @@ def draw_diagram(img, draw, scene, box, workdir, theme_seed=""):
         draw_flow_light(draw, scene, box, steps_mode=False)
 
 
+# ---------------------------------------------------------------- 安全テキスト
+FRAME_TEXT_BOXES = []  # 検証用: 直近フレームの文字インク範囲
+
+
+def draw_text_safe(draw, text, box, fill, max_size, weight="black",
+                   align="center", stroke=0, stroke_fill=None, max_lines=1):
+    """box を画面安全域（端から80px）にクランプし、実測で収まる文字を描く。
+
+    折り返し・自動縮小で枠内100%を保証し、インク範囲を記録する。
+    """
+    text = str(text or "").strip()
+    if not text:
+        return 0
+    x0, y0, x1, y1 = box
+    x0 = max(SAFE_MARGIN, min(x0, WIDTH - SAFE_MARGIN - 40))
+    x1 = min(WIDTH - SAFE_MARGIN, max(x1, x0 + 40))
+    y0 = max(SAFE_MARGIN, min(y0, HEIGHT - SAFE_MARGIN - 30))
+    y1 = min(HEIGHT - SAFE_MARGIN, max(y1, y0 + 30))
+    font, lines, size = fit_text(draw, text, x1 - x0 - stroke * 2,
+                                 max_lines, max_size, 20, weight)
+    line_h = int(size * 1.28)
+    total_h = line_h * len(lines)
+    ty = y0 + max(0, (y1 - y0 - total_h) / 2)
+    for line in lines:
+        bbox = draw.textbbox((0, 0), line, font=font, stroke_width=stroke)
+        tw = bbox[2] - bbox[0]
+        if align == "left":
+            x = x0 - bbox[0]
+        elif align == "right":
+            x = x1 - tw - bbox[0]
+        else:
+            x = x0 + (x1 - x0 - tw) / 2 - bbox[0]
+        y = ty - bbox[1]
+        draw.text((x, y), line, font=font, fill=fill,
+                  stroke_width=stroke, stroke_fill=stroke_fill)
+        FRAME_TEXT_BOXES.append((x + bbox[0], y + bbox[1],
+                                 x + bbox[2], y + bbox[3]))
+        ty += line_h
+    return size
+
+
+# ---------------------------------------------------------------- モチーフ
+# テーマ固有イラストを Pillow で大きくカラフルに描くライブラリ。
+MOTIFS = ["cake", "smartphone", "clock", "brain", "money", "bed",
+          "coffee", "game", "book", "timer", "mirror", "scale"]
+
+_MOTIF_KEYWORDS = [
+    ("cake", ["ケーキ", "スイーツ", "ご褒美", "甘い", "お菓子", "デザート"]),
+    ("smartphone", ["スマホ", "スマートフォン", "通知", "SNS", "スクロール",
+                    "動画アプリ", "ショート動画"]),
+    ("clock", ["朝起き", "目覚まし", "寝坊", "遅刻", "時間管理", "早起き"]),
+    ("timer", ["タイマー", "5分", "集中力", "ポモドーロ", "締切", "期限"]),
+    ("money", ["お金", "給料", "貯金", "節約", "買い物", "浪費", "ボーナス",
+               "報酬", "お札"]),
+    ("bed", ["睡眠", "寝る", "眠い", "夜更かし", "ベッド", "布団", "疲労"]),
+    ("coffee", ["コーヒー", "カフェイン", "カフェ"]),
+    ("game", ["ゲーム", "プレイ", "レベル", "クエスト"]),
+    ("book", ["勉強", "読書", "本", "暗記", "試験", "テスト", "資格"]),
+    ("mirror", ["鏡", "見た目", "外見", "印象", "髪型", "服装"]),
+    ("scale", ["決断", "選択", "比較", "天秤", "迷い", "優先順位"]),
+    ("brain", ["脳", "心理", "やる気", "先延ばし", "習慣", "モチベーション",
+               "完璧主義", "三日坊主", "意志", "メンタル"]),
+]
+
+
+def infer_motif(obj):
+    """data / scene からモチーフを決める。motif指定→キーワード→brain。"""
+    if not isinstance(obj, dict):
+        return "brain"
+    m = str(obj.get("motif") or "").lower()
+    if m in MOTIFS:
+        return m
+    text = " ".join(str(obj.get(k) or "") for k in
+                    ("theme", "title", "sub_topic", "thumb_top",
+                     "thumb_bottom", "heading", "display_text",
+                     "emphasis", "visual_title"))
+    text += " " + " ".join(str(p) for p in (obj.get("points") or []))
+    for motif, words in _MOTIF_KEYWORDS:
+        if any(w in text for w in words):
+            return motif
+    return "brain"
+
+
+def _sparkles(draw, cx, cy, size, t, col=(245, 158, 11)):
+    for k in range(6):
+        ang = k * math.pi / 3 + t * 0.7
+        px = cx + math.cos(ang) * size * 0.58
+        py = cy + math.sin(ang) * size * 0.46
+        s = size * (0.035 + 0.012 * math.sin(t * 4 + k * 1.7))
+        draw.polygon([(px, py - s), (px + s * 0.35, py - s * 0.35),
+                      (px + s, py), (px + s * 0.35, py + s * 0.35),
+                      (px, py + s), (px - s * 0.35, py + s * 0.35),
+                      (px - s, py), (px - s * 0.35, py - s * 0.35)], fill=col)
+
+
+def draw_motif(draw, motif, cx, cy, size, t=0.0):
+    """モチーフイラストを中心(cx,cy)・幅sizeで大きく描く。tで微アニメ。"""
+    if motif not in MOTIFS:
+        motif = "brain"
+    cy = cy + math.sin(t * 2.2) * size * 0.012  # ふわっと上下
+    w = size
+    ol = max(6, int(size * 0.022))  # 太い輪郭
+    ink = (17, 24, 39)
+    _sparkles(draw, cx, cy, size, t)
+
+    if motif == "cake":  # イチゴのショートケーキ
+        # 皿
+        draw.ellipse([cx - w * 0.52, cy + w * 0.30, cx + w * 0.52,
+                      cy + w * 0.46], fill=(219, 234, 254), outline=ink, width=ol)
+        # スポンジ層
+        draw.rounded_rectangle([cx - w * 0.42, cy - w * 0.02, cx + w * 0.42,
+                                cy + w * 0.34], radius=int(w * 0.05),
+                               fill=(253, 224, 171), outline=ink, width=ol)
+        draw.rectangle([cx - w * 0.42, cy + w * 0.13, cx + w * 0.42,
+                        cy + w * 0.20], fill=(252, 165, 165))
+        # 生クリーム（上部＋垂れ）
+        draw.rounded_rectangle([cx - w * 0.44, cy - w * 0.16, cx + w * 0.44,
+                                cy + w * 0.04], radius=int(w * 0.07),
+                               fill=(255, 255, 255), outline=ink, width=ol)
+        for k in range(7):
+            dx = cx - w * 0.36 + k * w * 0.12
+            dl = w * (0.05 + 0.035 * ((k * 37) % 3) / 2)
+            draw.ellipse([dx - w * 0.045, cy - w * 0.01, dx + w * 0.045,
+                          cy - w * 0.01 + dl], fill=(255, 255, 255))
+            draw.arc([dx - w * 0.045, cy - w * 0.01 + dl - w * 0.09,
+                      dx + w * 0.045, cy - w * 0.01 + dl],
+                     start=0, end=180, fill=ink, width=max(3, ol - 3))
+        # イチゴ3個
+        for dx, dy, sc in ((-0.26, -0.20, 1.0), (0.0, -0.26, 1.2),
+                           (0.26, -0.20, 1.0)):
+            sx, sy, sr = cx + dx * w, cy + dy * w, w * 0.085 * sc
+            draw.polygon([(sx - sr * 0.92, sy - sr * 0.25),
+                          (sx + sr * 0.92, sy - sr * 0.25),
+                          (sx, sy + sr * 1.05)], fill=(239, 68, 68),
+                         outline=ink, width=max(4, ol - 2))
+            draw.ellipse([sx - sr, sy - sr * 0.95, sx + sr, sy + sr * 0.25],
+                         fill=(239, 68, 68), outline=ink, width=max(4, ol - 2))
+            for ox, oy in ((-0.4, -0.3), (0.35, -0.45), (0, 0.15),
+                           (-0.3, 0.35), (0.3, 0.3)):
+                draw.ellipse([sx + ox * sr - sr * 0.07, sy + oy * sr - sr * 0.07,
+                              sx + ox * sr + sr * 0.07, sy + oy * sr + sr * 0.07],
+                             fill=(254, 202, 202))
+            for a in (-0.7, 0, 0.7):  # 葉
+                draw.polygon([(sx, sy - sr * 0.85),
+                              (sx + math.sin(a) * sr * 1.1,
+                               sy - sr * 0.85 - math.cos(a) * sr * 0.55),
+                              (sx + math.sin(a + 0.5) * sr * 0.7,
+                               sy - sr * 0.7)], fill=(22, 163, 74))
+            draw.ellipse([sx - sr * 0.45, sy - sr * 0.55, sx - sr * 0.1,
+                          sy - sr * 0.15], fill=(254, 202, 202))
+        # ろうそく＋炎（揺れる）
+        candle_x = cx + w * 0.145
+        fx = candle_x + math.sin(t * 6) * w * 0.012
+        draw.rectangle([candle_x - w * 0.025, cy - w * 0.34,
+                        candle_x + w * 0.025, cy - w * 0.22],
+                       fill=(147, 197, 253), outline=ink,
+                       width=max(3, ol - 3))
+        draw.ellipse([fx - w * 0.035, cy - w * 0.47, fx + w * 0.035,
+                      cy - w * 0.34], fill=(245, 158, 11), outline=ink,
+                     width=max(3, ol - 3))
+        draw.ellipse([fx - w * 0.016, cy - w * 0.42, fx + w * 0.016,
+                      cy - w * 0.35], fill=(254, 240, 138))
+
+    elif motif == "smartphone":
+        pw, ph = w * 0.46, w * 0.88
+        draw.rounded_rectangle([cx - pw / 2, cy - ph / 2, cx + pw / 2,
+                                cy + ph / 2], radius=int(w * 0.07),
+                               fill=(15, 23, 42), outline=ink, width=ol)
+        draw.rounded_rectangle([cx - pw / 2 + w * 0.035, cy - ph / 2 + w * 0.05,
+                                cx + pw / 2 - w * 0.035, cy + ph / 2 - w * 0.05],
+                               radius=int(w * 0.05), fill=(219, 234, 254))
+        draw.rounded_rectangle([cx - w * 0.07, cy - ph / 2 + w * 0.07,
+                                cx + w * 0.07, cy - ph / 2 + w * 0.115],
+                               radius=int(w * 0.02), fill=(15, 23, 42))
+        cols = [(239, 68, 68), (245, 158, 11), (16, 185, 129),
+                (59, 130, 246), (168, 85, 247), (244, 114, 182)]
+        for i in range(6):  # アプリ風アイコン
+            ax = cx - w * 0.115 + (i % 3) * w * 0.115
+            ay = cy - w * 0.20 + (i // 3) * w * 0.17
+            r = w * 0.042
+            draw.rounded_rectangle([ax - r, ay - r, ax + r, ay + r],
+                                   radius=int(r * 0.45), fill=cols[i])
+        # 通知バナー（点滅）
+        if (t % 2.0) < 1.5:
+            by = cy + w * 0.10
+            draw.rounded_rectangle([cx - pw / 2 + w * 0.05, by,
+                                    cx + pw / 2 - w * 0.05, by + w * 0.13],
+                                   radius=int(w * 0.035), fill=(255, 255, 255),
+                                   outline=ink, width=max(3, ol - 3))
+            draw.ellipse([cx - pw / 2 + w * 0.075, by + w * 0.03,
+                          cx - pw / 2 + w * 0.145, by + w * 0.10],
+                         fill=(239, 68, 68))
+            draw.line([cx - pw / 2 + w * 0.17, by + w * 0.045,
+                       cx + pw / 2 - w * 0.09, by + w * 0.045],
+                      fill=(100, 116, 139), width=max(4, ol - 2))
+            draw.line([cx - pw / 2 + w * 0.17, by + w * 0.085,
+                       cx + pw / 2 - w * 0.15, by + w * 0.085],
+                      fill=(203, 213, 225), width=max(4, ol - 2))
+        dr = w * 0.075 * (1 + 0.12 * math.sin(t * 7))  # 通知バッジ
+        draw.ellipse([cx + pw / 2 - dr, cy - ph / 2 - dr,
+                      cx + pw / 2 + dr, cy - ph / 2 + dr],
+                     fill=(239, 68, 68), outline=(255, 255, 255), width=ol)
+        f = get_font(int(w * 0.085), "black")
+        draw.text((cx + pw / 2 - text_w(draw, "9", f) / 2,
+                   cy - ph / 2 - w * 0.052), "9", font=f, fill=(255, 255, 255))
+
+    elif motif in ("clock", "timer"):
+        r = w * 0.40
+        if motif == "clock":  # 目覚ましベル＋脚
+            for sgn in (-1, 1):
+                bx, by = cx + sgn * r * 0.78, cy - r * 0.92
+                draw.pieslice([bx - r * 0.42, by - r * 0.42, bx + r * 0.42,
+                               by + r * 0.42],
+                              start=180 if sgn < 0 else 270,
+                              end=360 if sgn < 0 else 90,
+                              fill=(250, 204, 21), outline=ink, width=ol)
+                draw.line([cx + sgn * r * 0.62, cy + r * 0.82,
+                           cx + sgn * r * 0.85, cy + r * 1.22],
+                          fill=ink, width=ol + 2)
+            ring = math.sin(t * 22) * w * 0.008 if (t % 3.0) < 0.8 else 0
+            cx += ring
+        else:  # ストップウォッチのボタン
+            draw.rectangle([cx - w * 0.045, cy - r - w * 0.13,
+                            cx + w * 0.045, cy - r - w * 0.03],
+                           fill=(100, 116, 139), outline=ink, width=ol)
+            draw.rounded_rectangle([cx - w * 0.11, cy - r - w * 0.19,
+                                    cx + w * 0.11, cy - r - w * 0.11],
+                                   radius=int(w * 0.03), fill=(239, 68, 68),
+                                   outline=ink, width=ol)
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 255, 255),
+                     outline=(220, 38, 38) if motif == "clock" else ink,
+                     width=ol + 5)
+        for k in range(12):  # 目盛り
+            ang = k * math.pi / 6
+            big = k % 3 == 0
+            r1 = r * (0.78 if big else 0.86)
+            draw.line([cx + math.cos(ang) * r1, cy + math.sin(ang) * r1,
+                       cx + math.cos(ang) * r * 0.93,
+                       cy + math.sin(ang) * r * 0.93],
+                      fill=ink, width=ol if big else max(3, ol - 3))
+        if motif == "clock":
+            ha = math.radians(305)   # 7時
+            ma = math.radians(-90 + (t * 6) % 360 * 0.05)
+        else:
+            ha = math.radians(-90 + (t * 30) % 360)
+            ma = math.radians(-90 + (t * 360) % 360)
+        draw.line([cx, cy, cx + math.cos(ha) * r * 0.52,
+                   cy + math.sin(ha) * r * 0.52], fill=ink, width=ol + 4)
+        draw.line([cx, cy, cx + math.cos(ma) * r * 0.78,
+                   cy + math.sin(ma) * r * 0.78], fill=(220, 38, 38),
+                  width=ol)
+        draw.ellipse([cx - r * 0.09, cy - r * 0.09, cx + r * 0.09,
+                      cy + r * 0.09], fill=ink)
+
+    elif motif == "brain":
+        r = w * 0.42
+        pts = []
+        for k in range(48):  # 雲形ブロブ
+            ang = 2 * math.pi * k / 48
+            rr = r * (0.94 + 0.06 * math.sin(ang * 5 + 1.2)
+                      + 0.03 * math.sin(ang * 9))
+            pts.append((cx + math.cos(ang) * rr * 1.12,
+                        cy + math.sin(ang) * rr * 0.88))
+        draw.polygon(pts, fill=(249, 168, 212), outline=(190, 24, 93),
+                     width=ol + 2)
+        draw.line([cx, cy - r * 0.72, cx, cy + r * 0.72],
+                  fill=(190, 24, 93), width=ol)
+        for sgn in (-1, 1):  # 脳ミソ曲線
+            for k in range(3):
+                yy = cy - r * 0.42 + k * r * 0.42
+                draw.arc([cx + sgn * r * 0.18 - r * 0.34, yy - r * 0.24,
+                          cx + sgn * r * 0.18 + r * 0.34, yy + r * 0.24],
+                         start=300 if sgn > 0 else 120,
+                         end=120 if sgn > 0 else 300,
+                         fill=(219, 39, 119), width=max(4, ol - 2))
+        pulse = 1 + 0.05 * math.sin(t * 3.4)  # ひらめき電球
+        bx, by, br = cx + r * 0.98, cy - r * 1.02, w * 0.072 * pulse
+        draw.ellipse([bx - br, by - br, bx + br, by + br],
+                     fill=(250, 204, 21), outline=ink, width=ol)
+        draw.rectangle([bx - br * 0.4, by + br * 0.9, bx + br * 0.4,
+                        by + br * 1.35], fill=(100, 116, 139), outline=ink,
+                       width=max(3, ol - 3))
+
+    elif motif == "money":
+        bw, bh = w * 0.86, w * 0.46
+        for dy, col in ((w * 0.10, (134, 239, 172)), (0, (187, 247, 208))):
+            draw.rounded_rectangle([cx - bw / 2, cy - bh / 2 + dy,
+                                    cx + bw / 2, cy + bh / 2 + dy],
+                                   radius=int(w * 0.04), fill=col,
+                                   outline=(22, 101, 52), width=ol)
+        draw.ellipse([cx - w * 0.15, cy - w * 0.15, cx + w * 0.15,
+                      cy + w * 0.15], outline=(22, 101, 52), width=ol)
+        f = get_font(int(w * 0.20), "black")
+        draw.text((cx - text_w(draw, "¥", f) / 2, cy - w * 0.135), "¥",
+                  font=f, fill=(22, 101, 52))
+        for dx, dy, rr in ((-0.40, 0.30, 0.13), (0.38, 0.32, 0.15),
+                           (0.30, -0.34, 0.10)):  # コイン
+            px, py, pr = cx + dx * w, cy + dy * w, rr * w
+            draw.ellipse([px - pr, py - pr, px + pr, py + pr],
+                         fill=(250, 204, 21), outline=(180, 83, 9), width=ol)
+            draw.ellipse([px - pr * 0.72, py - pr * 0.72, px + pr * 0.72,
+                          py + pr * 0.72], outline=(180, 83, 9),
+                         width=max(3, ol - 3))
+            f2 = get_font(int(pr * 1.05), "black")
+            draw.text((px - text_w(draw, "¥", f2) / 2, py - pr * 0.62), "¥",
+                      font=f2, fill=(180, 83, 9))
+
+    elif motif == "bed":
+        draw.rounded_rectangle([cx - w * 0.48, cy - w * 0.28, cx - w * 0.34,
+                                cy + w * 0.34], radius=int(w * 0.05),
+                               fill=(146, 64, 14), outline=ink, width=ol)
+        draw.rounded_rectangle([cx - w * 0.48, cy + w * 0.08, cx + w * 0.48,
+                                cy + w * 0.34], radius=int(w * 0.05),
+                               fill=(255, 255, 255), outline=ink, width=ol)
+        draw.rounded_rectangle([cx - w * 0.30, cy - w * 0.06, cx + w * 0.48,
+                                cy + w * 0.30], radius=int(w * 0.06),
+                               fill=(96, 165, 250), outline=ink, width=ol)
+        for k in range(3):  # 掛け布団の模様
+            dx = cx - w * 0.12 + k * w * 0.20
+            draw.ellipse([dx - w * 0.045, cy + w * 0.06, dx + w * 0.045,
+                          cy + w * 0.15], fill=(219, 234, 254))
+        draw.rounded_rectangle([cx - w * 0.44, cy - w * 0.12, cx - w * 0.16,
+                                cy + w * 0.08], radius=int(w * 0.07),
+                               fill=(254, 249, 195), outline=ink, width=ol)
+        for k in range(3):  # Zzz
+            p = ((t * 0.4 + k / 3) % 1.0)
+            f = get_font(int(w * (0.10 + p * 0.09)), "black")
+            draw.text((cx - w * 0.30 + p * w * 0.30,
+                       cy - w * 0.20 - p * w * 0.30), "Z", font=f,
+                      fill=(100, 116, 139))
+        mx, my, mr = cx + w * 0.36, cy - w * 0.34, w * 0.11  # 月
+        draw.ellipse([mx - mr, my - mr, mx + mr, my + mr],
+                     fill=(250, 204, 21), outline=ink, width=max(4, ol - 2))
+        draw.ellipse([mx - mr * 0.35, my - mr * 0.3, mx - mr * 0.05,
+                      my], fill=(245, 158, 11))
+
+    elif motif == "coffee":
+        mw, mh = w * 0.58, w * 0.52
+        draw.ellipse([cx - w * 0.42, cy + w * 0.28, cx + w * 0.42,
+                      cy + w * 0.42], fill=(219, 234, 254), outline=ink, width=ol)
+        draw.rounded_rectangle([cx - mw / 2, cy - mh / 2, cx + mw / 2,
+                                cy + mh / 2], radius=int(w * 0.08),
+                               fill=(255, 255, 255), outline=ink, width=ol + 2)
+        draw.arc([cx + mw / 2 - w * 0.06, cy - mh * 0.28,
+                  cx + mw / 2 + w * 0.24, cy + mh * 0.28],
+                 start=300, end=60, fill=ink, width=ol + 3)
+        draw.ellipse([cx - mw / 2 + w * 0.04, cy - mh / 2 + w * 0.02,
+                      cx + mw / 2 - w * 0.04, cy - mh / 2 + w * 0.16],
+                     fill=(120, 53, 15), outline=ink, width=max(4, ol - 2))
+        hx, hy, hr = cx, cy + w * 0.05, w * 0.11  # ハートラテアート
+        draw.ellipse([hx - hr, hy - hr * 0.5, hx, hy + hr * 0.5],
+                     fill=(220, 38, 38))
+        draw.ellipse([hx, hy - hr * 0.5, hx + hr, hy + hr * 0.5],
+                     fill=(220, 38, 38))
+        draw.polygon([(hx - hr * 0.9, hy + hr * 0.3), (hx + hr * 0.9, hy + hr * 0.3),
+                      (hx, hy + hr * 1.6)], fill=(220, 38, 38))
+        for k in range(3):  # 湯気
+            sx = cx - w * 0.16 + k * w * 0.16
+            pts = [(sx + math.sin(t * 3 + k + j * 0.9) * w * 0.02,
+                    cy - mh / 2 - j * w * 0.055) for j in range(6)]
+            draw.line(pts, fill=(148, 163, 184), width=max(5, ol - 1))
+
+    elif motif == "game":
+        gw, gh = w * 0.92, w * 0.52
+        draw.rounded_rectangle([cx - gw / 2, cy - gh / 2, cx + gw / 2,
+                                cy + gh / 2], radius=int(gh * 0.48),
+                               fill=(30, 41, 59), outline=ink, width=ol + 2)
+        for sgn in (-1, 1):  # グリップ
+            draw.ellipse([cx + sgn * gw * 0.40 - w * 0.11, cy + gh * 0.05,
+                          cx + sgn * gw * 0.40 + w * 0.11, cy + gh * 0.62],
+                         fill=(30, 41, 59), outline=ink, width=ol)
+        dx, dy, ds = cx - gw * 0.30, cy - gh * 0.05, w * 0.075  # 十字キー
+        draw.rectangle([dx - ds * 0.38, dy - ds, dx + ds * 0.38, dy + ds],
+                       fill=(226, 232, 240))
+        draw.rectangle([dx - ds, dy - ds * 0.38, dx + ds, dy + ds * 0.38],
+                       fill=(226, 232, 240))
+        cols = [(239, 68, 68), (250, 204, 21), (16, 185, 129), (59, 130, 246)]
+        for i, (ox, oy) in enumerate([(0, -1), (1, 0), (0, 1), (-1, 0)]):
+            bx = cx + gw * 0.30 + ox * w * 0.085
+            by = cy - gh * 0.05 + oy * w * 0.085
+            press = 1 + 0.18 * max(0, math.sin(t * 5 + i * 1.6))
+            r = w * 0.042 * press
+            draw.ellipse([bx - r, by - r, bx + r, by + r], fill=cols[i],
+                         outline=ink, width=max(3, ol - 3))
+        for sgn in (-1, 1):  # スティック
+            sx, sy = cx + sgn * gw * 0.13, cy + gh * 0.16
+            draw.ellipse([sx - w * 0.055, sy - w * 0.055, sx + w * 0.055,
+                          sy + w * 0.055], fill=(71, 85, 105),
+                         outline=(226, 232, 240), width=max(3, ol - 3))
+        draw.rounded_rectangle([cx - w * 0.10, cy - gh * 0.34,
+                                cx + w * 0.10, cy - gh * 0.16],
+                               radius=int(w * 0.03), fill=(125, 211, 252))
+
+    elif motif == "book":
+        bw, bh = w * 0.44, w * 0.62
+        draw.polygon([(cx, cy - bh / 2), (cx - bw, cy - bh * 0.62),
+                      (cx - bw, cy + bh * 0.42), (cx, cy + bh / 2)],
+                     fill=(220, 38, 38), outline=ink, width=ol)
+        draw.polygon([(cx, cy - bh / 2), (cx + bw, cy - bh * 0.62),
+                      (cx + bw, cy + bh * 0.42), (cx, cy + bh / 2)],
+                     fill=(185, 28, 28), outline=ink, width=ol)
+        draw.polygon([(cx, cy - bh * 0.44), (cx - bw * 0.88, cy - bh * 0.55),
+                      (cx - bw * 0.88, cy + bh * 0.36), (cx, cy + bh * 0.44)],
+                     fill=(255, 255, 255), outline=ink, width=max(4, ol - 2))
+        draw.polygon([(cx, cy - bh * 0.44), (cx + bw * 0.88, cy - bh * 0.55),
+                      (cx + bw * 0.88, cy + bh * 0.36), (cx, cy + bh * 0.44)],
+                     fill=(248, 250, 252), outline=ink, width=max(4, ol - 2))
+        for k in range(4):
+            ly = cy - bh * 0.30 + k * bh * 0.17
+            draw.line([cx - bw * 0.74, ly, cx - bw * 0.14, ly + bh * 0.05],
+                      fill=(148, 163, 184), width=max(4, ol - 2))
+            draw.line([cx + bw * 0.14, ly + bh * 0.05, cx + bw * 0.74, ly],
+                      fill=(148, 163, 184), width=max(4, ol - 2))
+        flip_p = (t % 2.8) / 2.8  # ページめくり
+        if flip_p > 0.8:
+            a = (flip_p - 0.8) / 0.2 * math.pi
+            px = cx + math.cos(a) * bw * 0.88
+            draw.polygon([(cx, cy - bh * 0.44), (px, cy - bh * 0.58),
+                          (px, cy + bh * 0.38), (cx, cy + bh * 0.44)],
+                         fill=(254, 249, 195), outline=ink, width=max(3, ol - 3))
+        draw.polygon([(cx + bw * 0.55, cy + bh * 0.40),
+                      (cx + bw * 0.72, cy + bh * 0.40),
+                      (cx + bw * 0.72, cy + bh * 0.72),
+                      (cx + bw * 0.635, cy + bh * 0.60),
+                      (cx + bw * 0.55, cy + bh * 0.72)], fill=(250, 204, 21),
+                     outline=ink, width=max(3, ol - 3))
+
+    elif motif == "mirror":
+        mw, mh = w * 0.56, w * 0.80
+        draw.rounded_rectangle([cx - mw / 2, cy - mh / 2, cx + mw / 2,
+                                cy + mh / 2], radius=int(mw * 0.42),
+                               fill=(219, 234, 254), outline=(180, 83, 9),
+                               width=ol + 6)
+        draw.line([cx - mw * 0.26, cy + mh * 0.30, cx + mw * 0.10,
+                   cy - mh * 0.32], fill=(255, 255, 255), width=ol + 4)
+        draw.line([cx - mw * 0.02, cy + mh * 0.34, cx + mw * 0.28,
+                   cy - mh * 0.18], fill=(255, 255, 255), width=ol)
+        draw.rectangle([cx - w * 0.05, cy + mh / 2, cx + w * 0.05,
+                        cy + mh / 2 + w * 0.10], fill=(180, 83, 9),
+                       outline=ink, width=max(3, ol - 3))
+        draw.ellipse([cx - w * 0.20, cy + mh / 2 + w * 0.08,
+                      cx + w * 0.20, cy + mh / 2 + w * 0.17],
+                     fill=(180, 83, 9), outline=ink, width=max(3, ol - 3))
+
+    elif motif == "scale":  # 天秤
+        tilt = math.sin(t * 1.8) * 0.10
+        top_y = cy - w * 0.34
+        draw.line([cx, top_y, cx, cy + w * 0.36], fill=ink, width=ol + 3)
+        draw.ellipse([cx - w * 0.07, top_y - w * 0.07, cx + w * 0.07,
+                      top_y + w * 0.07], fill=(250, 204, 21), outline=ink,
+                     width=ol)
+        draw.polygon([(cx - w * 0.20, cy + w * 0.44), (cx + w * 0.20, cy + w * 0.44),
+                      (cx + w * 0.10, cy + w * 0.34), (cx - w * 0.10, cy + w * 0.34)],
+                     fill=ink)
+        for sgn in (-1, 1):
+            px = cx + sgn * w * 0.40
+            py = top_y + sgn * math.sin(tilt) * w * 0.40
+            draw.line([cx, top_y, px, py], fill=ink, width=ol + 2)
+            pan_y = py + w * 0.24
+            draw.line([px, py, px - w * 0.15, pan_y], fill=ink, width=max(4, ol - 1))
+            draw.line([px, py, px + w * 0.15, pan_y], fill=ink, width=max(4, ol - 1))
+            draw.arc([px - w * 0.17, pan_y - w * 0.10, px + w * 0.17,
+                      pan_y + w * 0.12], start=0, end=180,
+                     fill=(245, 158, 11), width=ol + 4)
+            if sgn < 0:
+                draw_motif(draw, "cake", px, pan_y - w * 0.10, w * 0.26, t)
+            else:
+                draw_motif(draw, "brain", px, pan_y - w * 0.10, w * 0.26, t)
+
+
+# ---------------------------------------------------------------- 構図A/B/C
+# パワポ感を消す全画面構図。見出しは枠なし大文字、章バッジなし。
+SPLIT_PALETTES = [
+    ((37, 99, 235), (220, 38, 38)),
+    ((13, 27, 62), (245, 158, 11)),
+    ((22, 101, 52), (190, 24, 93)),
+    ((88, 28, 135), (234, 88, 12)),
+]
+
+
+def scene_composition(scene, index):
+    """シーンの構図を決める: comic(A) / split(B) / giant(C)。"""
+    vtype = (scene.get("visual_type") or "mystery_reveal").lower()
+    dtype = (scene.get("diagram_type") or "").lower()
+    if vtype == "ab_comparison":
+        return "split"
+    if vtype in ("animated_chart", "isometric_3d", "cross_section",
+                 "timeline_ba"):
+        return "giant"
+    if dtype in ("section", "iso", "timeline", "number", "map", "chart",
+                 "flow", "steps", "text"):
+        return "giant"
+    return "comic"
+
+
+def _draw_heading(draw, scene, fill=None, stroke_fill=None):
+    heading = str(scene.get("heading") or "")
+    if not heading:
+        return
+    draw.rectangle([0, 0, WIDTH, 10], fill=(226, 232, 240))
+    draw_text_safe(draw, heading, (SAFE_MARGIN, 80, WIDTH - SAFE_MARGIN, 190),
+                   fill or INK, 78, align="left",
+                   stroke=6 if stroke_fill else 0, stroke_fill=stroke_fill)
+
+
+def _emphasis_stamp(img, draw, scene, cx, cy, t):
+    """強調語を斜めスタンプ風に大きく出す。"""
+    text = str(scene.get("emphasis") or "")
+    if not text:
+        return
+    pop = _ease_out(min(t / 0.4, 1.0))
+    if pop <= 0:
+        return
+    from PIL import Image, ImageDraw
+    layer = Image.new("RGBA", (760, 220), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer, "RGBA")
+    font, lines, size = fit_text(ld, text, 660, 1, int(80 * pop), 30, "black")
+    line = lines[0] if lines else text
+    tw = text_w(ld, line, font)
+    ld.rounded_rectangle([(760 - tw) / 2 - 34, 54, (760 + tw) / 2 + 34, 166],
+                         radius=24, fill=(220, 38, 38), outline=(255, 255, 255),
+                         width=7)
+    ld.text(((760 - tw) / 2, 110 - size * 0.62), line, font=font,
+            fill=(255, 255, 255), stroke_width=4, stroke_fill=(127, 29, 29))
+    layer = layer.rotate(5, resample=Image.BICUBIC, center=(380, 110))
+    # スタンプ全体が安全域に収まるよう中心をクランプ
+    cx = max(SAFE_MARGIN + 360, min(cx, WIDTH - SAFE_MARGIN - 360))
+    cy = max(SAFE_MARGIN + 100, min(cy, 850))
+    img.alpha_composite(layer, (int(cx - 380), int(cy - 110)))
+
+
+def _comp_comic(img, draw, scene, index, t):
+    """構図A: 全画面コミック・シチュエーション（白枠なし）。"""
+    motif = infer_motif(scene)
+    mirror = (index % 2 == 1)
+    stick_cx = 1420 if mirror else 500
+    motif_cx = 560 if mirror else 1330
+    # 地面ライン
+    draw.line([SAFE_MARGIN, 878, WIDTH - SAFE_MARGIN, 878],
+              fill=SUBINK, width=7)
+    # 巨大モチーフ
+    draw_motif(draw, motif, motif_cx, 615, 530, t)
+    # 棒人間（大きく）
+    action = infer_action(scene)
+    face = _POSE_TO_FACE.get(scene.get("pose", "explain"), "normal")
+    if action in ("celebrate", "surprise", "tired", "question"):
+        face = None
+    draw_stick_anim(draw, stick_cx, 872, 580, action, t,
+                    flip=-1 if mirror else 1, face=face)
+    # 吹き出し（心の声／要点を漫画風に。枠は吹き出しのみ）
+    bubble = str(scene.get("inner_text") or scene.get("surface_text") or "")
+    if not bubble and scene.get("points"):
+        bubble = str(scene["points"][0])
+    if bubble:
+        bx0 = 980 if not mirror else 180
+        bx1 = bx0 + 760
+        by0, by1 = 205, 375
+        p = _ease_out(min(max(t - 0.25, 0) / 0.4, 1.0))
+        if p > 0:
+            draw.rounded_rectangle([bx0, by0, bx1, by1], radius=44,
+                                   fill=(255, 255, 255), outline=(17, 24, 39),
+                                   width=8)
+            tail_x = stick_cx + (150 if not mirror else -150)
+            tail_base = bx0 + 60 if not mirror else bx1 - 190
+            draw.polygon([(tail_base, by1 - 6), (tail_base + 130, by1 - 6),
+                          (tail_x, by1 + 92)], fill=(255, 255, 255))
+            draw.line([(tail_base, by1 - 6), (tail_x, by1 + 92)],
+                      fill=(17, 24, 39), width=8)
+            draw.line([(tail_base + 130, by1 - 6), (tail_x, by1 + 92)],
+                      fill=(17, 24, 39), width=8)
+            draw.rectangle([tail_base + 4, by1 - 14, tail_base + 126, by1 - 2],
+                           fill=(255, 255, 255))
+            draw_text_safe(draw, bubble, (bx0 + 36, by0 + 18, bx1 - 36, by1 - 18),
+                           (17, 24, 39), 56, weight="xbold", max_lines=2)
+    _emphasis_stamp(img, draw, scene, motif_cx, 818, t)
+
+
+def _comp_split(img, draw, scene, index, t):
+    """構図B: 左右フルスプリット対比。"""
+    col_a, col_b = SPLIT_PALETTES[index % len(SPLIT_PALETTES)]
+    draw.rectangle([0, 0, WIDTH // 2, HEIGHT], fill=col_a)
+    draw.rectangle([WIDTH // 2, 0, WIDTH, HEIGHT], fill=col_b)
+    draw.line([WIDTH // 2, 0, WIDTH // 2, HEIGHT], fill=(255, 255, 255),
+               width=10)
+    points = (scene.get("compare_points") or [])[:2]
+    sides = [
+        (0, str(scene.get("a_label") or "A"), "a",
+         scene.get("a_pose", "think"), scene.get("a_action")),
+        (WIDTH // 2, str(scene.get("b_label") or "B"), "b",
+         scene.get("b_pose", "idea"), scene.get("b_action")),
+    ]
+    for x_off, label, key, pose, act in sides:
+        # ラベル（大きな帯文字・枠なし）
+        draw_text_safe(draw, label, (x_off + 100, 200, x_off + WIDTH // 2 - 100, 292),
+                       (255, 255, 255), 68, stroke=8,
+                       stroke_fill=(17, 24, 39))
+        action = act if act in ACTIONS else _POSE_TO_ACTION.get(pose, "idle")
+        sface = None if action in ("celebrate", "surprise", "tired",
+                                   "question") else \
+            _POSE_TO_FACE.get(pose, "normal")
+        draw_stick_anim(draw, x_off + WIDTH // 4, 622, 305, action, t,
+                        flip=1 if key == "a" else -1,
+                        ink=(255, 255, 255), head=(255, 255, 255),
+                        face=sface)
+        y = 642
+        for j, pt in enumerate(points):
+            p = _ease_out(min(max(t - 0.4 - j * 0.55, 0) / 0.45, 1.0))
+            if p > 0:
+                lab = str(pt.get("label", ""))
+                if lab:
+                    draw_text_safe(draw, lab,
+                                   (x_off + 100, y, x_off + WIDTH // 2 - 100, y + 44),
+                                   (255, 255, 255), 34, weight="bold",
+                                   stroke=4, stroke_fill=(17, 24, 39))
+                draw_text_safe(draw, str(pt.get(key, "")),
+                               (x_off + 100, y + 42, x_off + WIDTH // 2 - 100, y + 106),
+                               (255, 255, 255), 52, stroke=6,
+                               stroke_fill=(17, 24, 39), max_lines=1)
+            y += 112
+    # VSバッジ（脈動）
+    cx, cy = WIDTH // 2, 470
+    rr = 78 * (1 + 0.07 * math.sin(t * 4.2)) * _ease_out(min(t / 0.4, 1.0))
+    if rr > 6:
+        draw.ellipse([cx - rr, cy - rr, cx + rr, cy + rr],
+                     fill=(220, 38, 38), outline=(255, 255, 255), width=9)
+        draw_text_safe(draw, "VS", (cx - rr + 8, cy - rr + 8, cx + rr - 8,
+                                     cy + rr - 8),
+                       (255, 255, 255), int(76 * rr / 78), stroke=4,
+                       stroke_fill=(127, 29, 29))
+
+
+def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
+    """構図C: 巨大ビジュアル特化＋棒人間ツッコミ。"""
+    vtype = (scene.get("visual_type") or "mystery_reveal").lower()
+    dtype = (scene.get("diagram_type") or "").lower()
+    if vtype == "isometric_3d":
+        scene = dict(scene, diagram_type="iso")
+        dtype = "iso"
+    elif vtype == "cross_section":
+        scene = dict(scene, diagram_type="section")
+        dtype = "section"
+    elif vtype == "timeline_ba":
+        scene = dict(scene, diagram_type="timeline")
+        dtype = "timeline"
+    mirror = (index % 2 == 1)
+    stick_cx = WIDTH - 235 if mirror else 235
+    box = (430, 215, WIDTH - 430, 800)
+    # 中央ビジュアル（白枠なし・直接描画）
+    if vtype == "animated_chart" or dtype == "chart":
+        prog = _ease_out(min(max(t - 0.2, 0) / max(duration * 0.55, 1.2), 1.0))
+        draw_chart_pillow(draw, scene, box, prog)
+    elif dtype == "section":
+        # 巨大な脳＋層ラベル
+        draw_motif(draw, "brain", 720, 520, 600, t)
+        layers = (scene.get("layers") or [])[:5] or \
+            [{"label": "表面", "note": ""}, {"label": "内部", "note": ""}]
+        ly = 300
+        for i, layer in enumerate(layers):
+            p = _ease_out(min(max(t - 0.3 - i * 0.4, 0) / 0.45, 1.0))
+            if p > 0:
+                draw.line([1080, ly + 40, 1160, ly + 40], fill=(220, 38, 38),
+                           width=8)
+                draw.polygon([(1160, ly + 26), (1160, ly + 54), (1188, ly + 40)],
+                             fill=(220, 38, 38))
+                draw_text_safe(draw, str(layer.get("label", "")),
+                               (1200, ly, WIDTH - SAFE_MARGIN, ly + 58),
+                               INK, 52, align="left")
+                note = str(layer.get("note", ""))
+                if note:
+                    draw_text_safe(draw, note,
+                                   (1200, ly + 56, WIDTH - SAFE_MARGIN, ly + 104),
+                                   SUBINK, 38, weight="bold", align="left")
+            ly += 118
+    elif dtype in ("flow", "steps"):
+        items = [str(v) for v in (scene.get("items") or [])][:5] or \
+            ["要素1", "要素2", "要素3"]
+        n = len(items)
+        shown = max(1, min(n, int(t / 0.55) + 1))
+        draw_motif(draw, infer_motif(scene), 300, 520, 330, t)
+        row_h = min(132, 600 // n)
+        y = 520 - row_h * n // 2
+        for i, label in enumerate(items[:shown]):
+            latest = i == shown - 1
+            cx_n, cy_n = 560, y + row_h // 2
+            draw.ellipse([cx_n - 46, cy_n - 46, cx_n + 46, cy_n + 46],
+                         fill=GOLD if latest else BLUE, outline=(17, 24, 39),
+                         width=6)
+            draw_text_safe(draw, str(i + 1), (cx_n - 44, cy_n - 44,
+                                              cx_n + 44, cy_n + 44),
+                           (255, 255, 255), 54, stroke=3,
+                           stroke_fill=(17, 24, 39))
+            draw_text_safe(draw, label, (650, y + 8, WIDTH - 470, y + row_h - 8),
+                           INK, 62, align="left", max_lines=2,
+                           stroke=5, stroke_fill=BG_TOP)
+            if i < shown - 1:
+                draw.line([cx_n, y + row_h - 6, cx_n, y + row_h + 14],
+                          fill=GOLD, width=10)
+            y += row_h
+    elif dtype == "number":
+        nums = (scene.get("numbers") or [])[:3] or [{"value": "――", "label": ""}]
+        draw_motif(draw, infer_motif(scene), 300, 520, 330, t)
+        block_h = 560 // len(nums)
+        for i, item in enumerate(nums):
+            by = 225 + i * block_h
+            draw_text_safe(draw, str(item.get("value", "")),
+                           (460, by, WIDTH - 460, by + block_h - 70),
+                           RED, 230, stroke=8, stroke_fill=BG_TOP)
+            label = str(item.get("label", ""))
+            if label:
+                draw_text_safe(draw, label,
+                               (460, by + block_h - 72, WIDTH - 460, by + block_h),
+                               INK, 48, weight="xbold")
+    elif dtype == "text":
+        text = str(scene.get("statement") or scene.get("heading") or "")
+        draw_motif(draw, infer_motif(scene), 300, 520, 330, t)
+        draw_text_safe(draw, text, (500, 300, WIDTH - 470, 720), INK, 118,
+                       max_lines=3, stroke=7, stroke_fill=BG_TOP)
+        draw.rectangle([WIDTH // 2 - 130, 800, WIDTH // 2 + 130, 814],
+                       fill=GOLD)
+    else:
+        # iso / timeline / map 等は既存図解を巨大ボックスで（白枠なし）
+        draw_diagram(img, draw, scene, box, workdir, theme)
+    # 棒人間ツッコミ（横から指差し）
+    draw_stick_anim(draw, stick_cx, 872, 400, "point", t,
+                    flip=-1 if mirror else 1,
+                    face=_POSE_TO_FACE.get(scene.get("pose", "point"), "normal"))
+    _emphasis_stamp(img, draw, scene, WIDTH // 2, 848, t)
+
+
 # ---------------------------------------------------------------- スライド
 SECTION_POSES = ["question", "think", "idea", "happy"]
 
 
-def draw_header(draw, scene, section_title, index, total):
-    """章バッジ＋大見出しの1ブロックだけのヘッダー。"""
-    draw.rectangle([0, 0, WIDTH, 10], fill=(226, 232, 240))
-    draw.rectangle([0, 0, int(WIDTH * (index + 1) / max(total, 1)), 10], fill=GOLD)
-    badge = f"第{scene.get('section', 0) + 1}章 {section_title}"
-    f_b = get_font(32, "bold")
-    bw = text_w(draw, badge, f_b) + 52
-    draw.rounded_rectangle([MARGIN, 34, MARGIN + bw, 92], radius=29, fill=INK)
-    draw.text((MARGIN + 26, 44), badge, font=f_b, fill=WHITE)
-    heading = str(scene.get("heading") or "")
-    font, lines, size = fit_text(draw, heading, WIDTH - 2 * MARGIN, 1, 72, 36, "black")
-    draw.text((MARGIN, 108), lines[0] if lines else "", font=font, fill=INK)
+def draw_header(draw, scene, section_title, index, total, dx=0):
+    """大見出しのみ（章バッジは廃止）。dx は互換用に残すが使わない。"""
+    _draw_heading(draw, scene)
 
 
 def render_slide(scene, index, total, theme, section_title, out_path, workdir,
-                 chart_progress=1.0):
+                 chart_progress=1.0, anim_base=False):
+    """1シーンの静的フレームを構図A/B/Cで描く。
+
+    anim_base=True では背景のみを返し、フレーム描画側で全要素を描く。
+    """
+    img = bg_image().convert("RGBA")
+    if anim_base:
+        return img
+    img = render_scene_frame(img, scene, index, total, section_title,
+                             1.6, 5.0, "", theme, workdir)
+    if out_path:
+        img.convert("RGB").save(out_path)
+    return img
+
+
+def render_chapter_card(section_no, section_title, out_path, anim_base=False):
     from PIL import ImageDraw
     img = bg_image()
     draw = ImageDraw.Draw(img, "RGBA")
-    draw_header(draw, scene, section_title, index, total)
-    vtype = (scene.get("visual_type") or "mystery_reveal").lower()
-    if vtype == "isometric_3d":
-        scene = dict(scene, diagram_type="iso")
-    elif vtype == "cross_section":
-        scene = dict(scene, diagram_type="section")
-    elif vtype == "timeline_ba":
-        scene = dict(scene, diagram_type="timeline")
-    if vtype == "comic_4koma":
-        draw_comic(draw, scene)
-    elif vtype == "ab_comparison":
-        draw_ab(draw, scene)
-    else:
-        # mystery_reveal: 左に棒人間＋要点カード、右に図解パネル
-        draw_stick(draw, 420, 250, 360, scene.get("pose", "explain"),
-                   scene.get("prop", "none"))
-        emphasis = str(scene.get("emphasis") or "")
-        y = 650
-        if emphasis:
-            f_em = get_font(50, "black")
-            ew = text_w(draw, emphasis, f_em)
-            draw.rounded_rectangle([MARGIN, y, MARGIN + ew + 52, y + 80],
-                                   radius=16, fill=GOLD)
-            draw.text((MARGIN + 26, y + 9), emphasis, font=f_em, fill=INK)
-            y += 104
-        f_pt = get_font(38, "bold")
-        for point in (scene.get("points") or [])[:3]:
-            pfont, plines, psize = fit_text(draw, str(point), 640 - 100, 2, 38, 26, "bold")
-            card_h = len(plines) * 50 + 30
-            if y + card_h > 960:
-                break
-            draw.rounded_rectangle([MARGIN, y, 740, y + card_h], radius=16,
-                                   fill=WHITE, outline=INK, width=3)
-            draw.text((MARGIN + 24, y + 12), "▸", font=f_pt, fill=RED)
-            ty = y + 14
-            for line in plines:
-                draw.text((MARGIN + 72, ty), line, font=pfont, fill=INK)
-                ty += 50
-            y += card_h + 18
-        draw.rounded_rectangle([790, 215, WIDTH - MARGIN, 955], radius=24,
-                               fill=WHITE, outline=INK, width=4)
-        vtitle = str(scene.get("visual_title") or "")
-        if vtitle:
-            draw.text((830, 240), vtitle, font=get_font(38, "bold"), fill=BLUE)
-        if vtype == "animated_chart":
-            draw_chart_pillow(ImageDraw.Draw(img, "RGBA"), scene,
-                              (830, 315, WIDTH - MARGIN - 40, 920), chart_progress)
-        else:
-            draw_diagram(img, ImageDraw.Draw(img, "RGBA"), scene,
-                         (830, 315, WIDTH - MARGIN - 40, 920), workdir, theme)
-    img.save(out_path)
-
-
-def render_chapter_card(section_no, section_title, out_path):
-    from PIL import ImageDraw
-    img = bg_image()
-    draw = ImageDraw.Draw(img, "RGBA")
-    badge = f"第 {section_no} 章"
-    f_b = get_font(44, "bold")
-    bw = text_w(draw, badge, f_b) + 64
-    draw.rounded_rectangle([(WIDTH - bw) / 2, 330, (WIDTH + bw) / 2, 404],
-                           radius=37, fill=INK)
-    draw.text(((WIDTH - text_w(draw, badge, f_b)) / 2, 344), badge,
-              font=f_b, fill=WHITE)
     font, lines, size = fit_text(draw, section_title, 1500, 2, 118, 46, "black")
-    y = 450
+    y = 380
     for line in lines:
         w = text_w(draw, line, font)
         draw.text(((WIDTH - w) / 2, y), line, font=font, fill=INK)
         y += int(size * 1.3)
     draw.rectangle([WIDTH // 2 - 110, y + 8, WIDTH // 2 + 110, y + 18], fill=GOLD)
     pose = SECTION_POSES[(section_no - 1) % len(SECTION_POSES)]
-    draw_stick(draw, WIDTH // 2, y + 60, 240, pose,
-               "magnifier" if section_no == 1 else "none")
-    img.save(out_path)
+    if not anim_base:
+        draw_stick(draw, WIDTH // 2, y + 60, 240, pose,
+                   "magnifier" if section_no == 1 else "none")
+    if out_path:
+        img.save(out_path)
+    return img, (WIDTH // 2, y + 300, 240, pose)
 
 
-def _thumb_text(draw, cx, y, text, max_w, max_size, suffix_yellow=0):
-    """サムネ用極太文字: 黒の二重縁取り＋影。末尾 suffix_yellow 文字を黄色に。"""
-    font, lines, size = fit_text(draw, text, max_w, 1, max_size, 40, "black")
-    line = lines[0] if lines else ""
-    w = text_w(draw, line, font)
-    x = cx - w / 2
-    draw.text((x + 6, y + 7), line, font=font, fill=(0, 0, 0))
-    draw.text((x, y), line, font=font, fill=(255, 255, 255),
-              stroke_width=max(6, size // 9), stroke_fill=(0, 0, 0))
-    if suffix_yellow > 0 and len(line) > suffix_yellow:
-        suffix = line[-suffix_yellow:]
-        sw = text_w(draw, suffix, font)
-        draw.text((x + w - sw, y), suffix, font=font, fill=(250, 204, 21),
-                  stroke_width=max(6, size // 9), stroke_fill=(0, 0, 0))
+# ---------------------------------------------------------------- サムネイル
+# インパクト重視・高コントラストの10パターンを回す（直前と被らない）。
+THUMB_W, THUMB_H = 1280, 720
+THUMB_PATTERNS = [
+    "sandwich_vs",        # 上下帯＋VS対比
+    "left_text_stick",    # 左大文字＋右巨大棒人間
+    "yellow_warning",     # 警告イエロー＋ストライプ
+    "giant_question",     # 巨大な？
+    "ab_split",           # 青/赤 斜め分割
+    "center_impact",      # 赤背景＋集中線＋中央大文字
+    "before_after",       # ビフォアアフター左右
+    "dark_minimal",       # ダークミニマル
+    "diagonal_pop",       # 斜め配置ポップ
+    "bubble_big_bottom",  # 吹き出し＋下部巨大文字
+]
+THUMB_TEXT_BOXES = []  # 検証用: 直近レンダリングの文字インク範囲
+
+
+# sandwich_vs の配色バリエーション（上下帯・中央背景・ラベル）
+SANDWICH_PALETTES = [
+    {"top": (13, 27, 62), "bottom": (220, 38, 38),
+     "bg": ((255, 255, 255), (226, 232, 240)), "burst": (203, 213, 225)},
+    {"top": (127, 29, 29), "bottom": (13, 27, 62),
+     "bg": ((254, 249, 195), (253, 224, 171)), "burst": (252, 211, 77)},
+    {"top": (22, 101, 52), "bottom": (190, 24, 93),
+     "bg": ((240, 253, 244), (220, 252, 231)), "burst": (134, 239, 172)},
+    {"top": (88, 28, 135), "bottom": (234, 88, 12),
+     "bg": ((250, 245, 255), (237, 233, 254)), "burst": (196, 181, 253)},
+    {"top": (17, 24, 39), "bottom": (220, 38, 38),
+     "bg": ((254, 252, 232), (254, 240, 138)), "burst": (250, 204, 21)},
+    {"top": (12, 74, 110), "bottom": (22, 101, 52),
+     "bg": ((240, 249, 255), (224, 242, 254)), "burst": (125, 211, 252)},
+]
+
+
+def choose_thumb_pattern(history):
+    """サムネ基本構図は sandwich_vs に統一（配色・モチーフで変化を付ける）。"""
+    return "sandwich_vs"
+
+
+def _thumb_gradient(top, bottom):
+    from PIL import Image
+    img = Image.new("RGB", (THUMB_W, THUMB_H))
+    px = img.load()
+    for y in range(THUMB_H):
+        t = y / (THUMB_H - 1)
+        col = tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3))
+        for x in range(THUMB_W):
+            px[x, y] = col
+    return img
+
+
+def _thumb_fit(draw, text, max_w, max_h, start_size, min_size=34):
+    """枠（幅・高さ両方）に収まる最大フォントを実測で選ぶ。"""
+    size = start_size
+    while size > min_size:
+        font = get_font(size, "black")
+        bbox = draw.textbbox((0, 0), text, font=font,
+                             stroke_width=max(4, size // 10))
+        if bbox[2] - bbox[0] <= max_w and bbox[3] - bbox[1] <= max_h:
+            return font, size
+        size -= 4
+    return get_font(min_size, "black"), min_size
+
+
+def _thumb_text_box(draw, box, text, fill, stroke_fill=(0, 0, 0),
+                    max_size=150, align="center", shadow=True):
+    """box 内に実測センタリング（または左寄せ）で極太文字を描く。
+
+    文字位置のズレを防ぐため textbbox の実インク範囲で配置する。
+    """
+    text = str(text or "").strip()
+    if not text:
+        return 0
+    x0, y0, x1, y1 = box
+    font, size = _thumb_fit(draw, text, x1 - x0, y1 - y0, max_size)
+    stroke = max(4, size // 10)
+    bbox = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    if align == "left":
+        x = x0 - bbox[0]
+    elif align == "right":
+        x = x1 - tw - bbox[0]
+    else:
+        x = x0 + (x1 - x0 - tw) / 2 - bbox[0]
+    y = y0 + (y1 - y0 - th) / 2 - bbox[1]
+    if shadow:
+        draw.text((x + 6, y + 7), text, font=font, fill=(0, 0, 0),
+                  stroke_width=stroke, stroke_fill=(0, 0, 0))
+    draw.text((x, y), text, font=font, fill=fill,
+              stroke_width=stroke, stroke_fill=stroke_fill)
+    THUMB_TEXT_BOXES.append((x + bbox[0], y + bbox[1],
+                             x + bbox[2], y + bbox[3]))
     return size
 
 
-def render_thumbnail(data, out_path, workdir):
-    """サムネイル (1280x720): 上下サンドイッチ型 × 王道解説風。"""
-    from PIL import ImageDraw
-    W, H = 1280, 720
-    img = bg_image().resize((W, H))
-    draw = ImageDraw.Draw(img, "RGBA")
-    top_h, bot_y = 158, 562
-    cx_mid, cy_mid = W // 2, (top_h + bot_y) // 2
+def _thumb_text(draw, cx, y, text, max_w, max_size, suffix_yellow=0):
+    """旧API互換: 中心cx・上端yに1行文字（実測センタリング）。"""
+    return _thumb_text_box(draw, (cx - max_w / 2, y, cx + max_w / 2,
+                                  y + max_size * 1.35), text,
+                           (255, 255, 255), max_size=max_size)
 
-    # 中央: 集中線
-    for k in range(40):
-        ang = 2 * math.pi * k / 40
-        ex = cx_mid + 900 * math.cos(ang)
-        ey = cy_mid + 620 * math.sin(ang)
-        draw.line([cx_mid, cy_mid, ex, ey], fill=(229, 231, 235), width=5)
-    # 左: 思い込み側
-    draw.rounded_rectangle([86, top_h + 26, 330, top_h + 84], radius=14,
-                           fill=(75, 85, 99))
-    f_chip = get_font(40, "black")
-    chip = "思い込み"
-    draw.text((208 - text_w(draw, chip, f_chip) / 2, top_h + 33), chip,
-              font=f_chip, fill=(255, 255, 255))
-    draw_stick(draw, 300, top_h + 108, 268, "headache", "sweat")
-    # 右: 真実側
-    draw.rounded_rectangle([950, top_h + 26, 1194, top_h + 84], radius=14,
-                           fill=RED)
-    chip2 = "心理の真実"
-    draw.text((1072 - text_w(draw, chip2, f_chip) / 2, top_h + 33), chip2,
-              font=f_chip, fill=(255, 255, 255))
-    draw_stick(draw, 980, top_h + 108, 268, "sly", "brain")
-    # 赤い太矢印（中央→右）と丸囲み
-    draw.polygon([(700, cy_mid + 66), (892, cy_mid + 66), (892, cy_mid + 34),
-                  (972, cy_mid + 96), (892, cy_mid + 158), (892, cy_mid + 126),
-                  (700, cy_mid + 126)], fill=RED)
-    draw.ellipse([872, top_h + 84, 1092, top_h + 304], outline=RED, width=10)
-    # VSバッジ
-    draw.ellipse([cx_mid - 66, cy_mid - 66, cx_mid + 66, cy_mid + 66],
-                 fill=RED, outline=(255, 255, 255), width=7)
-    f_vs = get_font(64, "black")
-    vs = "VS"
-    draw.text((cx_mid - text_w(draw, vs, f_vs) / 2, cy_mid - 44), vs,
-              font=f_vs, fill=(255, 255, 255))
 
-    # 上部帯
-    draw.rectangle([0, 0, W, top_h], fill=(17, 24, 39))
+def _thumb_burst(draw, cx, cy, col, n=36, r_in=120, r_out=980):
+    for k in range(n):
+        ang = 2 * math.pi * k / n
+        draw.line([cx + r_in * math.cos(ang), cy + r_in * math.sin(ang),
+                   cx + r_out * math.cos(ang), cy + r_out * math.sin(ang)],
+                  fill=col, width=7)
+
+
+def _thumb_stripes(draw, y0, y1, col_a=(17, 24, 39), col_b=(250, 204, 21)):
+    draw.rectangle([0, y0, THUMB_W, y1], fill=col_b)
+    step = 64
+    for x in range(-int(y1 - y0), THUMB_W, step * 2):
+        draw.polygon([(x, y1), (x + step, y1), (x + step + (y1 - y0), y0),
+                      (x + (y1 - y0), y0)], fill=col_a)
+
+
+def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
+    """サムネイル (1280x720) を10パターンから選んで描く。使ったパターン名を返す。
+
+    thumb_top / thumb_bottom の2フレーズを使い、文字は実測で枠内に収める。
+    pattern 未指定時は履歴の直前パターンと被らないものを選ぶ。
+    """
+    from PIL import Image, ImageDraw
+    if pattern not in THUMB_PATTERNS:
+        pattern = choose_thumb_pattern(history)
     top_text = str(data.get("thumb_top") or data.get("catch") or "")
-    _thumb_text(draw, W // 2, 26, top_text, 1200, 118, suffix_yellow=3)
-    # 下部帯
-    draw.rectangle([0, bot_y, W, H], fill=(220, 38, 38))
     bot_text = str(data.get("thumb_bottom") or "")
-    if bot_text:
-        _thumb_text(draw, W // 2, bot_y + 30, bot_text, 1200, 104, suffix_yellow=0)
+    W, H = THUMB_W, THUMB_H
+    NAVY, RED_C, YEL = (13, 27, 62), (220, 38, 38), (250, 204, 21)
+    WHITE_C, BLACK_C = (255, 255, 255), (10, 10, 12)
+    THUMB_TEXT_BOXES.clear()
+
+    if pattern == "sandwich_vs":
+        # 配色はタイトル等から決定的に選び、毎回同じ見た目にならないようにする
+        seed_src = str(data.get("title") or "") + str(data.get("theme") or "") \
+            + top_text + bot_text
+        pal = SANDWICH_PALETTES[sum(seed_src.encode("utf-8"))
+                                % len(SANDWICH_PALETTES)]
+        motif = infer_motif(data)
+        img = _thumb_gradient(pal["bg"][0], pal["bg"][1])
+        draw = ImageDraw.Draw(img, "RGBA")
+        _thumb_burst(draw, W // 2, 360, pal["burst"])
+        # 中央のテーマモチーフ（大きくカラフルに）
+        draw_motif(draw, motif, W // 2, 388, 320, 0.8)
+        # 左右ラベル＋極太棒人間（思い込み vs 心理の真実）
+        draw.rounded_rectangle([56, 188, 356, 258], radius=18,
+                               fill=(75, 85, 99), outline=(255, 255, 255),
+                               width=5)
+        _thumb_text_box(draw, (66, 194, 346, 252), "思い込み", WHITE_C,
+                        max_size=52, shadow=False)
+        draw_stick_anim(draw, 240, 548, 272, "tired", 0.6,
+                        ink=(17, 24, 39), head=WHITE_C)
+        draw.rounded_rectangle([924, 188, 1224, 258], radius=18, fill=RED_C,
+                               outline=(255, 255, 255), width=5)
+        _thumb_text_box(draw, (934, 194, 1214, 252), "心理の真実", WHITE_C,
+                        max_size=52, shadow=False)
+        draw.ellipse([900, 264, 1172, 536], outline=RED_C, width=12)
+        draw_stick_anim(draw, 1036, 548, 272, "point", 0.4, flip=-1,
+                        ink=(17, 24, 39), head=WHITE_C)
+        # VSバッジ（モチーフ上部に重ねる）
+        draw.ellipse([W // 2 - 62, 196, W // 2 + 62, 320], fill=RED_C,
+                     outline=WHITE_C, width=8)
+        _thumb_text_box(draw, (W // 2 - 54, 206, W // 2 + 54, 310), "VS",
+                        WHITE_C, max_size=68, shadow=False)
+        # 上下の極太帯（文字は横幅いっぱい近くまで大きく）
+        draw.rectangle([0, 0, W, 172], fill=pal["top"])
+        _thumb_text_box(draw, (24, 10, W - 24, 162), top_text, WHITE_C,
+                        max_size=152)
+        draw.rectangle([0, 548, W, H], fill=pal["bottom"])
+        _thumb_text_box(draw, (24, 558, W - 24, H - 10), bot_text, YEL,
+                        max_size=152)
+
+    elif pattern == "left_text_stick":
+        img = _thumb_gradient(NAVY, (7, 17, 45))
+        draw = ImageDraw.Draw(img, "RGBA")
+        _thumb_burst(draw, 1010, 360, (30, 58, 138), r_in=200)
+        draw.ellipse([790, 90, 1240, 540], fill=(30, 58, 138))
+        draw.ellipse([790, 90, 1240, 540], outline=YEL, width=8)
+        draw_stick_anim(draw, 1015, 545, 420, "surprise", 0.25,
+                        ink=WHITE_C, head=WHITE_C)
+        draw.rectangle([0, 0, 18, H], fill=RED_C)
+        _thumb_text_box(draw, (52, 70, 790, 330), top_text, WHITE_C,
+                        max_size=150, align="left")
+        draw.rectangle([56, 356, 420, 368], fill=YEL)
+        _thumb_text_box(draw, (52, 392, 800, 660), bot_text, YEL,
+                        max_size=158, align="left")
+
+    elif pattern == "yellow_warning":
+        img = Image.new("RGB", (W, H), YEL)
+        draw = ImageDraw.Draw(img, "RGBA")
+        _thumb_stripes(draw, 0, 54)
+        _thumb_stripes(draw, H - 54, H)
+        draw.ellipse([1010, 120, 1210, 320], fill=RED_C, outline=BLACK_C, width=7)
+        _thumb_text_box(draw, (1020, 130, 1200, 310), "!", WHITE_C,
+                        max_size=190, shadow=False)
+        draw_stick_anim(draw, 1095, 640, 300, "tired", 0.8,
+                        ink=BLACK_C, head=WHITE_C)
+        _thumb_text_box(draw, (48, 96, 990, 360), top_text, BLACK_C,
+                        stroke_fill=WHITE_C, max_size=156, align="left")
+        draw.rounded_rectangle([48, 392, 960, 620], radius=22, fill=BLACK_C)
+        _thumb_text_box(draw, (72, 404, 936, 608), bot_text, YEL,
+                        stroke_fill=BLACK_C, max_size=140, align="left",
+                        shadow=False)
+
+    elif pattern == "giant_question":
+        img = _thumb_gradient((15, 23, 42), (2, 6, 23))
+        draw = ImageDraw.Draw(img, "RGBA")
+        for (x, y, s) in [(120, 110, 7), (300, 620, 6), (620, 90, 5),
+                          (760, 640, 7), (90, 400, 5), (520, 660, 5)]:
+            draw.ellipse([x - s, y - s, x + s, y + s], fill=(148, 163, 184))
+        f_q = get_font(560, "black")
+        draw.text((838, 62), "?", font=f_q, fill=YEL,
+                  stroke_width=14, stroke_fill=BLACK_C)
+        draw_stick_anim(draw, 855, 660, 300, "question", 0.5,
+                        ink=WHITE_C, head=WHITE_C)
+        _thumb_text_box(draw, (52, 84, 860, 350), top_text, WHITE_C,
+                        max_size=152, align="left")
+        draw.rectangle([56, 376, 380, 388], fill=RED_C)
+        _thumb_text_box(draw, (52, 408, 880, 664), bot_text, RED_C,
+                        stroke_fill=WHITE_C, max_size=156, align="left")
+
+    elif pattern == "ab_split":
+        img = Image.new("RGB", (W, H), (37, 99, 235))
+        draw = ImageDraw.Draw(img, "RGBA")
+        draw.polygon([(700, 0), (W, 0), (W, H), (480, H)], fill=RED_C)
+        draw.line([(700, 0), (480, H)], fill=WHITE_C, width=12)
+        draw_stick_anim(draw, 300, 600, 330, "tired", 0.7,
+                        ink=WHITE_C, head=WHITE_C)
+        draw_stick_anim(draw, 985, 600, 330, "celebrate", 0.45, flip=-1,
+                        ink=WHITE_C, head=WHITE_C)
+        draw.ellipse([W // 2 - 62, 300, W // 2 + 62, 424], fill=BLACK_C,
+                     outline=WHITE_C, width=8)
+        _thumb_text_box(draw, (W // 2 - 54, 308, W // 2 + 54, 416), "VS",
+                        YEL, max_size=66, shadow=False)
+        draw.rounded_rectangle([36, 36, 760, 196], radius=20, fill=BLACK_C)
+        _thumb_text_box(draw, (56, 46, 740, 186), top_text, WHITE_C,
+                        max_size=116, align="left", shadow=False)
+        draw.rounded_rectangle([500, 524, W - 36, 684], radius=20, fill=YEL)
+        _thumb_text_box(draw, (520, 534, W - 56, 674), bot_text, BLACK_C,
+                        stroke_fill=YEL, max_size=116, align="right",
+                        shadow=False)
+
+    elif pattern == "center_impact":
+        img = _thumb_gradient((185, 28, 28), (127, 29, 29))
+        draw = ImageDraw.Draw(img, "RGBA")
+        _thumb_burst(draw, W // 2, 400, (220, 38, 38), r_in=160)
+        draw.rounded_rectangle([290, 44, 990, 196], radius=76, fill=WHITE_C)
+        _thumb_text_box(draw, (330, 56, 950, 184), top_text, BLACK_C,
+                        stroke_fill=WHITE_C, max_size=112, shadow=False)
+        draw_stick_anim(draw, 170, 660, 330, "surprise", 0.3,
+                        ink=WHITE_C, head=WHITE_C)
+        draw_stick_anim(draw, 1110, 660, 330, "point", 0.5, flip=-1,
+                        ink=WHITE_C, head=WHITE_C)
+        _thumb_text_box(draw, (210, 250, W - 210, 560), bot_text, YEL,
+                        max_size=210)
+
+    elif pattern == "before_after":
+        img = Image.new("RGB", (W, H), (226, 232, 240))
+        draw = ImageDraw.Draw(img, "RGBA")
+        draw.rectangle([W // 2, 0, W, H], fill=(254, 249, 195))
+        draw.rectangle([W // 2 - 5, 0, W // 2 + 5, H], fill=BLACK_C)
+        _thumb_text_box(draw, (40, 36, W // 2 - 40, 150), "ビフォー",
+                        (100, 116, 139), stroke_fill=WHITE_C, max_size=72)
+        _thumb_text_box(draw, (W // 2 + 40, 36, W - 40, 150), "アフター",
+                        RED_C, stroke_fill=WHITE_C, max_size=72)
+        draw_stick_anim(draw, 320, 520, 330, "tired", 0.9,
+                        ink=(71, 85, 105), head=WHITE_C)
+        draw_stick_anim(draw, 960, 520, 330, "celebrate", 0.4,
+                        ink=(30, 41, 59), head=WHITE_C)
+        draw.polygon([(560, 330), (680, 330), (680, 296), (760, 368),
+                      (680, 440), (680, 406), (560, 406)], fill=RED_C,
+                     outline=WHITE_C, width=5)
+        draw.rounded_rectangle([36, 548, W // 2 - 30, 684], radius=18,
+                               fill=(71, 85, 105))
+        _thumb_text_box(draw, (52, 556, W // 2 - 46, 676), top_text, WHITE_C,
+                        max_size=88, shadow=False)
+        draw.rounded_rectangle([W // 2 + 30, 548, W - 36, 684], radius=18,
+                               fill=RED_C)
+        _thumb_text_box(draw, (W // 2 + 46, 556, W - 52, 676), bot_text, YEL,
+                        max_size=88, shadow=False)
+
+    elif pattern == "dark_minimal":
+        img = _thumb_gradient((17, 24, 39), (3, 7, 18))
+        draw = ImageDraw.Draw(img, "RGBA")
+        draw.rectangle([64, 120, 64 + 120, 132], fill=YEL)
+        draw.ellipse([940, 90, 1180, 330], outline=(51, 65, 85), width=5)
+        draw_stick_anim(draw, 1050, 660, 320, "sit_think", 0.6,
+                        ink=WHITE_C, head=(17, 24, 39))
+        _thumb_text_box(draw, (64, 160, 880, 400), top_text, WHITE_C,
+                        max_size=138, align="left")
+        _thumb_text_box(draw, (64, 428, 900, 640), bot_text, YEL,
+                        max_size=138, align="left")
+
+    elif pattern == "diagonal_pop":
+        img = Image.new("RGB", (W, H), WHITE_C)
+        draw = ImageDraw.Draw(img, "RGBA")
+        draw.polygon([(0, 470), (W, 250), (W, H), (0, H)], fill=NAVY)
+        draw.polygon([(0, 500), (W, 280), (W, 330), (0, 550)], fill=YEL)
+        draw.ellipse([930, 40, 1240, 350], fill=(219, 234, 254))
+        draw_stick_anim(draw, 1085, 400, 320, "point", 0.5, flip=-1,
+                        ink=(30, 41, 59), head=WHITE_C)
+        # 斜め文字: 透明レイヤーに描いて回転
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ldraw = ImageDraw.Draw(layer, "RGBA")
+        _thumb_text_box(ldraw, (48, 60, 960, 300), top_text, NAVY,
+                        stroke_fill=WHITE_C, max_size=150, align="left")
+        _thumb_text_box(ldraw, (48, 420, 1050, 660), bot_text, YEL,
+                        max_size=162, align="left")
+        img = Image.alpha_composite(img.convert("RGBA"),
+                                    layer.rotate(3.5, resample=Image.BICUBIC,
+                                                 center=(W // 2, H // 2)))
+        draw = ImageDraw.Draw(img, "RGBA")
+
+    elif pattern == "bubble_big_bottom":
+        img = _thumb_gradient((219, 234, 254), (191, 219, 254))
+        draw = ImageDraw.Draw(img, "RGBA")
+        draw_stick_anim(draw, 215, 400, 320, "question", 0.5,
+                        ink=(30, 41, 59), head=WHITE_C)
+        draw.rounded_rectangle([420, 52, 1236, 300], radius=44, fill=WHITE_C,
+                               outline=BLACK_C, width=7)
+        draw.polygon([(430, 240), (330, 300), (470, 300)], fill=WHITE_C,
+                     outline=BLACK_C)
+        draw.line([(430, 240), (330, 300)], fill=BLACK_C, width=7)
+        draw.line([(330, 300), (470, 300)], fill=BLACK_C, width=7)
+        _thumb_text_box(draw, (460, 72, 1196, 280), top_text, BLACK_C,
+                        stroke_fill=WHITE_C, max_size=128, shadow=False)
+        draw.rectangle([0, 400, W, H], fill=NAVY)
+        draw.rectangle([0, 400, W, 416], fill=RED_C)
+        _thumb_text_box(draw, (40, 432, W - 40, H - 28), bot_text, YEL,
+                        max_size=196)
+
     img.convert("RGB").save(out_path)
+    log(f"サムネイル生成: パターン {pattern}")
+    return pattern
 
 
 # ---------------------------------------------------------------- Gemini 台本
@@ -1473,6 +3018,10 @@ OUTLINE_PROMPT = """あなたはYouTube「人の心理」解説チャンネル�
 例:「なぜ好かれる人は聞き上手なのか？無意識の仕草の正体」
 - thumb_top: サムネイル上部帯の極太キャッチ（8〜12文字）。衝撃の対比・疑問を短く。
 - thumb_bottom: サムネイル下部帯の結論フック（8〜12文字）。思わずクリックしたくなる一言。
+- motif: サムネイル中央と動画画面に大きく描くテーマ固有イラストを次から1つ選ぶこと
+cake（ケーキ・ご褒美）/ smartphone（スマホ）/ clock（目覚まし時計）/
+brain（脳）/ money（お金）/ bed（ベッド・睡眠）/ coffee（コーヒー）/
+game（ゲーム）/ book（本・勉強）/ timer（タイマー）/ mirror（鏡）/ scale（天秤）
 - 【最重要】title と thumb_top / thumb_bottom は、同じフレーズや単語を
   絶対に重複させないこと。タイトルは「疑問や対象」を示し、サムネイルは
   「衝撃の対比や裏の心理」を見せる役割分担にすること。
@@ -1493,6 +3042,7 @@ dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエ�
 "title": "動画タイトル",
 "thumb_top": "サムネ上部キャッチ（8〜12文字）",
 "thumb_bottom": "サムネ下部フック（8〜12文字）",
+"motif": "cake",
 "design": "clean_white",
 "description": "概要欄の文章（300文字程度）",
 "tags": ["タグ1", "タグ2", "タグ3", "タグ4", "タグ5"],
@@ -1593,8 +3143,8 @@ SECTION_PROMPT = """あなたはYouTube解説チャンネルの脚本担当で�
   1シーン = 2〜4チャンク。各チャンクは display_text と tts_text のペア。
   - display_text: 字幕表示用の自然な漢字まじり日本語。1チャンク全角12〜18文字前後。
     必ず意味の切れ目で区切ること（単語や助詞の途中で絶対に切らない）。
-    長くなる場合は助詞（は・が・を・に・で・と）や読点の直後に改行（\n）を入れ、
-    2行以内に収めること
+    字幕は1行で表示されるため改行は絶対に入れないこと。
+    長くなる場合はチャンクを分けて1チャンク18文字以内に収めること
   - tts_text: そのチャンクの読み上げ専用テキスト。誤読されやすい熟語・専門用語・
     固有名詞・単位はすべてひらがな・カタカナに開くこと
     （例:「老朽化した配水管」→「ろうきゅうかした はいすいかん」）
@@ -1622,6 +3172,15 @@ whoosh（レイアウト・場面の切り替え）
 troubled（困り顔）/ point（指差し）/ think（考える）/ happy（笑顔）/
 explain（解説）/ shock（衝撃）/ peek（覗き込む）/ headache（頭を抱える）/
 shout（指さして叫ぶ）/ sly（ニヤリ）
+- action: 棒人間の動きをシーン内容に合わせて次から1つ選ぶこと
+walk（歩く）/ run（走る）/ sit_think（座って考える）/ phone（スマホを見る）/
+point（指さす・解説）/ celebrate（喜ぶ）/ tired（疲れている）/
+write（書く・メモする）/ read（読む・勉強する）/ question（疑問に思う）/
+surprise（驚く）/ idle（通常の解説ジェスチャー）
+ab_comparison では a_action / b_action で左右それぞれの動きも指定すること
+- motif: そのシーンで大きく描く小道具イラストを次から1つ選ぶこと
+cake / smartphone / clock / brain / money / bed / coffee / game / book /
+timer / mirror / scale（シーン内容に直結するものを選ぶこと）
 - prop の候補: none / magnifier（虫眼鏡）/ bulb（ひらめき電球）/
 heart（ハート）/ scale（心の天秤）/ brain（脳）/
 question_mark（？）/ exclamation（！）/ sweat（汗）
@@ -1640,7 +3199,8 @@ question_mark（？）/ exclamation（！）/ sweat（汗）
 "reveal": 1,
 "a_label": "", "b_label": "", "a_pose": "think", "b_pose": "idea",
 "compare_points": [{{"label": "項目", "a": "Aの内容", "b": "Bの内容"}}],
-"pose": "think", "prop": "none",
+"pose": "think", "prop": "none", "action": "sit_think",
+"a_action": "tired", "b_action": "celebrate", "motif": "cake",
 "points": ["要点カード（25文字以内）"],
 "emphasis": "強調する数字・語（10文字以内）",
 "diagram_type": "flow", "visual_title": "図解タイトル",
@@ -1861,7 +3421,7 @@ def normalize_chunks(scene):
     chunks = []
     for c in scene.get("chunks") or []:
         if isinstance(c, dict):
-            disp = str(c.get("display_text") or "").strip()
+            disp = str(c.get("display_text") or "").replace("\n", "").strip()
             tts = str(c.get("tts_text") or disp).strip()
             if disp:
                 chunks.append({"display_text": disp, "tts_text": tts})
@@ -2174,6 +3734,158 @@ def make_anim_segment(frames_dir, n_frames, hold_png, audio_path, out_path,
             "-t", f"{total:.3f}", out_path]
     run_cmd(cmd, label="アニメセグメント生成")
     return duration
+
+# ---------------------------------------------------------------- フレーム単位レンダリング
+def render_scene_frame(base_img, scene, index, total, section_title, t,
+                       duration, subtitle_text, theme="", workdir="."):
+    """構図A/B/Cの全画面フレーム＋1行字幕を返す（パワポ風レイアウト廃止）。"""
+    from PIL import Image, ImageDraw
+    FRAME_TEXT_BOXES.clear()
+    img = bg_image().convert("RGBA")
+    draw = ImageDraw.Draw(img, "RGBA")
+    comp = scene_composition(scene, index)
+    if comp == "split":
+        _comp_split(img, draw, scene, index, t)
+        _draw_heading(draw, scene, fill=(255, 255, 255),
+                      stroke_fill=(17, 24, 39))
+    elif comp == "giant":
+        layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), t, index + 1)
+        img = Image.alpha_composite(img, layer)
+        draw = ImageDraw.Draw(img, "RGBA")
+        _draw_heading(draw, scene)
+        _comp_giant(img, draw, scene, index, t, duration, workdir, theme)
+    else:
+        layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), t, index + 1)
+        img = Image.alpha_composite(img, layer)
+        draw = ImageDraw.Draw(img, "RGBA")
+        _draw_heading(draw, scene)
+        if (scene.get("visual_type") or "").lower() == "comic_4koma":
+            draw_comic(draw, scene)
+        else:
+            _comp_comic(img, draw, scene, index, t)
+    draw_subtitle(draw, subtitle_text)
+    return img
+
+
+def _pipe_frames_to_ffmpeg(frame_iter, n_frames, audio_path, se_path,
+                           total_dur, out_path, label):
+    """フレーム列（RGBA）を ffmpeg へパイプして音声付きセグメントにする。"""
+    cmd = ["ffmpeg", "-y", "-f", "rawvideo", "-pix_fmt", "rgba",
+           "-s", f"{WIDTH}x{HEIGHT}", "-r", str(ANIM_FPS), "-i", "-",
+           "-i", audio_path]
+    if se_path:
+        cmd += ["-i", se_path]
+        filt = (f"[0:v]fps=24,format=yuv420p[v];"
+                f"[1:a]apad=pad_dur={SCENE_PAD}[n];[2:a]volume=0.5[se];"
+                "[n][se]amix=inputs=2:duration=first:dropout_transition=0[a]")
+    else:
+        filt = (f"[0:v]fps=24,format=yuv420p[v];"
+                f"[1:a]apad=pad_dur={SCENE_PAD}[a]")
+    cmd += ["-filter_complex", filt, "-map", "[v]", "-map", "[a]",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+            "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
+            "-t", f"{total_dur:.3f}", out_path]
+    err_path = out_path + ".ffmpeg.log"
+    with open(err_path, "wb") as err:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=err,
+                                stderr=err)
+        try:
+            for img in frame_iter:
+                proc.stdin.write(img.tobytes())
+        except BrokenPipeError:
+            pass
+        finally:
+            try:
+                proc.stdin.close()
+            except BrokenPipeError:
+                pass
+        proc.wait()
+    if proc.returncode != 0:
+        tail = ""
+        try:
+            with open(err_path, encoding="utf-8", errors="ignore") as f:
+                tail = f.read()[-3000:]
+        except OSError:
+            pass
+        fail(f"{label}が失敗しました:\n{tail}")
+    try:
+        os.remove(err_path)
+    except OSError:
+        pass
+
+
+def make_anim_scene_segment(scene, idx, total, theme, section_title, workdir,
+                            audio_path, chunks, chunk_durs, out_path,
+                            se_path=None):
+    """1シーン分のアニメーション＋1行字幕＋音声セグメントを生成する。"""
+    duration = audio_duration(audio_path)
+    total_dur = duration + SCENE_PAD
+    base = render_slide(scene, idx, total, theme, section_title, None,
+                        workdir, anim_base=True)
+    # 字幕チャンクの表示区間（音声実測に同期）
+    spans = []
+    t = 0.0
+    for ci, chunk in enumerate(chunks):
+        c_dur = chunk_durs[ci] if ci < len(chunk_durs) else 0.0
+        disp = str(chunk.get("display_text") or "").replace("\n", "").strip()
+        spans.append((t, t + c_dur + CHUNK_PAUSE, disp))
+        t += c_dur + (CHUNK_PAUSE if ci < len(chunks) - 1 else 0)
+
+    def subtitle_at(ft):
+        cur = ""
+        for start, end, disp in spans:
+            if start <= ft < end:
+                return disp
+            if ft >= end and disp:
+                cur = disp
+        return cur
+
+    n_frames = max(1, int(math.ceil(total_dur * ANIM_FPS)))
+
+    def frames():
+        for fi in range(n_frames):
+            ft = fi / ANIM_FPS
+            yield render_scene_frame(base, scene, idx, total, section_title,
+                                     ft, duration, subtitle_at(ft), theme, workdir)
+
+    _pipe_frames_to_ffmpeg(frames(), n_frames, audio_path, se_path,
+                           total_dur, out_path, "アニメセグメント生成")
+    return duration
+
+
+def make_anim_chapter_segment(section_no, section_title, out_path, workdir):
+    """章カードも棒人間アニメ＋装飾で動かす（1.5秒）。"""
+    from PIL import ImageDraw
+    base, (cx, ground, h, pose) = render_chapter_card(
+        section_no, section_title, None, anim_base=True)
+    se_path = os.path.join(workdir, "se_chapter.wav")
+    if not os.path.exists(se_path):
+        tmp_png = os.path.join(workdir, "_card_tmp.png")
+        base.save(tmp_png)
+        make_chapter_segment(tmp_png, os.path.join(workdir, "_card_tmp.mp4"),
+                             workdir)  # 効果音ファイル生成を兼ねる
+    action = _POSE_TO_ACTION.get(pose, "idle")
+    n_frames = max(1, int(math.ceil(CARD_SECONDS * ANIM_FPS)))
+
+    def frames():
+        for fi in range(n_frames):
+            ft = fi / ANIM_FPS
+            from PIL import Image
+            img = base.convert("RGBA")
+            layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+            draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), ft,
+                                section_no * 31)
+            img = Image.alpha_composite(img, layer)
+            draw = ImageDraw.Draw(img, "RGBA")
+            draw_stick_anim(draw, cx, ground, h, action, ft,
+                            face=_POSE_TO_FACE.get(pose, "normal"))
+            yield img
+
+    _pipe_frames_to_ffmpeg(frames(), n_frames, se_path, None,
+                           CARD_SECONDS, out_path, "章カード生成")
+
 
 def make_chapter_segment(card_png, out_path, workdir):
     """章タイトルカード (1.5秒) ＋切り替え効果音のセグメント。"""
@@ -2518,8 +4230,6 @@ def main():
     theme = data.get("theme", "")
 
     segments = []
-    srt_lines = []
-    srt_no = 1
     timeline = 0.0
     seg_idx = 0
 
@@ -2535,19 +4245,14 @@ def main():
                      if sec_no < len(sections) else "")
         # 冒頭はタイトルカードで止めない（1秒目から本編開始）。カードは第2部以降のみ
         if sec_no != first_section:
-            card_png = os.path.join(workdir, f"card_{sec_no}.png")
-            render_chapter_card(sec_no + 1, sec_title, card_png)
             card_seg = os.path.join(workdir, f"seg_{seg_idx:04d}.mp4")
             seg_idx += 1
-            make_chapter_segment(card_png, card_seg, workdir)
+            make_anim_chapter_segment(sec_no + 1, sec_title, card_seg, workdir)
             segments.append(card_seg)
             timeline += CARD_SECONDS
 
         for scene in [s for s in scenes if s.get("section", 0) == sec_no]:
             idx = scenes.index(scene)
-            slide_png = os.path.join(workdir, f"slide_{idx:04d}.png")
-            render_slide(scene, idx, len(scenes), theme, sec_title,
-                         slide_png, workdir)
             audio_wav = os.path.join(workdir, f"audio_{idx:04d}.wav")
             chunk_durs = make_scene_audio(
                 scene.get("chunks") or [{"display_text": scene.get("display_text", ""),
@@ -2570,27 +4275,15 @@ def main():
             prev_vtype = vtype
             seg_path = os.path.join(workdir, f"seg_{seg_idx:04d}.mp4")
             seg_idx += 1
-            if vtype == "animated_chart":
-                frames_dir, hold_png = render_chart_frames(
-                    scene, idx, len(scenes), theme, sec_title, workdir)
-                dur = make_anim_segment(frames_dir, 48, hold_png, audio_wav,
-                                        seg_path, se)
-            else:
-                dur = make_segment(slide_png, audio_wav, seg_path, se)
+            # フレーム単位アニメーション＋チャンク同期の1行字幕を焼き込む
+            if not scene.get("motif") and data.get("motif"):
+                scene = dict(scene, motif=data["motif"])
+            chunks = scene.get("chunks") or [
+                {"display_text": scene.get("display_text", "")}]
+            dur = make_anim_scene_segment(
+                scene, idx, len(scenes), theme, sec_title, workdir,
+                audio_wav, chunks, chunk_durs, seg_path, se)
             segments.append(seg_path)
-            # 字幕は Gemini が区切ったチャンク単位で、実測の音声秒数と完全同期
-            chunks = scene.get("chunks") or []
-            t = timeline
-            for ci, chunk in enumerate(chunks):
-                c_dur = chunk_durs[ci] if ci < len(chunk_durs) else 0.0
-                disp = (chunk.get("display_text") or "").strip()
-                if disp and c_dur > 0:
-                    srt_lines.append(
-                        f"{srt_no}\n{srt_time(t)} --> {srt_time(t + c_dur)}\n{disp}\n")
-                    srt_no += 1
-                t += c_dur
-                if ci < len(chunks) - 1:
-                    t += CHUNK_PAUSE
             timeline += dur + SCENE_PAD
             if idx % 20 == 0:
                 log(f"シーン処理中: {idx + 1} / {len(scenes)}")
@@ -2616,27 +4309,11 @@ def main():
              "-map", "0:v", "-map", "[a]", "-c:v", "copy",
              "-c:a", "aac", "-b:a", "160k", "-ar", "48000", mixed], label="BGM合成")
 
-    srt_path = os.path.join(workdir, "subs.srt")
-    with open(srt_path, "w", encoding="utf-8") as f:
-        f.write("\n".join(srt_lines))
-    font_name = "M PLUS 1p" if _FONT_FILES else "Noto Sans CJK JP"
-    style = (f"FontName={font_name},FontSize=20,Bold=1,"
-             "PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,"
-             "BackColour=&HB41E293B,BorderStyle=3,Outline=1,Shadow=0,"
-             "Alignment=2,MarginV=20")
-    final_path = os.path.join(workdir, "final.mp4")
-    proc = subprocess.run(
-        ["ffmpeg", "-y", "-i", "mixed.mp4",
-         "-vf", f"subtitles=subs.srt:force_style='{style}'",
-         "-c:v", "libx264", "-preset", "medium", "-crf", "20",
-         "-c:a", "copy", "final.mp4"],
-        cwd=workdir, capture_output=True, text=True)
-    if proc.returncode != 0:
-        fail(f"字幕焼き付けが失敗しました:\n{(proc.stderr or '')[-3000:]}")
-    log("字幕を焼き付けました")
+    # 字幕は各フレームに1行で焼き込み済みのため、SRT焼き付けは行わない
+    final_path = mixed
 
     thumb_path = os.path.join(workdir, "thumbnail.png")
-    render_thumbnail(data, thumb_path, workdir)
+    thumb_pattern = render_thumbnail(data, thumb_path, workdir, history=history)
 
     video_id = upload_video(final_path, thumb_path, data)
     url = f"https://www.youtube.com/watch?v={video_id}"
@@ -2655,6 +4332,7 @@ def main():
         "view_count": 0,
         "design": CUR_THEME,
         "speaker": CUR_SPEAKER_NAME,
+        "thumb_pattern": thumb_pattern,
     })
     if stock_entry is not None:
         stock_entry["status"] = "used"
