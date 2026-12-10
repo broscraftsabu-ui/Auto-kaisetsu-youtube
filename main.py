@@ -2398,9 +2398,21 @@ def main():
                                 if s.get("status") in ("draft", "approved")]
 
     # --- ストック一括生成モード ---
-    # history.json に "stock_request": N がある回は、動画生成をせず
-    # 台本ドラフトをN本生成してストックに積み、stock_requestを消して終了する。
+    # history.json に "stock_request": N がある回、または未処理の
+    # stock_request.json（{"id": ..., "count": N}）がある回は、動画生成を
+    # せず台本ドラフトをN本生成してストックに積んで終了する。
+    # stock_request.json は処理済みIDを history に記録して二重実行を防ぐ。
     stock_request = history.get("stock_request") or 0
+    stock_request_id = None
+    if not stock_request and os.path.exists("stock_request.json"):
+        try:
+            with open("stock_request.json", encoding="utf-8") as f:
+                req = json.load(f)
+            if req.get("id") and req["id"] != history.get("stock_request_done"):
+                stock_request = int(req.get("count") or 0)
+                stock_request_id = req["id"]
+        except Exception as e:
+            log(f"stock_request.json の読み込みをスキップ: {str(e)[:120]}")
     if isinstance(stock_request, int) and stock_request > 0:
         log(f"ストック一括生成モード: {stock_request}本生成します")
         for i in range(stock_request):
@@ -2449,6 +2461,8 @@ def main():
             save_history(history)
             log(f"台本をストックに追加: {new_data.get('theme', '')}")
         history.pop("stock_request", None)
+        if stock_request_id:
+            history["stock_request_done"] = stock_request_id
         save_history(history)
         log("ストック一括生成が完了しました（今回は動画生成しません）")
         return
