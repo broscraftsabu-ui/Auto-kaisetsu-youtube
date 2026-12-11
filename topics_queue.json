@@ -1,7 +1,7 @@
 {
-  "version": 1,
-  "generated_at": "2026-12-11T17:02:00+09:00",
-  "source": "manual_seed",
+  "version": 2,
+  "generated_at": "2026-12-11T08:20:54.361397+00:00",
+  "source": "rebuilt 2026-12-11: 5ジャンル×8本＋オールジャンル60本（採用29本保持）",
   "topics": [
     {
       "id": 1,
@@ -16,16 +16,6 @@
     {
       "id": 2,
       "label": "#002",
-      "title": "休憩を取らない人ほど集中が切れる",
-      "hook_data": "90分ノンストップ組と25分刻み組の後半の作業量を棒グラフで対比",
-      "visual_idea": "dynamic_chart: 後半に崩れる折れ線がバウンドして止まる",
-      "category": "逆説データ型",
-      "sub_topic": "集中力",
-      "status": "pending"
-    },
-    {
-      "id": 3,
-      "label": "#003",
       "title": "目標を宣言すると達成率が下がる罠",
       "hook_data": "宣言した満足で脳が「もう進んだ」と誤認する場面を数値化して見せる",
       "visual_idea": "crowd_sim: 宣言組の棒人間がゴール手前で座り込む",
@@ -34,28 +24,8 @@
       "status": "approved"
     },
     {
-      "id": 4,
-      "label": "#004",
-      "title": "選択肢が多いほど何も選べなくなる",
-      "hook_data": "選択肢3個と30個で「決めるまでの時間」が何倍になるか比較",
-      "visual_idea": "camera_pan: 選択肢の看板が増える道をダラけ君が進めなくなる",
-      "category": "逆説データ型",
-      "sub_topic": "決断疲れ",
-      "status": "pending"
-    },
-    {
-      "id": 5,
-      "label": "#005",
-      "title": "完璧を目指す人ほど提出が遅れる",
-      "hook_data": "80点で出す人と100点を狙う人の「提出までの日数」を対比",
-      "visual_idea": "dynamic_chart: 100点組の棒だけ伸びずに震える",
-      "category": "逆説データ型",
-      "sub_topic": "完璧主義",
-      "status": "pending"
-    },
-    {
-      "id": 6,
-      "label": "#006",
+      "id": 3,
+      "label": "#003",
       "title": "朝型を真似る夜型が一番損をする",
       "hook_data": "睡眠時間を削って早起きした場合の集中力の落ち幅をシミュレーション",
       "visual_idea": "crowd_sim: 眠い棒人間が次々に倒れていく",
@@ -64,18 +34,8 @@
       "status": "approved"
     },
     {
-      "id": 7,
-      "label": "#007",
-      "title": "メモを取る人ほど内容を忘れる理由",
-      "hook_data": "書くことに集中した組と聞くことに集中した組の思い出し率を比較",
-      "visual_idea": "dynamic_chart: メモ組の記憶バーが後から縮む",
-      "category": "逆説データ型",
-      "sub_topic": "集中力",
-      "status": "pending"
-    },
-    {
-      "id": 8,
-      "label": "#008",
+      "id": 4,
+      "label": "#004",
       "title": "やる気が出てから始めると一生始まらない",
       "hook_data": "「気分が乗るまで待つ時間」を1週間分合計すると何時間になるか換算",
       "visual_idea": "camera_pan: 待つダラけ君の横をカレンダーが流れていく",
@@ -84,28 +44,8 @@
       "status": "approved"
     },
     {
-      "id": 9,
-      "label": "#009",
-      "title": "スマホを我慢する人ほど触ってしまう",
-      "hook_data": "我慢を意識するほど頭に残る「白いクマ」現象を100人で可視化",
-      "visual_idea": "crowd_sim: 我慢組の頭上にスマホアイコンが増殖",
-      "category": "逆説データ型",
-      "sub_topic": "スマホ依存",
-      "status": "pending"
-    },
-    {
-      "id": 10,
-      "label": "#010",
-      "title": "計画を細かく立てる人ほど崩れる",
-      "hook_data": "予定を分刻みにした日と余白を残した日の「崩壊率」を比べる切り口",
-      "visual_idea": "dynamic_chart: 分刻み予定表がドミノ倒しになる",
-      "category": "逆説データ型",
-      "sub_topic": "先延ばし",
-      "status": "pending"
-    },
-    {
-      "id": 11,
-      "label": "#011",
+      "id": 5,
+      "label": "#005",
       "title": "褒められるほど挑戦しなくなる心理",
       "hook_data": "「頭がいいね」と「頑張ったね」で次の課題選びがどう変わるか対比",
       "visual_idea": "crowd_sim: 褒められ組が易しいドアへ群がる",
@@ -114,8 +54,8 @@
       "status": "approved"
     },
     {
-      "id": 12,
-      "label": "#012",
+      "id": 6,
+      "label": "#006",
       "title": "マルチタスクのつもりが全部遅くなる",
       "hook_data": "2つの作業を同時進行した場合の合計時間を単独進行と比較",
       "visual_idea": "camera_pan: 2つの道を行き来して進まないダラけ君",
@@ -124,58 +64,8 @@
       "status": "approved"
     },
     {
-      "id": 13,
-      "label": "#013",
-      "title": "締め切り前日に一番進むのは錯覚か",
-      "hook_data": "前日の作業量と「普段の1時間」の質を数字で並べて検証する切り口",
-      "visual_idea": "dynamic_chart: 前日バーの高さと質バーの低さを対比",
-      "category": "逆説データ型",
-      "sub_topic": "先延ばし",
-      "status": "pending"
-    },
-    {
-      "id": 14,
-      "label": "#014",
-      "title": "通知を切っても気になる本当の理由",
-      "hook_data": "通知ゼロでも「確認したくなる回数」がどれだけ残るか数える",
-      "visual_idea": "crowd_sim: 通知なしでもスマホを見る棒人間が点滅",
-      "category": "逆説データ型",
-      "sub_topic": "スマホ依存",
-      "status": "pending"
-    },
-    {
-      "id": 15,
-      "label": "#015",
-      "title": "頑張った日ほど翌日サボってしまう",
-      "hook_data": "全力投球の翌日の作業量がどれだけ落ちるか1週間で追うシミュレーション",
-      "visual_idea": "dynamic_chart: 山と谷を繰り返す折れ線",
-      "category": "逆説データ型",
-      "sub_topic": "三日坊主",
-      "status": "pending"
-    },
-    {
-      "id": 16,
-      "label": "#016",
-      "title": "調べ物から入ると勉強が始まらない",
-      "hook_data": "「準備に使った時間」と「本番の時間」の比率を100人で可視化",
-      "visual_idea": "crowd_sim: 準備エリアで立ち止まる棒人間たち",
-      "category": "逆説データ型",
-      "sub_topic": "先延ばし",
-      "status": "pending"
-    },
-    {
-      "id": 17,
-      "label": "#017",
-      "title": "静かな部屋ほど雑音が気になる理由",
-      "hook_data": "完全な静寂と小さな環境音で集中が続く時間を比較する切り口",
-      "visual_idea": "camera_pan: 静かな部屋で時計の音だけが大きくなる演出",
-      "category": "逆説データ型",
-      "sub_topic": "集中力",
-      "status": "pending"
-    },
-    {
-      "id": 18,
-      "label": "#018",
+      "id": 7,
+      "label": "#007",
       "title": "自信がある人ほどミスに気づけない",
       "hook_data": "見直しを省いた場合のミス残存率を場面ごとに数値化",
       "visual_idea": "dynamic_chart: 自信バーとミス発見バーが逆転",
@@ -184,18 +74,8 @@
       "status": "approved"
     },
     {
-      "id": 19,
-      "label": "#019",
-      "title": "休日に寝だめすると月曜がつらくなる",
-      "hook_data": "寝だめ2時間で体内時計が何時間ずれるかシミュレーション",
-      "visual_idea": "crowd_sim: 月曜の朝に起きられない棒人間が増える",
-      "category": "逆説データ型",
-      "sub_topic": "朝起きられない",
-      "status": "pending"
-    },
-    {
-      "id": 20,
-      "label": "#020",
+      "id": 8,
+      "label": "#008",
       "title": "決断を先送りするほど選択肢が悪くなる",
       "hook_data": "悩んだ時間と「選べる選択肢の数」の減り方をグラフ化",
       "visual_idea": "dynamic_chart: 選択肢バーが時間とともに消えていく",
@@ -204,8 +84,8 @@
       "status": "approved"
     },
     {
-      "id": 21,
-      "label": "#021",
+      "id": 9,
+      "label": "#009",
       "title": "毎日スマホ3時間で人生何年消えるか",
       "hook_data": "1日3時間×80年を換算すると約10年分になる計算を可視化",
       "visual_idea": "camera_pan: 人生の道の10年分がスマホ色に染まる",
@@ -214,28 +94,8 @@
       "status": "approved"
     },
     {
-      "id": 22,
-      "label": "#022",
-      "title": "1日10分の先延ばしが1年で何日分か",
-      "hook_data": "10分×365日=約60時間、丸2日半分になる換算を見せる",
-      "visual_idea": "dynamic_chart: 10分の粒が積み上がって山になる",
-      "category": "人生・時間シミュレーション型",
-      "sub_topic": "先延ばし",
-      "status": "pending"
-    },
-    {
-      "id": 23,
-      "label": "#023",
-      "title": "二度寝15分を10年続けると何日分か",
-      "hook_data": "15分×365日×10年で約38日分になる計算をシミュレーション",
-      "visual_idea": "crowd_sim: 布団から出られない棒人間が38人分並ぶ",
-      "category": "人生・時間シミュレーション型",
-      "sub_topic": "朝起きられない",
-      "status": "pending"
-    },
-    {
-      "id": 24,
-      "label": "#024",
+      "id": 10,
+      "label": "#010",
       "title": "1日5分の復習で1年後に何が起きるか",
       "hook_data": "5分×365日=約30時間、教科書1冊分になる換算と定着の仕組み",
       "visual_idea": "camera_pan: 5分の足跡が1年分の道になる",
@@ -244,38 +104,8 @@
       "status": "approved"
     },
     {
-      "id": 25,
-      "label": "#025",
-      "title": "通知チェック1回30秒の本当のコスト",
-      "hook_data": "1日50回×30秒＋集中の立て直し時間を合計すると何時間か",
-      "visual_idea": "dynamic_chart: 30秒の粒と立て直し時間が積み上がる",
-      "category": "人生・時間シミュレーション型",
-      "sub_topic": "スマホ依存",
-      "status": "pending"
-    },
-    {
-      "id": 26,
-      "label": "#026",
-      "title": "毎日の「あと5分」が老後に響く理由",
-      "hook_data": "先延ばし5分を40年続けると約50日分になる換算を人生で見る",
-      "visual_idea": "camera_pan: 若いダラけ君から老後までカメラが進む",
-      "category": "人生・時間シミュレーション型",
-      "sub_topic": "先延ばし",
-      "status": "pending"
-    },
-    {
-      "id": 27,
-      "label": "#027",
-      "title": "週1回の全力より毎日の少しが勝つ計算",
-      "hook_data": "週末7時間と毎日1時間、1年後の定着量をシミュレーション比較",
-      "visual_idea": "dynamic_chart: 2本の積み上げバーが途中で逆転",
-      "category": "人生・時間シミュレーション型",
-      "sub_topic": "三日坊主",
-      "status": "pending"
-    },
-    {
-      "id": 28,
-      "label": "#028",
+      "id": 11,
+      "label": "#011",
       "title": "睡眠を1時間削ると何日分損するか",
       "hook_data": "集中力の落ち幅を作業時間に換算して「得した1時間」と比べる",
       "visual_idea": "crowd_sim: 眠い100人の作業スピードが一斉に落ちる",
@@ -284,68 +114,8 @@
       "status": "approved"
     },
     {
-      "id": 29,
-      "label": "#029",
-      "title": "悩む時間30分を毎日続けると何年分か",
-      "hook_data": "30分×365日×40年で約2年分になる換算を可視化",
-      "visual_idea": "camera_pan: 悩むダラけ君の横を季節が流れていく",
-      "category": "人生・時間シミュレーション型",
-      "sub_topic": "決断疲れ",
-      "status": "pending"
-    },
-    {
-      "id": 30,
-      "label": "#030",
-      "title": "1日1個の単語で10年後に何語になるか",
-      "hook_data": "1日1語×10年=3650語、日常会話レベルになる計算を見せる",
-      "visual_idea": "dynamic_chart: 単語の粒がカウントアップして山になる",
-      "category": "人生・時間シミュレーション型",
-      "sub_topic": "やる気",
-      "status": "pending"
-    },
-    {
-      "id": 31,
-      "label": "#031",
-      "title": "完璧な1日を待つと何年失うか",
-      "hook_data": "「条件が揃う日」が年に何日あるかを数えるシミュレーション",
-      "visual_idea": "crowd_sim: カレンダーの大半が灰色に染まる",
-      "category": "人生・時間シミュレーション型",
-      "sub_topic": "完璧主義",
-      "status": "pending"
-    },
-    {
-      "id": 32,
-      "label": "#032",
-      "title": "朝の支度10分短縮で1年何時間浮くか",
-      "hook_data": "10分×365日=約60時間、自由時間がどれだけ増えるか換算",
-      "visual_idea": "camera_pan: 朝の道が短くなっていく演出",
-      "category": "人生・時間シミュレーション型",
-      "sub_topic": "朝起きられない",
-      "status": "pending"
-    },
-    {
-      "id": 33,
-      "label": "#033",
-      "title": "SNSを1日1時間減らすと何ができるか",
-      "hook_data": "1時間×365日で本何冊分・運動何回分になるか置き換え計算",
-      "visual_idea": "dynamic_chart: スマホ時間が本と運動に変換される",
-      "category": "人生・時間シミュレーション型",
-      "sub_topic": "スマホ依存",
-      "status": "pending"
-    },
-    {
-      "id": 34,
-      "label": "#034",
-      "title": "集中25分を毎日続けると資格が取れるか",
-      "hook_data": "25分×365日=約152時間、資格勉強の目安時間と並べて比較",
-      "visual_idea": "camera_pan: 25分の区間が積み重なってゴールに届く",
-      "category": "人生・時間シミュレーション型",
-      "sub_topic": "集中力",
-      "status": "pending"
-    },
-    {
-      "id": 35,
-      "label": "#035",
+      "id": 12,
+      "label": "#012",
       "title": "三日坊主を100回繰り返すとどうなるか",
       "hook_data": "3日×100回=300日分の積み上げを「失敗」と「蓄積」で見比べる",
       "visual_idea": "crowd_sim: 倒れては起きる棒人間が前に進んでいく",
@@ -354,38 +124,8 @@
       "status": "approved"
     },
     {
-      "id": 36,
-      "label": "#036",
-      "title": "決められない10分が積もると何日分か",
-      "hook_data": "1日3回の迷い×10分を1年換算すると約7日分になる計算",
-      "visual_idea": "dynamic_chart: 迷いの粒がカレンダーを埋めていく",
-      "category": "人生・時間シミュレーション型",
-      "sub_topic": "決断疲れ",
-      "status": "pending"
-    },
-    {
-      "id": 37,
-      "label": "#037",
-      "title": "夜更かし1時間を30年続けると何年分か",
-      "hook_data": "1時間×365日×30年で約1.25年分になる換算と睡眠の質の話",
-      "visual_idea": "camera_pan: 夜の部屋から人生の終盤までパン",
-      "category": "人生・時間シミュレーション型",
-      "sub_topic": "朝起きられない",
-      "status": "pending"
-    },
-    {
-      "id": 38,
-      "label": "#038",
-      "title": "やる気ゼロの日でも1分やると何が変わるか",
-      "hook_data": "1分×365日の積み上げと「ゼロの日」との差をシミュレーション",
-      "visual_idea": "dynamic_chart: 1分のバーが1年で大きな差になる",
-      "category": "人生・時間シミュレーション型",
-      "sub_topic": "やる気",
-      "status": "pending"
-    },
-    {
-      "id": 39,
-      "label": "#039",
+      "id": 13,
+      "label": "#013",
       "title": "スマホを寝室に置かないと何時間増えるか",
       "hook_data": "寝る前30分のスクロールを1年換算すると約7日分になる計算",
       "visual_idea": "crowd_sim: 寝室からスマホが消えて眠れる棒人間が増える",
@@ -394,18 +134,38 @@
       "status": "approved"
     },
     {
-      "id": 40,
-      "label": "#040",
-      "title": "今日の1時間を未来の自分に貸すと何倍か",
-      "hook_data": "複利のように積み上がる習慣の差を10年スパンでグラフ化",
-      "visual_idea": "dynamic_chart: 2本の曲線が後半で大きく開く",
+      "id": 14,
+      "label": "#014",
+      "title": "1日10分の先延ばしが1年で何日分か",
+      "hook_data": "10分×365日=約60時間、丸2日半分になる換算を見せる",
+      "visual_idea": "dynamic_chart: 10分の粒が積み上がって山になる",
+      "category": "人生・時間シミュレーション型",
+      "sub_topic": "先延ばし",
+      "status": "pending"
+    },
+    {
+      "id": 15,
+      "label": "#015",
+      "title": "週1回の全力より毎日の少しが勝つ計算",
+      "hook_data": "週末7時間と毎日1時間、1年後の定着量をシミュレーション比較",
+      "visual_idea": "dynamic_chart: 2本の積み上げバーが途中で逆転",
       "category": "人生・時間シミュレーション型",
       "sub_topic": "三日坊主",
       "status": "pending"
     },
     {
-      "id": 41,
-      "label": "#041",
+      "id": 16,
+      "label": "#016",
+      "title": "集中25分を毎日続けると資格が取れるか",
+      "hook_data": "25分×365日=約152時間、資格勉強の目安時間と並べて比較",
+      "visual_idea": "camera_pan: 25分の区間が積み重なってゴールに届く",
+      "category": "人生・時間シミュレーション型",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 17,
+      "label": "#017",
       "title": "上位5%は朝に何をしているのか",
       "hook_data": "起きて最初の30分の使い方を上位層と一般層で対比する切り口",
       "visual_idea": "camera_pan: 2人の朝の道が分かれていく",
@@ -414,38 +174,8 @@
       "status": "approved"
     },
     {
-      "id": 42,
-      "label": "#042",
-      "title": "できる人はメモの取り方が逆だった",
-      "hook_data": "「全部書く人」と「1行だけ書く人」の思い出しやすさを比較",
-      "visual_idea": "dynamic_chart: メモ量と記憶量が逆転するバー",
-      "category": "上位層vs一般層比較型",
-      "sub_topic": "集中力",
-      "status": "pending"
-    },
-    {
-      "id": 43,
-      "label": "#043",
-      "title": "上位層は締め切りを自分で作る",
-      "hook_data": "他人に決められた期限と自分で決めた期限で開始日がどう違うか",
-      "visual_idea": "crowd_sim: 自分期限組が先に動き出す",
-      "category": "上位層vs一般層比較型",
-      "sub_topic": "先延ばし",
-      "status": "pending"
-    },
-    {
-      "id": 44,
-      "label": "#044",
-      "title": "成績上位者は復習のタイミングが違う",
-      "hook_data": "当日に5分見直す組と週末にまとめる組の定着をシミュレーション",
-      "visual_idea": "dynamic_chart: 忘却曲線の2本が大きく開く",
-      "category": "上位層vs一般層比較型",
-      "sub_topic": "三日坊主",
-      "status": "pending"
-    },
-    {
-      "id": 45,
-      "label": "#045",
+      "id": 18,
+      "label": "#018",
       "title": "できる人ほど「やらないこと」が多い",
       "hook_data": "1日のタスク数と完了率の関係を上位層と一般層で対比",
       "visual_idea": "crowd_sim: タスクを減らした組だけゴールに着く",
@@ -454,38 +184,8 @@
       "status": "approved"
     },
     {
-      "id": 46,
-      "label": "#046",
-      "title": "上位5%のスマホの置き場所はどこか",
-      "hook_data": "机の上・カバン・別室で集中の持続時間がどう変わるか比較の切り口",
-      "visual_idea": "dynamic_chart: 置き場所ごとに伸びる集中バー",
-      "category": "上位層vs一般層比較型",
-      "sub_topic": "スマホ依存",
-      "status": "pending"
-    },
-    {
-      "id": 47,
-      "label": "#047",
-      "title": "できる人は失敗を何分で切り替えるか",
-      "hook_data": "ミスの後に引きずる時間を上位層と一般層で比べるシミュレーション",
-      "visual_idea": "camera_pan: 転んだ2人の起き上がる速さの差",
-      "category": "上位層vs一般層比較型",
-      "sub_topic": "完璧主義",
-      "status": "pending"
-    },
-    {
-      "id": 48,
-      "label": "#048",
-      "title": "上位層は質問の仕方が具体的に違う",
-      "hook_data": "「分かりません」と「ここまで分かった」で解決までの時間を比較",
-      "visual_idea": "crowd_sim: 具体質問組の列だけ進んでいく",
-      "category": "上位層vs一般層比較型",
-      "sub_topic": "やる気",
-      "status": "pending"
-    },
-    {
-      "id": 49,
-      "label": "#049",
+      "id": 19,
+      "label": "#019",
       "title": "できる人ほど休憩を先に決めている",
       "hook_data": "休憩を予定に入れた組と入れない組の午後の作業量を対比",
       "visual_idea": "dynamic_chart: 午後のバーで逆転が起きる",
@@ -494,28 +194,8 @@
       "status": "approved"
     },
     {
-      "id": 50,
-      "label": "#050",
-      "title": "上位5%は机の上に何も置かない理由",
-      "hook_data": "視界の物の数と集中の持続の関係を100人で可視化する切り口",
-      "visual_idea": "crowd_sim: 物が多い机の棒人間が次々に脱線",
-      "category": "上位層vs一般層比較型",
-      "sub_topic": "集中力",
-      "status": "pending"
-    },
-    {
-      "id": 51,
-      "label": "#051",
-      "title": "できる人は「あとで」を何回言うか",
-      "hook_data": "1日の先送り発言の回数を数えて上位層と一般層で比較",
-      "visual_idea": "dynamic_chart: 「あとで」カウンターが積み上がる",
-      "category": "上位層vs一般層比較型",
-      "sub_topic": "先延ばし",
-      "status": "pending"
-    },
-    {
-      "id": 52,
-      "label": "#052",
+      "id": 20,
+      "label": "#020",
       "title": "上位層のノートはなぜ汚いのか",
       "hook_data": "きれいに清書する時間と理解に使う時間の配分を対比",
       "visual_idea": "camera_pan: 清書する机と考える机をパンで比較",
@@ -524,78 +204,8 @@
       "status": "approved"
     },
     {
-      "id": 53,
-      "label": "#053",
-      "title": "できる人は朝食より先に何をするか",
-      "hook_data": "起床後10分の行動パターンを上位層と一般層で並べる切り口",
-      "visual_idea": "crowd_sim: 朝の100人の行動が色分けされる",
-      "category": "上位層vs一般層比較型",
-      "sub_topic": "朝起きられない",
-      "status": "pending"
-    },
-    {
-      "id": 54,
-      "label": "#054",
-      "title": "上位5%は目標を小さく刻むのがうまい",
-      "hook_data": "大きな目標と小さな目標で「今日の達成感」がどう変わるか比較",
-      "visual_idea": "dynamic_chart: 小さな達成の粒が積み上がる",
-      "category": "上位層vs一般層比較型",
-      "sub_topic": "三日坊主",
-      "status": "pending"
-    },
-    {
-      "id": 55,
-      "label": "#055",
-      "title": "できる人ほど決断が速い本当の理由",
-      "hook_data": "決断にかける時間と満足度の関係をシミュレーションで見せる",
-      "visual_idea": "crowd_sim: 早く決めた組が次の課題へ進む",
-      "category": "上位層vs一般層比較型",
-      "sub_topic": "決断疲れ",
-      "status": "pending"
-    },
-    {
-      "id": 56,
-      "label": "#056",
-      "title": "上位層はスマホの通知を何個切っているか",
-      "hook_data": "通知の種類ごとの「中断回数」を数えて比較する切り口",
-      "visual_idea": "dynamic_chart: 通知バーが消えていく演出",
-      "category": "上位層vs一般層比較型",
-      "sub_topic": "スマホ依存",
-      "status": "pending"
-    },
-    {
-      "id": 57,
-      "label": "#057",
-      "title": "できる人はやる気がない日に何をするか",
-      "hook_data": "やる気ゼロの日の行動を上位層と一般層で対比するシミュレーション",
-      "visual_idea": "camera_pan: 雨の日の2人の進み方の差",
-      "category": "上位層vs一般層比較型",
-      "sub_topic": "やる気",
-      "status": "pending"
-    },
-    {
-      "id": 58,
-      "label": "#058",
-      "title": "上位5%は間違いノートをどう使うか",
-      "hook_data": "ミスを記録する組としない組で同じミスの再発率を比較",
-      "visual_idea": "crowd_sim: 同じ穴に落ちる棒人間が減っていく",
-      "category": "上位層vs一般層比較型",
-      "sub_topic": "完璧主義",
-      "status": "pending"
-    },
-    {
-      "id": 59,
-      "label": "#059",
-      "title": "できる人ほど「まず5分だけ」と言う理由",
-      "hook_data": "5分だけ始めた組がそのまま続く割合を可視化する切り口",
-      "visual_idea": "dynamic_chart: 5分のバーが伸び続けていく",
-      "category": "上位層vs一般層比較型",
-      "sub_topic": "先延ばし",
-      "status": "pending"
-    },
-    {
-      "id": 60,
-      "label": "#060",
+      "id": 21,
+      "label": "#021",
       "title": "上位層の集中力は環境で作られている",
       "hook_data": "意志力に頼る組と環境を整えた組の持続時間を対比",
       "visual_idea": "crowd_sim: 環境を整えた組だけ最後まで残る",
@@ -604,18 +214,38 @@
       "status": "approved"
     },
     {
-      "id": 61,
-      "label": "#061",
-      "title": "白いクマを考えるなと言われると増える",
-      "hook_data": "考えないようにするほど浮かぶ回数が増える現象を100人で可視化",
-      "visual_idea": "crowd_sim: 頭上のクマが増殖していく",
-      "category": "脳のバグ・心理実験型",
-      "sub_topic": "集中力",
+      "id": 22,
+      "label": "#022",
+      "title": "成績上位者は復習のタイミングが違う",
+      "hook_data": "当日に5分見直す組と週末にまとめる組の定着をシミュレーション",
+      "visual_idea": "dynamic_chart: 忘却曲線の2本が大きく開く",
+      "category": "上位層vs一般層比較型",
+      "sub_topic": "三日坊主",
       "status": "pending"
     },
     {
-      "id": 62,
-      "label": "#062",
+      "id": 23,
+      "label": "#023",
+      "title": "できる人はやる気がない日に何をするか",
+      "hook_data": "やる気ゼロの日の行動を上位層と一般層で対比するシミュレーション",
+      "visual_idea": "camera_pan: 雨の日の2人の進み方の差",
+      "category": "上位層vs一般層比較型",
+      "sub_topic": "やる気",
+      "status": "pending"
+    },
+    {
+      "id": 24,
+      "label": "#024",
+      "title": "できる人ほど「まず5分だけ」と言う理由",
+      "hook_data": "5分だけ始めた組がそのまま続く割合を可視化する切り口",
+      "visual_idea": "dynamic_chart: 5分のバーが伸び続けていく",
+      "category": "上位層vs一般層比較型",
+      "sub_topic": "先延ばし",
+      "status": "pending"
+    },
+    {
+      "id": 25,
+      "label": "#025",
       "title": "選択を迫られると脳は固まる仕組み",
       "hook_data": "選択肢の数と決断までの時間の関係を段階的に見せる切り口",
       "visual_idea": "dynamic_chart: 選択肢バーと時間が比例して伸びる",
@@ -624,18 +254,8 @@
       "status": "approved"
     },
     {
-      "id": 63,
-      "label": "#063",
-      "title": "未完了の課題ほど頭に残り続ける理由",
-      "hook_data": "終わった課題と途中の課題で思い出す回数がどう違うか比較",
-      "visual_idea": "camera_pan: 未完了の看板だけが追いかけてくる",
-      "category": "脳のバグ・心理実験型",
-      "sub_topic": "先延ばし",
-      "status": "pending"
-    },
-    {
-      "id": 64,
-      "label": "#064",
+      "id": 26,
+      "label": "#026",
       "title": "人は損失を利益の2倍大きく感じる",
       "hook_data": "同じ金額の得と損で反応の大きさがどう違うか数値で対比",
       "visual_idea": "dynamic_chart: 損失バーだけ2倍に伸びる",
@@ -644,28 +264,8 @@
       "status": "approved"
     },
     {
-      "id": 65,
-      "label": "#065",
-      "title": "周りがやると自分もやる同調の力",
-      "hook_data": "周囲の行動割合が変わると自分の行動がどう引っ張られるか可視化",
-      "visual_idea": "crowd_sim: 100人が雪崩のように同じ方向へ動く",
-      "category": "脳のバグ・心理実験型",
-      "sub_topic": "三日坊主",
-      "status": "pending"
-    },
-    {
-      "id": 66,
-      "label": "#066",
-      "title": "脳は「続きが気になる」と止まれない",
-      "hook_data": "途中で切れた情報への執着を場面ごとに数値化する切り口",
-      "visual_idea": "camera_pan: 続きの扉が次々に現れる道",
-      "category": "脳のバグ・心理実験型",
-      "sub_topic": "スマホ依存",
-      "status": "pending"
-    },
-    {
-      "id": 67,
-      "label": "#067",
+      "id": 27,
+      "label": "#027",
       "title": "人は自分の未来を他人だと思っている",
       "hook_data": "未来の自分を想像した組としない組で貯蓄・勉強の選択を比較",
       "visual_idea": "crowd_sim: 未来の自分と握手する棒人間",
@@ -674,48 +274,8 @@
       "status": "approved"
     },
     {
-      "id": 68,
-      "label": "#068",
-      "title": "簡単な課題ほど後回しになる逆転現象",
-      "hook_data": "5分で終わる課題が何日放置されるかシミュレーション",
-      "visual_idea": "dynamic_chart: 小さい課題バーがカレンダーに残り続ける",
-      "category": "脳のバグ・心理実験型",
-      "sub_topic": "先延ばし",
-      "status": "pending"
-    },
-    {
-      "id": 69,
-      "label": "#069",
-      "title": "脳は変化より現状維持を選びたがる",
-      "hook_data": "新しいやり方と今のやり方で選ばれる割合を場面ごとに比較",
-      "visual_idea": "crowd_sim: 慣れた道へ戻る棒人間たち",
-      "category": "脳のバグ・心理実験型",
-      "sub_topic": "三日坊主",
-      "status": "pending"
-    },
-    {
-      "id": 70,
-      "label": "#070",
-      "title": "褒め言葉で脳のやる気回路が変わる",
-      "hook_data": "努力への褒めと才能への褒めで次の挑戦率がどう変わるか対比",
-      "visual_idea": "dynamic_chart: 挑戦バーが2方向に分かれる",
-      "category": "脳のバグ・心理実験型",
-      "sub_topic": "やる気",
-      "status": "pending"
-    },
-    {
-      "id": 71,
-      "label": "#071",
-      "title": "人は「あと少し」で一番頑張れる理由",
-      "hook_data": "ゴールまでの距離表示がある組とない組の持続をシミュレーション",
-      "visual_idea": "camera_pan: ゴールが見えた瞬間に加速するダラけ君",
-      "category": "脳のバグ・心理実験型",
-      "sub_topic": "やる気",
-      "status": "pending"
-    },
-    {
-      "id": 72,
-      "label": "#072",
+      "id": 28,
+      "label": "#028",
       "title": "記憶は思い出すたびに書き換わる",
       "hook_data": "思い出す回数と記憶の正確さの関係を見せる切り口",
       "visual_idea": "dynamic_chart: 記憶バーが少しずつ形を変える",
@@ -724,68 +284,8 @@
       "status": "approved"
     },
     {
-      "id": 73,
-      "label": "#073",
-      "title": "脳は疲れると甘いものを欲しがる仕組み",
-      "hook_data": "決断を重ねた後の誘惑への弱さを場面ごとに数値化",
-      "visual_idea": "crowd_sim: 疲れた棒人間がケーキに群がる",
-      "category": "脳のバグ・心理実験型",
-      "sub_topic": "決断疲れ",
-      "status": "pending"
-    },
-    {
-      "id": 74,
-      "label": "#074",
-      "title": "人は他人の目があると頑張れる理由",
-      "hook_data": "見られている組と見られていない組の作業量を比較する切り口",
-      "visual_idea": "crowd_sim: 視線のアイコンで動きが変わる100人",
-      "category": "脳のバグ・心理実験型",
-      "sub_topic": "やる気",
-      "status": "pending"
-    },
-    {
-      "id": 75,
-      "label": "#075",
-      "title": "「みんなやってる」で判断が狂う心理",
-      "hook_data": "多数派の情報を見せた組と見せない組の選択の偏りを可視化",
-      "visual_idea": "dynamic_chart: 選択バーが多数派へ雪崩れる",
-      "category": "脳のバグ・心理実験型",
-      "sub_topic": "決断疲れ",
-      "status": "pending"
-    },
-    {
-      "id": 76,
-      "label": "#076",
-      "title": "脳はマルチタスクができない本当の理由",
-      "hook_data": "切り替えのたびに失われる時間を合計すると何分になるか換算",
-      "visual_idea": "camera_pan: 切り替えのたびに足止めされるダラけ君",
-      "category": "脳のバグ・心理実験型",
-      "sub_topic": "集中力",
-      "status": "pending"
-    },
-    {
-      "id": 77,
-      "label": "#077",
-      "title": "人は締め切りが近いほど時間を過小評価する",
-      "hook_data": "見積もり時間と実際にかかった時間の差を場面ごとに比較",
-      "visual_idea": "dynamic_chart: 見積もりバーと実績バーが開いていく",
-      "category": "脳のバグ・心理実験型",
-      "sub_topic": "先延ばし",
-      "status": "pending"
-    },
-    {
-      "id": 78,
-      "label": "#078",
-      "title": "眠い脳は酔っ払いと同じ判断をする",
-      "hook_data": "睡眠不足の状態を作業ミスの回数で可視化するシミュレーション",
-      "visual_idea": "crowd_sim: 眠い100人のミスが点滅する",
-      "category": "脳のバグ・心理実験型",
-      "sub_topic": "朝起きられない",
-      "status": "pending"
-    },
-    {
-      "id": 79,
-      "label": "#079",
+      "id": 29,
+      "label": "#029",
       "title": "脳は「できそう」と思うと本当に動く",
       "hook_data": "成功イメージを持った組と持たない組の開始率を比較する切り口",
       "visual_idea": "dynamic_chart: 開始バーがイメージ組だけ伸びる",
@@ -794,8 +294,8 @@
       "status": "approved"
     },
     {
-      "id": 80,
-      "label": "#080",
+      "id": 30,
+      "label": "#030",
       "title": "完璧主義の脳は失敗を何倍に感じるか",
       "hook_data": "小さなミスへの反応の大きさを数値化して見せるシミュレーション",
       "visual_idea": "crowd_sim: 小さなミスで大きく崩れる棒人間",
@@ -804,58 +304,28 @@
       "status": "approved"
     },
     {
-      "id": 81,
-      "label": "#081",
-      "title": "5分だけタイマーで作業が始まる仕組み",
-      "hook_data": "5分タイマーをかけた組がそのまま続く割合を可視化する切り口",
-      "visual_idea": "dynamic_chart: 5分のバーが止まらず伸びていく",
-      "category": "即効5分ハック検証型",
-      "sub_topic": "先延ばし",
-      "status": "pending"
-    },
-    {
-      "id": 82,
-      "label": "#082",
-      "title": "机を5分片付けると集中が戻る理由",
-      "hook_data": "視界の物の数を減らした前後で集中の持続を比べるシミュレーション",
-      "visual_idea": "camera_pan: 片付いていく机をパンで見せる",
-      "category": "即効5分ハック検証型",
+      "id": 31,
+      "label": "#031",
+      "title": "白いクマを考えるなと言われると増える",
+      "hook_data": "考えないようにするほど浮かぶ回数が増える現象を100人で可視化",
+      "visual_idea": "crowd_sim: 頭上のクマが増殖していく",
+      "category": "脳のバグ・心理実験型",
       "sub_topic": "集中力",
       "status": "pending"
     },
     {
-      "id": 83,
-      "label": "#083",
-      "title": "朝5分の日光で体内時計が整う仕組み",
-      "hook_data": "起床後の光を浴びた組と浴びない組の眠気の変化を対比",
-      "visual_idea": "crowd_sim: 日光で目覚める棒人間が増える",
-      "category": "即効5分ハック検証型",
-      "sub_topic": "朝起きられない",
+      "id": 32,
+      "label": "#032",
+      "title": "未完了の課題ほど頭に残り続ける理由",
+      "hook_data": "終わった課題と途中の課題で思い出す回数がどう違うか比較",
+      "visual_idea": "camera_pan: 未完了の看板だけが追いかけてくる",
+      "category": "脳のバグ・心理実験型",
+      "sub_topic": "先延ばし",
       "status": "pending"
     },
     {
-      "id": 84,
-      "label": "#084",
-      "title": "やることを3つに絞ると完了率が上がる",
-      "hook_data": "タスク10個と3個で1日の完了数をシミュレーション比較",
-      "visual_idea": "dynamic_chart: 3個組の完了バーだけ満タンになる",
-      "category": "即効5分ハック検証型",
-      "sub_topic": "決断疲れ",
-      "status": "pending"
-    },
-    {
-      "id": 85,
-      "label": "#085",
-      "title": "スマホを別室に置く5分の効果検証",
-      "hook_data": "置き場所を変えた前後で確認回数がどう減るか数える切り口",
-      "visual_idea": "crowd_sim: スマホを見る棒人間が減っていく",
-      "category": "即効5分ハック検証型",
-      "sub_topic": "スマホ依存",
-      "status": "pending"
-    },
-    {
-      "id": 86,
-      "label": "#086",
+      "id": 33,
+      "label": "#033",
       "title": "5分の散歩でアイデアが出やすくなる理由",
       "hook_data": "座り続けた組と歩いた組で発想の数を比べるシミュレーション",
       "visual_idea": "camera_pan: 歩くダラけ君の頭上に電球が増える",
@@ -864,8 +334,8 @@
       "status": "approved"
     },
     {
-      "id": 87,
-      "label": "#087",
+      "id": 34,
+      "label": "#034",
       "title": "寝る前5分の振り返りで翌日が変わる",
       "hook_data": "振り返りをした組としない組の翌朝の開始速度を比較",
       "visual_idea": "dynamic_chart: 翌朝のスタートバーが前にずれる",
@@ -874,8 +344,8 @@
       "status": "approved"
     },
     {
-      "id": 88,
-      "label": "#088",
+      "id": 35,
+      "label": "#035",
       "title": "5分でできる「明日の準備」の威力",
       "hook_data": "前夜に準備した組と朝に慌てる組の支度時間を対比",
       "visual_idea": "crowd_sim: 朝の100人の慌て具合が色分けされる",
@@ -884,28 +354,8 @@
       "status": "approved"
     },
     {
-      "id": 89,
-      "label": "#089",
-      "title": "声に出して読むと記憶が残る仕組み",
-      "hook_data": "黙読と音読で思い出しやすさを比べるシミュレーション",
-      "visual_idea": "dynamic_chart: 音読バーの記憶が長く残る",
-      "category": "即効5分ハック検証型",
-      "sub_topic": "集中力",
-      "status": "pending"
-    },
-    {
-      "id": 90,
-      "label": "#090",
-      "title": "5分の仮眠が午後の集中を救う理由",
-      "hook_data": "仮眠あり・なしで午後の作業量がどう変わるか対比する切り口",
-      "visual_idea": "crowd_sim: 仮眠組だけ午後に元気を取り戻す",
-      "category": "即効5分ハック検証型",
-      "sub_topic": "集中力",
-      "status": "pending"
-    },
-    {
-      "id": 91,
-      "label": "#091",
+      "id": 36,
+      "label": "#036",
       "title": "作業前に5分だけ全体を眺める効果",
       "hook_data": "全体像を見た組と見ない組で手戻りの回数を比較",
       "visual_idea": "camera_pan: 地図を見てから進むダラけ君",
@@ -914,8 +364,8 @@
       "status": "approved"
     },
     {
-      "id": 92,
-      "label": "#092",
+      "id": 37,
+      "label": "#037",
       "title": "5分で書く「やらないことリスト」",
       "hook_data": "やらないことを決めた組の自由時間がどれだけ増えるか換算",
       "visual_idea": "dynamic_chart: タスクバーが削れて余白が生まれる",
@@ -924,83 +374,633 @@
       "status": "approved"
     },
     {
+      "id": 38,
+      "label": "#038",
+      "title": "5分だけタイマーで作業が始まる仕組み",
+      "hook_data": "5分タイマーをかけた組がそのまま続く割合を可視化する切り口",
+      "visual_idea": "dynamic_chart: 5分のバーが止まらず伸びていく",
+      "category": "即効5分ハック検証型",
+      "sub_topic": "先延ばし",
+      "status": "pending"
+    },
+    {
+      "id": 39,
+      "label": "#039",
+      "title": "やることを3つに絞ると完了率が上がる",
+      "hook_data": "タスク10個と3個で1日の完了数をシミュレーション比較",
+      "visual_idea": "dynamic_chart: 3個組の完了バーだけ満タンになる",
+      "category": "即効5分ハック検証型",
+      "sub_topic": "決断疲れ",
+      "status": "pending"
+    },
+    {
+      "id": 40,
+      "label": "#040",
+      "title": "5分の仮眠が午後の集中を救う理由",
+      "hook_data": "仮眠あり・なしで午後の作業量がどう変わるか対比する切り口",
+      "visual_idea": "crowd_sim: 仮眠組だけ午後に元気を取り戻す",
+      "category": "即効5分ハック検証型",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 41,
+      "label": "#041",
+      "title": "朝起きられないのは根性不足じゃない",
+      "hook_data": "起床時刻が日ごとに2時間ずれる場合と固定した場合の眠気を比べる切り口",
+      "visual_idea": "camera_pan: ダラけ君が目覚まし時計の看板を通過し続ける",
+      "category": "オールジャンル",
+      "sub_topic": "朝起きられない",
+      "status": "pending"
+    },
+    {
+      "id": 42,
+      "label": "#042",
+      "title": "目覚ましを10個かけると逆に起きられない",
+      "hook_data": "アラーム回数1回と10回で「あと少し寝られる」と感じる時間を対比",
+      "visual_idea": "crowd_sim: 100人のうちスヌーズ組が布団に戻る様子を色分け",
+      "category": "オールジャンル",
+      "sub_topic": "朝起きられない",
+      "status": "pending"
+    },
+    {
+      "id": 43,
+      "label": "#043",
+      "title": "寝る前のスマホが翌朝の自分を壊す",
+      "hook_data": "寝る前30分の画面時間を1年換算すると約7日分になる計算",
+      "visual_idea": "dynamic_chart: 寝つきまでの時間が棒グラフで伸びる",
+      "category": "オールジャンル",
+      "sub_topic": "スマホ依存",
+      "status": "pending"
+    },
+    {
+      "id": 44,
+      "label": "#044",
+      "title": "昼寝20分と2時間、どっちが得か",
+      "hook_data": "仮眠の長さ別に起きた直後のぼんやり時間を比べる切り口",
+      "visual_idea": "dynamic_chart: 仮眠時間と回復感の曲線がバウンドする",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 45,
+      "label": "#045",
+      "title": "カフェインは飲むタイミングで逆効果",
+      "hook_data": "起床直後と昼過ぎに飲んだ場合の眠気の戻り方を対比",
+      "visual_idea": "camera_pan: コーヒーカップの看板を通過する1日の流れ",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 46,
+      "label": "#046",
+      "title": "部屋が散らかると脳のメモリが減る",
+      "hook_data": "視界の物の数10個と50個で探し物にかかる時間を比べる",
+      "visual_idea": "crowd_sim: 物の数だけミニ棒人間が視界を埋める",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 47,
+      "label": "#047",
+      "title": "机の向きを変えるだけで集中が変わる",
+      "hook_data": "壁向き・窓向き・ドア向きで気が散る回数を数える切り口",
+      "visual_idea": "camera_pan: 部屋のレイアウトを横にパンして比較",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 48,
+      "label": "#048",
+      "title": "音楽を聞きながら勉強は本当に効くか",
+      "hook_data": "歌詞あり・なし・無音で暗記の思い出し率を比べるシミュレーション",
+      "visual_idea": "dynamic_chart: 3条件の棒が競い合って伸びる",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 49,
+      "label": "#049",
+      "title": "友達と勉強するとサボる人、進む人",
+      "hook_data": "一緒にいる相手の作業量で自分の手が止まる回数がどう変わるか",
+      "visual_idea": "crowd_sim: 周りの100人の集中が伝染する様子",
+      "category": "オールジャンル",
+      "sub_topic": "やる気",
+      "status": "pending"
+    },
+    {
+      "id": 50,
+      "label": "#050",
+      "title": "人に見られると頑張れる脳の仕組み",
+      "hook_data": "見られている組と一人の組で作業量を比べる切り口",
+      "visual_idea": "crowd_sim: 視線の数が増えるほど色が変わる群衆",
+      "category": "オールジャンル",
+      "sub_topic": "やる気",
+      "status": "pending"
+    },
+    {
+      "id": 51,
+      "label": "#051",
+      "title": "褒められ待ちで動けなくなる心理",
+      "hook_data": "評価が返るまでの日数と次の行動までの時間を対比",
+      "visual_idea": "dynamic_chart: 待ち時間が伸びるほどやる気の棒が縮む",
+      "category": "オールジャンル",
+      "sub_topic": "やる気",
+      "status": "pending"
+    },
+    {
+      "id": 52,
+      "label": "#052",
+      "title": "怒られると頭が真っ白になる理由",
+      "hook_data": "強い言葉を受けた直後に思い出せる単語数を比べる切り口",
+      "visual_idea": "character: ダラけ君の頭上に汗と？が点滅する",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 53,
+      "label": "#053",
+      "title": "不安な日ほどスマホを開いてしまう",
+      "hook_data": "不安の強さと1日の確認回数の関係を数えるシミュレーション",
+      "visual_idea": "dynamic_chart: 不安メーターと確認回数が連動して上がる",
+      "category": "オールジャンル",
+      "sub_topic": "スマホ依存",
+      "status": "pending"
+    },
+    {
+      "id": 54,
+      "label": "#054",
+      "title": "SNSのいいねが脳を支配する仕組み",
+      "hook_data": "反応が返るまでの待ち時間と確認回数を対比する切り口",
+      "visual_idea": "crowd_sim: 通知を待つ100人が一斉に画面を見る",
+      "category": "オールジャンル",
+      "sub_topic": "スマホ依存",
+      "status": "pending"
+    },
+    {
+      "id": 55,
+      "label": "#055",
+      "title": "動画を倍速で見ると理解が落ちる境界",
+      "hook_data": "1倍・1.5倍・2倍で内容を思い出せる割合を比べる",
+      "visual_idea": "dynamic_chart: 倍速が上がるほど理解度の棒が下がる",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 56,
+      "label": "#056",
+      "title": "短い動画ばかり見ると長文が読めない",
+      "hook_data": "15秒動画を1時間見た後の集中の持続をシミュレーション",
+      "visual_idea": "camera_pan: 短い看板が高速で流れ長文で止まる",
+      "category": "オールジャンル",
+      "sub_topic": "スマホ依存",
+      "status": "pending"
+    },
+    {
+      "id": 57,
+      "label": "#057",
+      "title": "ゲームをやめられない脳の報酬設計",
+      "hook_data": "「あと1回」の積み重ねを1週間で合計すると何時間か換算",
+      "visual_idea": "dynamic_chart: あと1回の回数がカウントアップする",
+      "category": "オールジャンル",
+      "sub_topic": "スマホ依存",
+      "status": "pending"
+    },
+    {
+      "id": 58,
+      "label": "#058",
+      "title": "課金したくなる瞬間の脳のバグ",
+      "hook_data": "負けた直後と勝った直後で財布が開く確率の差を見る切り口",
+      "visual_idea": "character: ダラけ君の目がコインに変わる演出",
+      "category": "オールジャンル",
+      "sub_topic": "決断疲れ",
+      "status": "pending"
+    },
+    {
+      "id": 59,
+      "label": "#059",
+      "title": "買い物で後悔する人の共通パターン",
+      "hook_data": "その場で買う組と1日置く組で後悔の割合を比べる",
+      "visual_idea": "crowd_sim: 100人のうち衝動買い組が色分けされる",
+      "category": "オールジャンル",
+      "sub_topic": "決断疲れ",
+      "status": "pending"
+    },
+    {
+      "id": 60,
+      "label": "#060",
+      "title": "セール表示に弱い脳の数字マジック",
+      "hook_data": "定価表示あり・なしで同じ商品の魅力の感じ方を対比",
+      "visual_idea": "dynamic_chart: 価格の見え方が棒の高さで変わる",
+      "category": "オールジャンル",
+      "sub_topic": "決断疲れ",
+      "status": "pending"
+    },
+    {
+      "id": 61,
+      "label": "#061",
+      "title": "選べないのは情報不足じゃなく過多",
+      "hook_data": "選択肢3個・10個・30個で決めるまでの時間を比べる",
+      "visual_idea": "crowd_sim: 選択肢の数だけ棒人間が迷子になる",
+      "category": "オールジャンル",
+      "sub_topic": "決断疲れ",
+      "status": "pending"
+    },
+    {
+      "id": 62,
+      "label": "#062",
+      "title": "夕方に判断が雑になる決断疲れの正体",
+      "hook_data": "1日の決断回数を数えると何百回になるか換算して見せる",
+      "visual_idea": "dynamic_chart: 決断カウンターが夕方に限界を超える",
+      "category": "オールジャンル",
+      "sub_topic": "決断疲れ",
+      "status": "pending"
+    },
+    {
+      "id": 63,
+      "label": "#063",
+      "title": "朝に決めたことが夜に崩れる理由",
+      "hook_data": "朝の決意と夜の実行の差を1週間で追うシミュレーション",
+      "visual_idea": "camera_pan: 朝から夜へ進むダラけ君の変化",
+      "category": "オールジャンル",
+      "sub_topic": "三日坊主",
+      "status": "pending"
+    },
+    {
+      "id": 64,
+      "label": "#064",
+      "title": "習慣は21日で身につくは本当か",
+      "hook_data": "続けた日数と「自動でできる感覚」の変化を曲線で見る切り口",
+      "visual_idea": "dynamic_chart: 習慣化の曲線が緩やかに上がる",
+      "category": "オールジャンル",
+      "sub_topic": "三日坊主",
+      "status": "pending"
+    },
+    {
+      "id": 65,
+      "label": "#065",
+      "title": "三日坊主は4日目に仕掛けがある",
+      "hook_data": "続かなくなる日が何日目に集中するかを100人で可視化",
+      "visual_idea": "crowd_sim: 4日目で脱落する群衆が色分けされる",
+      "category": "オールジャンル",
+      "sub_topic": "三日坊主",
+      "status": "pending"
+    },
+    {
+      "id": 66,
+      "label": "#066",
+      "title": "ご褒美なしで続く人の仕組み作り",
+      "hook_data": "楽しさをご褒美に頼る組と記録に頼る組の継続日数を対比",
+      "visual_idea": "dynamic_chart: 継続日数の棒が競い合う",
+      "category": "オールジャンル",
+      "sub_topic": "三日坊主",
+      "status": "pending"
+    },
+    {
+      "id": 67,
+      "label": "#067",
+      "title": "記録するだけで行動が変わる理由",
+      "hook_data": "記録あり・なしで同じ行動の回数がどう変わるか比べる",
+      "visual_idea": "crowd_sim: カレンダーに印が増えるほど群衆が動く",
+      "category": "オールジャンル",
+      "sub_topic": "やる気",
+      "status": "pending"
+    },
+    {
+      "id": 68,
+      "label": "#068",
+      "title": "体重計に乗るだけで痩せやすくなる心理",
+      "hook_data": "測る頻度と行動の変化の関係を見る切り口",
+      "visual_idea": "dynamic_chart: 記録の点が線になって傾向が見える",
+      "category": "オールジャンル",
+      "sub_topic": "やる気",
+      "status": "pending"
+    },
+    {
+      "id": 69,
+      "label": "#069",
+      "title": "目標を紙に書くと達成率が変わるか",
+      "hook_data": "書く組・書かない組・見える場所に貼る組を比べる",
+      "visual_idea": "camera_pan: 目標の看板を毎日通過するダラけ君",
+      "category": "オールジャンル",
+      "sub_topic": "やる気",
+      "status": "pending"
+    },
+    {
+      "id": 70,
+      "label": "#070",
+      "title": "小さすぎる目標が一番続く計算",
+      "hook_data": "1日1回を365日続けた場合と週1回全力の合計を換算比較",
+      "visual_idea": "dynamic_chart: 小さな積み上げが大きな棒を追い越す",
+      "category": "オールジャンル",
+      "sub_topic": "三日坊主",
+      "status": "pending"
+    },
+    {
+      "id": 71,
+      "label": "#071",
+      "title": "完璧主義は提出前に一番暴れる",
+      "hook_data": "80点時点と100点狙いで手直し回数がどう増えるか数える",
+      "visual_idea": "character: ダラけ君が消しゴムで何度も消す",
+      "category": "オールジャンル",
+      "sub_topic": "完璧主義",
+      "status": "pending"
+    },
+    {
+      "id": 72,
+      "label": "#072",
+      "title": "ミスを恐れる人ほど確認が増える悪循環",
+      "hook_data": "確認回数とミスの減り方が釣り合わなくなる境界を見る",
+      "visual_idea": "dynamic_chart: 確認回数の棒とミスの棒が交差する",
+      "category": "オールジャンル",
+      "sub_topic": "完璧主義",
+      "status": "pending"
+    },
+    {
+      "id": 73,
+      "label": "#073",
+      "title": "他人の目を気にしすぎる脳の誤算",
+      "hook_data": "自分の失敗を他人が覚えている割合の見積もりと実感の差",
+      "visual_idea": "crowd_sim: 100人のうち自分を見ている人数を色分け",
+      "category": "オールジャンル",
+      "sub_topic": "完璧主義",
+      "status": "pending"
+    },
+    {
+      "id": 74,
+      "label": "#074",
+      "title": "恥ずかしさは数分で消えるのに残る理由",
+      "hook_data": "恥の記憶を思い出す回数を1週間で数えるシミュレーション",
+      "visual_idea": "dynamic_chart: 思い出し回数が日ごとに減る曲線",
+      "category": "オールジャンル",
+      "sub_topic": "やる気",
+      "status": "pending"
+    },
+    {
+      "id": 75,
+      "label": "#075",
+      "title": "比べる相手を間違えると自信が消える",
+      "hook_data": "上位1%と比べる場合と昨日の自分と比べる場合の差",
+      "visual_idea": "crowd_sim: 100人の中で自分の位置が光る",
+      "category": "オールジャンル",
+      "sub_topic": "やる気",
+      "status": "pending"
+    },
+    {
+      "id": 76,
+      "label": "#076",
+      "title": "やる気は行動の後からついてくる証拠",
+      "hook_data": "始める前と5分後のやる気メーターの変化を比べる切り口",
+      "visual_idea": "character: ダラけ君の表情が徐々に明るくなる",
+      "category": "オールジャンル",
+      "sub_topic": "やる気",
+      "status": "pending"
+    },
+    {
+      "id": 77,
+      "label": "#077",
+      "title": "面倒な作業ほど最初の一手で決まる",
+      "hook_data": "最初の動作を決めた組と決めない組の開始時間を対比",
+      "visual_idea": "camera_pan: スタート地点の看板を越える瞬間",
+      "category": "オールジャンル",
+      "sub_topic": "先延ばし",
+      "status": "pending"
+    },
+    {
+      "id": 78,
+      "label": "#078",
+      "title": "先延ばしは未来の自分への借金だった",
+      "hook_data": "今日の30分を明日に回すと何分に膨らむか換算する切り口",
+      "visual_idea": "dynamic_chart: 借金の棒が利息で伸び続ける",
+      "category": "オールジャンル",
+      "sub_topic": "先延ばし",
+      "status": "pending"
+    },
+    {
+      "id": 79,
+      "label": "#079",
+      "title": "宿題を後回しにする脳の言い訳集",
+      "hook_data": "言い訳の種類を数えて100人の分布で見せるシミュレーション",
+      "visual_idea": "crowd_sim: 言い訳ごとに群衆がグループ分けされる",
+      "category": "オールジャンル",
+      "sub_topic": "先延ばし",
+      "status": "pending"
+    },
+    {
+      "id": 80,
+      "label": "#080",
+      "title": "片付けを先延ばしすると探し物が増える",
+      "hook_data": "散らかり具合と探し物時間の関係を数値化する切り口",
+      "visual_idea": "dynamic_chart: 物の数と探す時間の棒が連動する",
+      "category": "オールジャンル",
+      "sub_topic": "先延ばし",
+      "status": "pending"
+    },
+    {
+      "id": 81,
+      "label": "#081",
+      "title": "暗記は寝る前にやると残りやすい理由",
+      "hook_data": "朝・昼・寝る前で翌日の思い出し率を比べるシミュレーション",
+      "visual_idea": "dynamic_chart: 時間帯別の棒が競い合う",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 82,
+      "label": "#082",
+      "title": "テスト前の一夜漬けが翌週消える仕組み",
+      "hook_data": "詰め込み組と分散組で1週間後の残り方を対比",
+      "visual_idea": "dynamic_chart: 記憶の曲線が急落と緩やかで分かれる",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 83,
+      "label": "#083",
+      "title": "間違えた問題ほど記憶に残る使い方",
+      "hook_data": "正解した問題と間違えた問題で再出題時の正答を比べる",
+      "visual_idea": "crowd_sim: 間違い組だけ色が濃く残る群衆",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 84,
+      "label": "#084",
+      "title": "人に教えると自分の理解が深まる理由",
+      "hook_data": "読むだけ・解く・教えるで思い出し率を比べる切り口",
+      "visual_idea": "character: ダラけ君が先生役で説明する",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 85,
+      "label": "#085",
+      "title": "ノートをきれいに書くほど覚えない罠",
+      "hook_data": "清書に使った時間と理解に使った時間の配分を対比",
+      "visual_idea": "dynamic_chart: 時間配分の棒が入れ替わる",
+      "category": "オールジャンル",
+      "sub_topic": "完璧主義",
+      "status": "pending"
+    },
+    {
+      "id": 86,
+      "label": "#086",
+      "title": "蛍光ペンを引くほど大事な所が消える",
+      "hook_data": "マーカーの割合が増えると要点の見分けがどう変わるか",
+      "visual_idea": "camera_pan: 教科書のページをパンして色の洪水を見る",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 87,
+      "label": "#087",
+      "title": "復習は忘れる直前が一番効く計算",
+      "hook_data": "忘却の曲線に復習の点を打つと残り方がどう変わるか",
+      "visual_idea": "dynamic_chart: 忘却曲線が復習のたびに跳ね上がる",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 88,
+      "label": "#088",
+      "title": "集中力は90分で切れるようにできている",
+      "hook_data": "作業時間とミスの回数の関係を時間帯で比べる切り口",
+      "visual_idea": "dynamic_chart: ミス回数が90分過ぎに跳ね上がる",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 89,
+      "label": "#089",
+      "title": "休憩でスマホを見ると休めていない理由",
+      "hook_data": "目を閉じる休憩と画面を見る休憩で回復感を対比",
+      "visual_idea": "character: ハック博士が休憩の質を図解する",
+      "category": "オールジャンル",
+      "sub_topic": "スマホ依存",
+      "status": "pending"
+    },
+    {
+      "id": 90,
+      "label": "#090",
+      "title": "自然を見るだけで脳が回復する場面",
+      "hook_data": "窓の外を見る5分と画面を見る5分で集中の戻り方を比べる",
+      "visual_idea": "camera_pan: 窓辺から机へ戻るダラけ君",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
+      "id": 91,
+      "label": "#091",
+      "title": "運動した日は勉強が進む脳の理由",
+      "hook_data": "運動あり・なしの日の作業量を1週間で追うシミュレーション",
+      "visual_idea": "dynamic_chart: 運動日の棒だけ高く伸びる",
+      "category": "オールジャンル",
+      "sub_topic": "やる気",
+      "status": "pending"
+    },
+    {
+      "id": 92,
+      "label": "#092",
+      "title": "朝食を抜くと午前中の判断が鈍るか",
+      "hook_data": "朝食あり・なしで午前のミス回数を比べる切り口",
+      "visual_idea": "crowd_sim: 空腹組の群衆がぼんやり色になる",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
+      "status": "pending"
+    },
+    {
       "id": 93,
       "label": "#093",
-      "title": "水を飲むだけで集中が戻る場面の検証",
-      "hook_data": "水分を取った組と取らない組の午後のミス回数を比べる切り口",
-      "visual_idea": "crowd_sim: 水分補給で回復する棒人間たち",
-      "category": "即効5分ハック検証型",
+      "title": "水分不足で集中が落ちる境界線",
+      "hook_data": "水を飲む前後で作業速度がどう変わるか数えるシミュレーション",
+      "visual_idea": "dynamic_chart: 水分メーターと集中の棒が連動",
+      "category": "オールジャンル",
       "sub_topic": "集中力",
       "status": "pending"
     },
     {
       "id": 94,
       "label": "#094",
-      "title": "5分のストレッチで脳が目覚める仕組み",
-      "hook_data": "座りっぱなしと体を動かした後の作業速度をシミュレーション",
-      "visual_idea": "camera_pan: 体をほぐして加速するダラけ君",
-      "category": "即効5分ハック検証型",
-      "sub_topic": "やる気",
+      "title": "部屋の温度で集中力が変わる範囲",
+      "hook_data": "寒い・快適・暑いで作業の持続時間を比べる切り口",
+      "visual_idea": "dynamic_chart: 温度と集中の山型曲線",
+      "category": "オールジャンル",
+      "sub_topic": "集中力",
       "status": "pending"
     },
     {
       "id": 95,
       "label": "#095",
-      "title": "通知を5分だけ切る実験の結果の見方",
-      "hook_data": "通知オフ前後で作業の中断回数がどう変わるか数える切り口",
-      "visual_idea": "dynamic_chart: 中断カウンターが止まっていく",
-      "category": "即効5分ハック検証型",
-      "sub_topic": "スマホ依存",
+      "title": "照明の明るさが眠気を操る仕組み",
+      "hook_data": "暗い部屋と明るい部屋で眠気の出方を対比する",
+      "visual_idea": "camera_pan: 照明の看板を通過して目が覚める",
+      "category": "オールジャンル",
+      "sub_topic": "朝起きられない",
       "status": "pending"
     },
     {
       "id": 96,
       "label": "#096",
-      "title": "5分で終わることから片付ける心理効果",
-      "hook_data": "小さな完了を積んだ組のやる気の変化を可視化するシミュレーション",
-      "visual_idea": "crowd_sim: 小さな旗が次々に立つ100人の机",
-      "category": "即効5分ハック検証型",
+      "title": "姿勢が悪いとやる気まで落ちる理由",
+      "hook_data": "猫背と背筋を伸ばした場合で気分の自己評価を比べる",
+      "visual_idea": "character: ダラけ君の姿勢と表情が連動する",
+      "category": "オールジャンル",
       "sub_topic": "やる気",
       "status": "pending"
     },
     {
       "id": 97,
       "label": "#097",
-      "title": "勉強前に5分だけ前回の復習をする効果",
-      "hook_data": "復習あり・なしで新しい内容の理解度を比べる切り口",
-      "visual_idea": "dynamic_chart: 理解バーが復習組だけ高く伸びる",
-      "category": "即効5分ハック検証型",
-      "sub_topic": "三日坊主",
+      "title": "笑うとストレスが下がる脳の回路",
+      "hook_data": "笑った日と笑わない日で夜の疲労感を比べるシミュレーション",
+      "visual_idea": "crowd_sim: 笑顔の群衆が広がっていく",
+      "category": "オールジャンル",
+      "sub_topic": "やる気",
       "status": "pending"
     },
     {
       "id": 98,
       "label": "#098",
-      "title": "5分の片付けタイマーで部屋が変わる理由",
-      "hook_data": "短時間集中の繰り返しで片付く面積をシミュレーション",
-      "visual_idea": "camera_pan: 部屋が区画ごとにきれいになるパン",
-      "category": "即効5分ハック検証型",
-      "sub_topic": "先延ばし",
+      "title": "感謝を書くと眠りが深くなる場面",
+      "hook_data": "寝る前に3つ書く組と書かない組の寝つきを対比",
+      "visual_idea": "dynamic_chart: 寝つきまでの時間が短くなる棒",
+      "category": "オールジャンル",
+      "sub_topic": "朝起きられない",
       "status": "pending"
     },
     {
       "id": 99,
       "label": "#099",
-      "title": "朝5分で今日の1つを決める効果検証",
-      "hook_data": "最優先を1つ決めた組と決めない組の1日の進み方を比較",
-      "visual_idea": "crowd_sim: 目標が1つの組だけまっすぐ進む",
-      "category": "即効5分ハック検証型",
+      "title": "悩みを紙に書くと頭が軽くなる理由",
+      "hook_data": "頭の中だけで考える場合と書き出した場合の堂々巡り回数",
+      "visual_idea": "character: ダラけ君の頭上の渦が紙に移る",
+      "category": "オールジャンル",
       "sub_topic": "決断疲れ",
       "status": "pending"
     },
     {
       "id": 100,
       "label": "#100",
-      "title": "寝る5分前にスマホを置く実験の見方",
-      "hook_data": "寝る前のスクロールをやめた組の寝つきの変化を対比する切り口",
-      "visual_idea": "dynamic_chart: 寝つきまでの時間が短くなるバー",
-      "category": "即効5分ハック検証型",
-      "sub_topic": "スマホ依存",
+      "title": "未来の予定を想像すると今が動く心理",
+      "hook_data": "1年後の自分を具体化した組としない組の今日の行動を比較",
+      "visual_idea": "camera_pan: 未来の看板へ歩くダラけ君",
+      "category": "オールジャンル",
+      "sub_topic": "やる気",
       "status": "pending"
     }
   ]

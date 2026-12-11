@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""企画100本一括生成: 5つの切り口 × 20本を Gemini API で生成し、
+"""企画100本一括生成: 5つのジャンル × 8本 ＋ オールジャンル60本を Gemini API で生成し、
 topics_queue.json に保存して番号付きリストを標準出力に表示する。
 
 使い方:
@@ -25,20 +25,28 @@ HISTORY_PATH = os.path.join(BASE, "history.json")
 MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash",
           "gemini-3.5-flash-lite", "gemini-3-flash-preview"]
 
+# (カテゴリ名, ガイド, 生成本数)。5ジャンル×8本＋オールジャンル60本=100本。
+# オールジャンルは20本×3回ループで生成する（1回の呼び出しで質を落とさないため）。
 CATEGORIES = [
     ("逆説データ型",
      "常識とは真逆の統計・研究結果を起点にする"
-     "（例:「〇〇する人ほど生産性が40%落ちる」）"),
+     "（例:「〇〇する人ほど生産性が40%落ちる」）", 8),
     ("人生・時間シミュレーション型",
      "習慣を続けた場合の極端な未来数値を換算で見せる"
-     "（例:「毎日スマホ3時間で人生の何年が消えるか」）"),
+     "（例:「毎日スマホ3時間で人生の何年が消えるか」）", 8),
     ("上位層vs一般層比較型",
-     "上位5%と残り95%の決定的な行動差を対比する"),
+     "上位5%と残り95%の決定的な行動差を対比する", 8),
     ("脳のバグ・心理実験型",
-     "人間の意志力が負ける脳科学メカニズムを検証する"),
+     "人間の意志力が負ける脳科学メカニズムを検証する", 8),
     ("即効5分ハック検証型",
      "科学的に効果が期待できる仕事・勉強の仕組み化テクニックを"
-     "5分で試せる形で検証する"),
+     "5分で試せる形で検証する", 8),
+    ("オールジャンル",
+     "脳のバグ・心理・自己管理（先延ばし/やる気/集中力/スマホ依存/"
+     "三日坊主/朝起きられない/完璧主義/決断疲れ）というチャンネルの"
+     "ジャンル内で、5ジャンルの型に縛られない自由な切り口"
+     "（日常あるある、習慣、睡眠、勉強法、人間関係の心理、感情、記憶、"
+     "環境設計など幅広く）", 60),
 ]
 SUB_TOPICS = ["先延ばし", "やる気", "集中力", "スマホ依存", "三日坊主",
               "朝起きられない", "完璧主義", "決断疲れ"]
@@ -46,7 +54,7 @@ SUB_TOPICS = ["先延ばし", "やる気", "集中力", "スマホ依存", "三�
 PROMPT = """あなたはYouTube「人の心理・脳のバグ」解説チャンネルの企画担当です。
 『データで語る棒人間』のような「意外な統計データ・心理実験・極端な
 シミュレーション」を起点としたバズ企画を、切り口「{category}」
-（{category_guide}）で20本考えてください。
+（{category_guide}）で{count}本考えてください。
 
 # 条件
 - ターゲットの悩みは仕事・勉強の自己管理（先延ばし/やる気/集中力/
@@ -129,10 +137,12 @@ def main():
     next_id = max([int(t.get("id") or 0) for t in topics], default=0) + 1
 
     new_topics = []
-    for category, guide in CATEGORIES:
+    for category, guide, total in CATEGORIES:
+        for chunk_start in range(0, total, 20):
+        count = min(20, total - chunk_start)
         avoid = "\n".join(f"- {t}" for t in sorted(seen)[-120:]) or "（なし）"
         prompt = PROMPT.format(category=category, category_guide=guide,
-                               avoid=avoid)
+                               count=count, avoid=avoid)
         try:
             data = gemini_json(client, prompt)
         except Exception as e:  # noqa: BLE001
@@ -160,7 +170,7 @@ def main():
             topics.append(topic)
             new_topics.append(topic)
             got += 1
-            if got >= 20:
+            if got >= count:
                 break
         # カテゴリごとに部分保存（途中で落ちても成功分を失わない）
         queue["generated_at"] = datetime.now(timezone.utc).isoformat()
