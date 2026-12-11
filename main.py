@@ -102,7 +102,11 @@ SUBTITLE_BASE_SIZE = 68  # 字幕の基準サイズ（現行SRT相当）。幅�
 SUBTITLE_MAX_W = WIDTH - 160
 CUR_SPEAKER_ID = 13  # 互換用（通常は DIALOGUE_SPEAKER_IDS を使う）
 CUR_SPEAKER_NAME = "Gemini TTS Algieba/Puck 掛け合い"
-VOICEVOX_FALLBACK_USED = False  # 互換用フラグ（現在は常にVOICEVOX）
+VOICEVOX_FALLBACK_USED = False  # VOICEVOXフォールバックを1シーンでも使ったらTrue
+VOICEVOX_FALLBACK_SPEAKERS = []  # 実際に使ったVOICEVOXキャラ名（順序保持・重複なし）
+# 台本レビュー待ち（draft）ストックの上限（2026-12-11 ユーザー指示で
+# 3本→14本=7日分に引き上げ）。一括生成もこの上限を超えない。
+DRAFT_STOCK_LIMIT = 14
 
 HISTORY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "history.json")
@@ -5351,6 +5355,8 @@ def make_scene_audio(chunks, out_wav, workdir, idx, scene=None):
             log(f"シーン{idx + 1} Gemini TTS 失敗のため VOICEVOX へ"
                 f"フォールバック: {str(e)[:160]}")
     VOICEVOX_FALLBACK_USED = True
+    if sp["vv_name"] not in VOICEVOX_FALLBACK_SPEAKERS:
+        VOICEVOX_FALLBACK_SPEAKERS.append(sp["vv_name"])
     log(f"シーン{idx + 1} 音声: {sp['label']} VOICEVOX:{sp['vv_name']}"
         "（最終フォールバック）")
     return _make_scene_audio_voicevox(chunks, out_wav, workdir, idx,
@@ -5360,8 +5366,8 @@ def make_scene_audio(chunks, out_wav, workdir, idx, scene=None):
 def current_speaker_label():
     """history / クレジット用の話者名（実態に合わせる）。"""
     base = "Gemini TTS Algieba（ハック博士）/ Puck（ダラけ君）"
-    if VOICEVOX_FALLBACK_USED:
-        return base + " / VOICEVOX:四国めたん・青山龍星"
+    if VOICEVOX_FALLBACK_SPEAKERS:
+        return base + " / VOICEVOX:" + "・".join(VOICEVOX_FALLBACK_SPEAKERS)
     return base
 
 
@@ -5803,6 +5809,71 @@ def srt_time(sec):
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
+
+# ---------------------------------------------------------------- OAuth期限切れ対策
+class OAuthReauthRequired(RuntimeError):
+    """refresh token失効（invalid_grant等）で再認証が必要な失敗。
+
+    通常のアップロード失敗と区別するための専用例外。
+    """
+
+
+OAUTH_REAUTH_INSTRUCTIONS = (
+    "OAuthトークン期限切れのため再認証が必要です。\n"
+    "OAuth同意画面がテストモードの場合、refresh tokenは約7日で失効します。\n"
+    "再認証手順:\n"
+    "1. https://developers.google.com/oauthplayground/ を開く\n"
+    "2. 右上の歯車から「Use your own OAuth credentials」を有効にし、"
+    "GitHub Secretsの YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET と同じ値を入力\n"
+    "3. スコープに https://www.googleapis.com/auth/youtube.upload を指定して"
+    "チャンネル所有アカウントで認可する\n"
+    "4. 「Exchange authorization code for tokens」でrefresh tokenを取得する\n"
+    "5. GitHubリポジトリの Settings > Secrets and variables > Actions で"
+    " YOUTUBE_REFRESH_TOKEN を新しい値に更新する\n"
+    "6. Actionsからワークフローを手動実行して投稿が再開するか確認する\n"
+    "恒久対策: Google Cloud ConsoleのOAuth同意画面を「本番（In production）」に"
+    "公開すると7日失効は起きなくなります。"
+)
+
+
+def is_oauth_reauth_error(error):
+    """invalid_grant等の「再認証が必要」な失敗かどうかを判定する。"""
+    text = str(error).lower()
+    return any(k in text for k in (
+        "invalid_grant",
+        "token has been expired or revoked",
+        "token has been revoked",
+        "refresh token is expired",
+        "refresh token expired",
+    ))
+
+
+def report_oauth_reauth_required(context, error, history=None):
+    """再認証が必要な旨をログ・Actionsサマリ・historyエラー記録に出す。"""
+    msg = (f"【要対応】OAuthトークン期限切れのため再認証が必要です"
+           f"（{context}）: {error}\n{OAUTH_REAUTH_INSTRUCTIONS}")
+    log(msg)
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        try:
+            with open(summary_path, "a", encoding="utf-8") as f:
+                f.write("## ⚠️ OAuthトークン期限切れのため再認証が必要です\n\n")
+                f.write(f"- 発生箇所: {context}\n- エラー: `{error}`\n\n")
+                f.write(OAUTH_REAUTH_INSTRUCTIONS.replace("\n", "  \n") + "\n")
+        except Exception as e:  # noqa: BLE001
+            log(f"ジョブサマリへの書き込みをスキップ: {str(e)[:120]}")
+    if history is not None:
+        history.setdefault("errors", []).append({
+            "at": datetime.now(timezone.utc).isoformat(),
+            "type": "oauth_reauth_required",
+            "context": context,
+            "error": str(error)[:500],
+            "action": "OAuth Playgroundでyoutube.uploadスコープのrefresh tokenを"
+                      "再取得し、GitHub SecretsのYOUTUBE_REFRESH_TOKENを更新",
+        })
+    return msg
+
+
 # ---------------------------------------------------------------- YouTube投稿
 def build_youtube():
     from google.oauth2.credentials import Credentials
@@ -5817,6 +5888,22 @@ def build_youtube():
                         token_uri="https://oauth2.googleapis.com/token",
                         client_id=client_id, client_secret=client_secret,
                         scopes=["https://www.googleapis.com/auth/youtube.upload"])
+    # アップロード前に必ず一度リフレッシュを走らせ、期限切れ
+    # （テストモードの7日失効等）を制作前に検知する。token=None のため
+    # ここで確実にリフレッシュが実行される。
+    try:
+        from google.auth.transport.requests import Request
+        creds.refresh(Request())
+        log("YouTube OAuthトークンのリフレッシュに成功しました")
+    except Exception as e:  # noqa: BLE001
+        if is_oauth_reauth_error(e):
+            raise OAuthReauthRequired(
+                f"OAuthトークン期限切れのため再認証が必要です: {e}\n"
+                + OAUTH_REAUTH_INSTRUCTIONS) from e
+        # 一時的なネットワークエラー等は、API呼び出し時の自動リフレッシュに
+        # 委ねて続行する（再認証が必要な失敗とは区別する）。
+        log(f"OAuth事前リフレッシュに失敗（API呼び出し時に再試行されます）: "
+            f"{str(e)[:160]}")
     return build("youtube", "v3", credentials=creds, cache_discovery=False)
 
 
@@ -5854,11 +5941,18 @@ def upload_video(video_path, thumb_path, data):
             return response
 
         return with_retry(_upload, tries=3, delay=15,
-                          label="YouTube アップロード")
+                          label="YouTube アップロード",
+                          fatal=is_oauth_reauth_error)
 
     try:
         response = _do_upload(True)
+    except OAuthReauthRequired:
+        raise
     except Exception as e:
+        if is_oauth_reauth_error(e):
+            raise OAuthReauthRequired(
+                f"OAuthトークン期限切れのため再認証が必要です: {e}\n"
+                + OAUTH_REAUTH_INSTRUCTIONS) from e
         if "containsSyntheticMedia" in str(e):
             log("containsSyntheticMedia が受理されなかったため、"
                 "フラグなしで再試行します")
@@ -5877,6 +5971,78 @@ def upload_video(video_path, thumb_path, data):
         with_retry(_thumb, tries=3, delay=10, label="サムネイル設定")
         log("サムネイルを設定しました")
     return video_id
+
+
+
+# ---------------------------------------------------------------- 台本ストック選択
+def _oldest_stock(stock, status):
+    """指定statusの台本のうち一番古いもの（created_at順、同点は登録順）。"""
+    cands = [(i, e) for i, e in enumerate(stock) if e.get("status") == status]
+    if not cands:
+        return None
+    cands.sort(key=lambda t: (str(t[1].get("created_at") or ""), t[0]))
+    return cands[0][1]
+
+
+def select_stock_entry(stock):
+    """今回動画化する台本を選ぶ。(entry, auto_approved) を返す。
+
+    1. 承認済み（approved）があれば一番古いものを優先（従来通り）。
+    2. approved が0本でレビュー待ち（draft）があれば、一番古いdraftを
+       自動承認扱いで使う（2026-12-11 ユーザー指示の安全フォールバック。
+       投稿を止めないため）。entryに auto_approved を記録し status も
+       approved に進めるので、制作が失敗しても次回同じ台本で再試行され、
+       台本レビュー側との状態ずれも history を正として追える。
+    3. どちらも無ければ (None, False)（呼び出し側で新規ドラフト生成）。
+    """
+    entry = _oldest_stock(stock, "approved")
+    if entry is not None:
+        return entry, False
+    entry = _oldest_stock(stock, "draft")
+    if entry is not None:
+        entry["status"] = "approved"
+        entry["auto_approved"] = True
+        entry["auto_approved_at"] = datetime.now(timezone.utc).isoformat()
+        entry["auto_approved_reason"] = (
+            "承認済み台本が0本のため、レビュー待ち最古台本を自動承認")
+        log(f"承認済み台本が0本のため、レビュー待ち最古台本を"
+            f"自動承認して投稿します: {entry.get('theme', '')}")
+        return entry, True
+    return None, False
+
+
+def draft_stock_count(stock):
+    return sum(1 for e in stock if e.get("status") == "draft")
+
+
+def bulk_draft_capacity(stock, requested):
+    """一括生成で実際に生成してよい本数（draft上限14本を超えない）。"""
+    room = max(0, DRAFT_STOCK_LIMIT - draft_stock_count(stock))
+    return min(max(0, int(requested or 0)), room)
+
+
+# ---------------------------------------------------------------- 音声クレジット
+def strip_voice_credit(description):
+    """概要欄から古い音声クレジット行（音声:… / VOICEVOX含む行）を除く。"""
+    lines = [ln for ln in (description or "").splitlines()
+             if not ln.strip().startswith("音声:")
+             and "VOICEVOX" not in ln]
+    return "\n".join(lines).rstrip()
+
+
+def apply_voice_credit(description, fallback_speakers=None):
+    """概要欄の音声クレジットを実際の音声エンジンに合わせて付ける。
+
+    Gemini TTS（Puck/Algieba）で全セリフ生成できた場合はVOICEVOX
+    クレジットを入れない。VOICEVOXフォールバックを1シーンでも使った
+    場合のみ、実際に使ったキャラクター名のクレジットを末尾に追記する。
+    """
+    desc = strip_voice_credit(description)
+    speakers = list(dict.fromkeys(fallback_speakers or []))
+    if speakers:
+        credit = "音声: VOICEVOX:" + "、".join(speakers)
+        desc = (desc + "\n\n" + credit) if desc else credit
+    return desc
 
 
 # ---------------------------------------------------------------- メイン
@@ -5908,13 +6074,20 @@ def main():
     # 過去動画の再生数を最新化（失敗しても続行）
     try:
         refresh_view_counts(build_youtube(), history)
+    except OAuthReauthRequired as e:
+        # トークン失効時は動画を作っても投稿できないため、制作前に
+        # 分かりやすく止めて再認証手順を通知する。
+        report_oauth_reauth_required("再生数更新前のOAuth確認", e, history)
+        save_history(history)
+        raise
     except Exception as e:
         log(f"再生数更新をスキップ（続行）: {str(e)[:120]}")
 
     # --- 台本ストック方式 ---
-    # 承認済みストックがあればそれを本番化する。なければ台本を1本生成して
-    # ストック（レビュー待ち）に積み、その回は動画生成しない。
-    # レビュー待ちが3本溜まっていたら新規生成もしない（無駄な生成を防ぐ）。
+    # 承認済みストックがあればそれを本番化する。承認済みが0本でも
+    # レビュー待ち（draft）があれば最古draftを自動承認して投稿を止めない。
+    # どちらも無い回だけ台本を1本生成してストックに積む。
+    # レビュー待ち上限は14本（7日分）。一括生成も上限を超えない。
     stock = history.setdefault("stock", [])
     recent = list(history.get("videos", [])) + [
         {"sub_topic": s.get("sub_topic"), "intro_type": s.get("intro_type"),
@@ -5947,6 +6120,12 @@ def main():
     has_approved = any(s.get("status") == "approved" for s in stock)
     if isinstance(stock_request, int) and stock_request > 0 \
             and not has_approved:
+        capacity = bulk_draft_capacity(stock, stock_request)
+        if capacity < stock_request:
+            log(f"レビュー待ち上限{DRAFT_STOCK_LIMIT}本のため、一括生成を"
+                f"{stock_request}本→{capacity}本に制限します"
+                f"（現在のレビュー待ち {draft_stock_count(stock)}本）")
+        stock_request = capacity
         log(f"ストック一括生成モード: {stock_request}本生成します")
         for i in range(stock_request):
             recent = list(history.get("videos", [])) + [
@@ -6005,18 +6184,21 @@ def main():
         log("ストック一括生成が完了しました（今回は動画生成しません）")
         return
 
-    stock_entry = None
-    approved = [s for s in stock if s.get("status") == "approved"]
-    if approved:
-        stock_entry = approved[0]
+    stock_entry, auto_approved = select_stock_entry(stock)
+    if stock_entry is not None:
+        if auto_approved:
+            # 自動承認を先に永続化（制作失敗時も次回同じ台本で再試行）
+            save_history(history)
         angle = stock_entry.get("angle_type", "")
         sub_topic = stock_entry.get("sub_topic", "")
         data = stock_entry["data"]
-        log(f"承認済みストックを使用: {stock_entry.get('theme', '')}")
+        log(f"{'自動承認したレビュー待ち' if auto_approved else '承認済み'}"
+            f"ストックを使用: {stock_entry.get('theme', '')}")
     else:
-        drafts = [s for s in stock if s.get("status") == "draft"]
-        if len(drafts) >= 3:
-            log("レビュー待ちの台本が3本あるため、今回は生成をスキップします")
+        # approved も draft も無い回だけ新規ドラフトを1本生成する
+        if draft_stock_count(stock) >= DRAFT_STOCK_LIMIT:
+            log(f"レビュー待ちの台本が{DRAFT_STOCK_LIMIT}本あるため、"
+                "今回は生成をスキップします")
             save_history(history)
             return
         angle, sub_topic = choose_angle_topic(history)
@@ -6057,9 +6239,7 @@ def main():
     # 概要欄の古いVOICEVOXクレジットは除く。Gemini TTS合成なら
     # クレジットは付けず、VOICEVOXフォールバックを使った場合のみ
     # アップロード直前に付け直す（下記）。
-    desc_lines = [ln for ln in data.get("description", "").splitlines()
-                  if not ln.strip().startswith("音声:")]
-    data["description"] = "\n".join(desc_lines).rstrip()
+    data["description"] = strip_voice_credit(data.get("description", ""))
     scenes = insert_brand_scenes(data)
     scenes = prepare_scenes_for_production(scenes, data)
     n_darake = sum(1 for sc in scenes if sc.get("speaker") == "darake")
@@ -6163,11 +6343,25 @@ def main():
     thumb_path = os.path.join(workdir, "thumbnail.png")
     thumb_pattern = render_thumbnail(data, thumb_path, workdir, history=history)
 
-    if VOICEVOX_FALLBACK_USED:
-        data["description"] = (data.get("description", "").rstrip()
-                               + "\n\n音声: VOICEVOX:四国めたん、青山龍星")
+    # Gemini TTSのみならVOICEVOXクレジットなし。フォールバックを
+    # 使った場合のみ、実際に使ったキャラ名のクレジットを末尾に追記。
+    data["description"] = apply_voice_credit(
+        data.get("description", ""), VOICEVOX_FALLBACK_SPEAKERS)
     log(f"音声合成方式: {current_speaker_label()}")
-    video_id = upload_video(final_path, thumb_path, data)
+    try:
+        video_id = upload_video(final_path, thumb_path, data)
+    except OAuthReauthRequired as e:
+        report_oauth_reauth_required("YouTubeアップロード", e, history)
+        save_history(history)
+        raise
+    except Exception as e:
+        if is_oauth_reauth_error(e):
+            report_oauth_reauth_required("YouTubeアップロード", e, history)
+            save_history(history)
+            raise OAuthReauthRequired(
+                f"OAuthトークン期限切れのため再認証が必要です: {e}\n"
+                + OAUTH_REAUTH_INSTRUCTIONS) from e
+        raise
     url = f"https://www.youtube.com/watch?v={video_id}"
     log(f"動画URL: {url} （プライバシー: {VIDEO_PRIVACY}）")
 
@@ -6187,6 +6381,8 @@ def main():
         "thumb_pattern": thumb_pattern,
         "topic_id": (stock_entry.get("topic_id") if stock_entry else None)
         or data.get("topic_id"),
+        "auto_approved": bool(stock_entry and stock_entry.get("auto_approved")),
+        "voicevox_fallback_speakers": list(VOICEVOX_FALLBACK_SPEAKERS),
     })
     if stock_entry is not None:
         stock_entry["status"] = "used"
