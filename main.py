@@ -28,6 +28,8 @@ v3 の設計:
   YOUTUBE_REFRESH_TOKEN / VIDEO_PRIVACY (任意) / TTS_VOICE (任意)
 """
 
+import base64
+import io
 import json
 import math
 import os
@@ -37,7 +39,9 @@ import sys
 import tempfile
 import time
 import traceback
+import urllib.error
 import urllib.request
+import wave
 from datetime import datetime, timezone
 
 # ---------------------------------------------------------------- 設定
@@ -58,9 +62,16 @@ SCENE_MIN, SCENE_MAX = 80, 120
 # 公開設定は public 固定（2026-12-11 ユーザー指示）。
 # workflow 側の VIDEO_PRIVACY=private よりこちらを優先する。
 VIDEO_PRIVACY = "public"
-# 音声は VOICEVOX Engine（ローカルHTTPサーバー）で合成する
+# 音声は Gemini TTS（声: Puck）でシーンごとに合成する。
+# 2026-12-11 ユーザーが聞き比べで Puck を選択（サンプルより少し遅く、
+# 標準の1.05倍程度のペース）。Gemini が使えない場合のみ
+# VOICEVOX Engine（玄野武宏）へフォールバックする。
+GEMINI_TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
+GEMINI_TTS_VOICE = "Puck"
+GEMINI_TTS_STYLE = ("落ち着いた解説ナレーションで、はっきり聞き取りやすく、"
+                    "標準より少しだけ速め（1.05倍程度）のペースで")
 VOICEVOX_URL = os.environ.get("VOICEVOX_URL", "http://127.0.0.1:50021")
-VV_SPEED = 1.1           # speedScale（落ち着いた読み上げ）
+VV_SPEED = 1.1           # フォールバック時の speedScale
 SCENE_PAD = 0.3
 SENTENCE_PAUSE = 0.15    # 文と文の間の無音（秒）
 CHUNK_PAUSE = 0.13       # 字幕チャンク間の無音（秒）
@@ -78,7 +89,8 @@ ANIM_FPS = 12            # フレーム単位レンダリングのfps（出力�
 SUBTITLE_BASE_SIZE = 68  # 字幕の基準サイズ（現行SRT相当）。幅に合わせ自動縮小
 SUBTITLE_MAX_W = WIDTH - 160
 CUR_SPEAKER_ID = 11
-CUR_SPEAKER_NAME = "玄野武宏"
+CUR_SPEAKER_NAME = "Gemini TTS Puck"
+VOICEVOX_FALLBACK_USED = False  # 1シーンでもVOICEVOXで合成したらTrue
 
 HISTORY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "history.json")
@@ -3791,8 +3803,8 @@ def voicevox_speaker_id(name, fallback):
     return fallback
 
 
-def synthesize_tts(text, out_path):
-    """VOICEVOX Engine で1文を合成してWAVを書く（speedScale 1.24）。"""
+def synthesize_voicevox(text, out_path):
+    """VOICEVOX Engine で1文を合成してWAVを書く（フォールバック用）。"""
     def _run():
         raw = _vv_post("/audio_query",
                        {"text": text, "speaker": CUR_SPEAKER_ID})
@@ -3807,6 +3819,174 @@ def synthesize_tts(text, out_path):
             f.write(wav)
     with_retry(_run, tries=3, delay=5, label="VOICEVOX 合成")
 
+
+# 旧名（他所からの参照互換）
+synthesize_tts = synthesize_voicevox
+
+
+def _gemini_tts_body(text, metadata_key="speechMetadata"):
+    """Gemini TTS (generateContent) のリクエストbodyを作る。
+
+    metadata_key は "speechMetadata" / "speech_metadata" / None。
+    RESTでの正式なフィールド名が未確定なため、400の場合は
+    呼び出し側で別表記・メタデータ無しの順に試す。
+    """
+    part = {"text": text}
+    if metadata_key:
+        part[metadata_key] = {"style": GEMINI_TTS_STYLE}
+    return {
+        "contents": [{"parts": [part]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {"prebuiltVoiceConfig": {
+                    "voiceName": GEMINI_TTS_VOICE}},
+                "languageCode": "ja-JP",
+            },
+        },
+    }
+
+
+def _pcm_to_wav(pcm, rate=24000, channels=1, sampwidth=2):
+    """ヘッダー無しPCMにWAVヘッダーを付けてbytesで返す。"""
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(channels)
+        wf.setsampwidth(sampwidth)
+        wf.setframerate(rate)
+        wf.writeframes(pcm)
+    return buf.getvalue()
+
+
+def _decode_gemini_tts_response(payload):
+    """generateContent応答から音声WAV bytesを取り出す。
+
+    inlineData.data は base64。WAV（RIFF）ならそのまま、audio/L16 等の
+    ヘッダー無しPCMなら mimeType の rate を読んでWAV化する。
+    """
+    candidates = payload.get("candidates") or []
+    for cand in candidates:
+        parts = (cand.get("content") or {}).get("parts") or []
+        for part in parts:
+            inline = part.get("inlineData") or part.get("inline_data") or {}
+            data_b64 = inline.get("data")
+            if not data_b64:
+                continue
+            raw = base64.b64decode(data_b64)
+            if raw[:4] == b"RIFF":
+                return raw
+            mime = str(inline.get("mimeType")
+                       or inline.get("mime_type") or "")
+            rate = 24000
+            for token in mime.replace(";", " ").split():
+                token = token.strip().lower()
+                if token.startswith("rate="):
+                    try:
+                        rate = int(token.split("=", 1)[1])
+                    except ValueError:
+                        pass
+            return _pcm_to_wav(raw, rate=rate)
+    raise RuntimeError("Gemini TTS 応答に音声データがありません: "
+                       + json.dumps(payload, ensure_ascii=False)[:300])
+
+
+def _gemini_tts_once(model, text, api_key):
+    """Gemini TTS を1回呼んでWAV bytesを返す。失敗時は例外。
+
+    HTTP 400 の場合のみ、styleメタデータのフィールド名表記を
+    speechMetadata → speech_metadata → 無し の順に変えて再試行する
+    （フィールド名の表記違いで全シーンがVOICEVOXに落ちるのを防ぐ）。
+    """
+    url = ("https://generativelanguage.googleapis.com/v1beta/models/"
+           f"{model}:generateContent")
+    last_err = None
+    for metadata_key in ("speechMetadata", "speech_metadata", None):
+        body = json.dumps(
+            _gemini_tts_body(text, metadata_key)).encode("utf-8")
+        req = urllib.request.Request(
+            url, data=body, method="POST",
+            headers={"Content-Type": "application/json",
+                     "x-goog-api-key": api_key})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+            return _decode_gemini_tts_response(payload)
+        except urllib.error.HTTPError as e:
+            detail = ""
+            try:
+                detail = e.read().decode("utf-8", errors="ignore")[:300]
+            except Exception:  # noqa: BLE001
+                pass
+            last_err = RuntimeError(
+                f"Gemini TTS {model} HTTP {e.code}: {detail}")
+            if e.code != 400:
+                raise last_err
+            log(f"Gemini TTS {model} HTTP 400 "
+                f"(metadata={metadata_key})、表記を変えて再試行")
+    raise last_err
+
+
+def synthesize_gemini_tts(text, out_path):
+    """Gemini TTS（Puck）でシーン全文を合成してWAVを書く。
+
+    flash → flash-lite の順に、各モデルで一過性エラー（429/500/503/
+    タイムアウト）を数回リトライする。全滅したら例外を投げ、呼び出し側で
+    VOICEVOX へフォールバックする。使ったモデル名を返す。
+    """
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError("環境変数 GEMINI_API_KEY が未設定")
+    last_err = None
+    for model in GEMINI_TTS_MODELS:
+        for attempt in range(3):
+            try:
+                wav = _gemini_tts_once(model, text, api_key)
+                with open(out_path, "wb") as f:
+                    f.write(wav)
+                return model
+            except Exception as e:  # noqa: BLE001
+                last_err = e
+                msg = str(e)
+                transient = any(k in msg for k in
+                                ("429", "500", "503", "UNAVAILABLE",
+                                 "overloaded", "timed out", "Timeout",
+                                 "RESOURCE_EXHAUSTED")) \
+                    or isinstance(e, (TimeoutError, urllib.error.URLError))
+                log(f"Gemini TTS {model} 失敗 ({attempt + 1}/3): "
+                    f"{msg[:160]}")
+                if not transient:
+                    break  # 400/403/404等は同じモデルで粘らない
+                if attempt < 2:
+                    time.sleep(10 * (attempt + 1))
+        log(f"Gemini TTS {model} が使えないため次の候補へ回します")
+    raise RuntimeError(f"Gemini TTS 全モデル失敗: {last_err}")
+
+
+def allocate_chunk_durations(chunks, total_dur):
+    """シーン音声の実測尺をチャンク文字数比で配分する。
+
+    字幕描画は「チャンク尺 + CHUNK_PAUSE」ずつ進む前提のため、
+    sum(chunk_durs) + CHUNK_PAUSE*(n-1) == total_dur になるよう
+    ポーズ分を差し引いた残りを配分する。
+    """
+    n = len(chunks)
+    if n == 0:
+        return []
+    if n == 1:
+        return [total_dur]
+    weights = [max(1, len(str(c.get("display_text")
+                               or c.get("tts_text") or "")))
+               for c in chunks]
+    available = total_dur - CHUNK_PAUSE * (n - 1)
+    if available <= 0:
+        # 音声が極端に短い場合の保険（字幕が末尾の間に少し食い込む）
+        available = total_dur
+    total_w = sum(weights)
+    durs = [available * w / total_w for w in weights]
+    durs[-1] = available - sum(durs[:-1])  # 合計を厳密に合わせる
+    return durs
+
+
 def split_sentences(text):
     """文末（。！？）で文に分割する。"""
     parts, cur = [], ""
@@ -3820,11 +4000,8 @@ def split_sentences(text):
     return [p for p in (p.strip() for p in parts) if p]
 
 
-def make_scene_audio(chunks, out_wav, workdir, idx):
-    """チャンクごとに合成し、チャンク間に短い無音を挟んで1本のWAVにする。
-
-    戻り値: 各チャンクの音声秒数リスト（SRTの表示時間にそのまま使う）。
-    """
+def _make_scene_audio_voicevox(chunks, out_wav, workdir, idx):
+    """従来方式: チャンクごとにVOICEVOX合成し無音を挟んで結合する。"""
     silence = os.path.join(workdir, "chunk_silence.wav")
     if not os.path.exists(silence):
         run_cmd(["ffmpeg", "-y", "-f", "lavfi",
@@ -3834,8 +4011,8 @@ def make_scene_audio(chunks, out_wav, workdir, idx):
     n = 0
     for ci, chunk in enumerate(chunks):
         part = os.path.join(workdir, f"tts_{idx:04d}_{ci}.wav")
-        synthesize_tts(chunk.get("tts_text") or chunk.get("display_text", ""),
-                       part)
+        synthesize_voicevox(
+            chunk.get("tts_text") or chunk.get("display_text", ""), part)
         durations.append(audio_duration(part))
         inputs += ["-i", part]
         filt_parts.append(f"[{n}:a]aresample=48000,aformat=channel_layouts=mono[s{n}]")
@@ -3849,6 +4026,42 @@ def make_scene_audio(chunks, out_wav, workdir, idx):
     run_cmd(["ffmpeg", "-y", *inputs, "-filter_complex", filt,
              "-map", "[a]", "-ar", "48000", out_wav], label="シーン音声結合")
     return durations
+
+
+def make_scene_audio(chunks, out_wav, workdir, idx):
+    """シーン音声を作り、各チャンクの字幕表示秒数リストを返す。
+
+    通常は Gemini TTS（Puck）でシーン全文を1回合成し、実測尺を
+    チャンク文字数比で配分する。Gemini が全滅したシーンだけ
+    VOICEVOX（玄野武宏）のチャンク合成へフォールバックする。
+    """
+    global VOICEVOX_FALLBACK_USED
+    text = "".join(str(c.get("tts_text") or c.get("display_text") or "")
+                   for c in chunks).strip()
+    if text:
+        raw_wav = os.path.join(workdir, f"tts_gemini_{idx:04d}.wav")
+        try:
+            model = synthesize_gemini_tts(text, raw_wav)
+            run_cmd(["ffmpeg", "-y", "-i", raw_wav,
+                     "-ar", "48000", "-ac", "1", out_wav],
+                    label="Gemini TTS 音声変換")
+            total = audio_duration(out_wav)
+            log(f"シーン{idx + 1} 音声: Gemini TTS {model} / "
+                f"{GEMINI_TTS_VOICE} ({total:.2f}秒)")
+            return allocate_chunk_durations(chunks, total)
+        except Exception as e:  # noqa: BLE001
+            log(f"シーン{idx + 1} Gemini TTS 失敗のため VOICEVOX へ"
+                f"フォールバック: {str(e)[:160]}")
+    VOICEVOX_FALLBACK_USED = True
+    log(f"シーン{idx + 1} 音声: VOICEVOX 玄野武宏（フォールバック）")
+    return _make_scene_audio_voicevox(chunks, out_wav, workdir, idx)
+
+
+def current_speaker_label():
+    """history / クレジット用の話者名（実態に合わせる）。"""
+    if VOICEVOX_FALLBACK_USED:
+        return f"Gemini TTS {GEMINI_TTS_VOICE} / VOICEVOX:玄野武宏"
+    return f"Gemini TTS {GEMINI_TTS_VOICE}"
 
 
 
@@ -4319,9 +4532,10 @@ def upload_video(video_path, thumb_path, data):
 
 # ---------------------------------------------------------------- メイン
 def main():
-    global CUR_SPEAKER_ID, CUR_SPEAKER_NAME
+    global CUR_SPEAKER_ID
     log("=== auto-kaisetsu-youtube v8 開始 ===")
-    log(f"プライバシー設定: {VIDEO_PRIVACY} / 音声: VOICEVOX (speed {VV_SPEED})")
+    log(f"プライバシー設定: {VIDEO_PRIVACY} / 音声: Gemini TTS "
+        f"{GEMINI_TTS_VOICE}（失敗時 VOICEVOX 玄野武宏）")
 
     workdir = tempfile.mkdtemp(prefix="kaisetsu_")
     log(f"作業ディレクトリ: {workdir}")
@@ -4402,7 +4616,6 @@ def main():
                     sub_topic = cand[0]
             sp_name, sp_fallback = ANGLE_SPEAKERS[angle]
             CUR_SPEAKER_ID = voicevox_speaker_id(sp_name, sp_fallback)
-            CUR_SPEAKER_NAME = sp_name
             log(f"ストック生成 {i + 1}/{stock_request}: {angle} / "
                 f"悩みテーマ: {sub_topic}")
             new_data = generate_script(all_themes, angle, sub_topic,
@@ -4444,9 +4657,8 @@ def main():
         angle, sub_topic = choose_angle_topic(history)
         sp_name, sp_fallback = ANGLE_SPEAKERS[angle]
         CUR_SPEAKER_ID = voicevox_speaker_id(sp_name, sp_fallback)
-        CUR_SPEAKER_NAME = sp_name
         log(f"台本ストック生成: {angle} / 悩みテーマ: {sub_topic} / "
-            f"話者: {sp_name} (id={CUR_SPEAKER_ID})")
+            f"音声: Gemini TTS {GEMINI_TTS_VOICE} / フォールバック話者: {sp_name} (id={CUR_SPEAKER_ID})")
         new_data = generate_script(all_themes, angle, sub_topic,
                                    avoid_topics, avoid_intros)
         stock.append({
@@ -4467,15 +4679,15 @@ def main():
 
     sp_name, sp_fallback = ANGLE_SPEAKERS[angle]
     CUR_SPEAKER_ID = voicevox_speaker_id(sp_name, sp_fallback)
-    CUR_SPEAKER_NAME = sp_name
     log(f"今回の構成: {angle} / 悩みテーマ: {sub_topic} / "
-        f"話者: {sp_name} (id={CUR_SPEAKER_ID})")
+        f"音声: Gemini TTS {GEMINI_TTS_VOICE} / フォールバック話者: {sp_name} (id={CUR_SPEAKER_ID})")
     apply_theme(data.get("design", "clean_white"))
-    # 概要欄に古い話者クレジットが残っていたら除いてから付け直す
+    # 概要欄の古いVOICEVOXクレジットは除く。Gemini TTS合成なら
+    # クレジットは付けず、VOICEVOXフォールバックを使った場合のみ
+    # アップロード直前に付け直す（下記）。
     desc_lines = [ln for ln in data.get("description", "").splitlines()
                   if not ln.strip().startswith("音声: VOICEVOX")]
-    data["description"] = ("\n".join(desc_lines).rstrip()
-                           + f"\n\n音声: VOICEVOX:{sp_name}")
+    data["description"] = "\n".join(desc_lines).rstrip()
     scenes = data["scenes"]
     sections = data.get("sections") or []
     theme = data.get("theme", "")
@@ -4566,6 +4778,10 @@ def main():
     thumb_path = os.path.join(workdir, "thumbnail.png")
     thumb_pattern = render_thumbnail(data, thumb_path, workdir, history=history)
 
+    if VOICEVOX_FALLBACK_USED:
+        data["description"] = (data.get("description", "").rstrip()
+                               + "\n\n音声: VOICEVOX:玄野武宏")
+    log(f"音声合成方式: {current_speaker_label()}")
     video_id = upload_video(final_path, thumb_path, data)
     url = f"https://www.youtube.com/watch?v={video_id}"
     log(f"動画URL: {url} （プライバシー: {VIDEO_PRIVACY}）")
@@ -4582,7 +4798,7 @@ def main():
         "published_at": datetime.now(timezone.utc).isoformat(),
         "view_count": 0,
         "design": CUR_THEME,
-        "speaker": CUR_SPEAKER_NAME,
+        "speaker": current_speaker_label(),
         "thumb_pattern": thumb_pattern,
     })
     if stock_entry is not None:
