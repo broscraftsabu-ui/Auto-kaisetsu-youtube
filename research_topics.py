@@ -12,12 +12,17 @@ topics_queue.json に保存して番号付きリストを標準出力に表示�
 - history.json の過去テーマ・ストックテーマと既存キューと重複しないよう
   プロンプトで回避し、生成後にもタイトル重複を除去する。
 - 1カテゴリの生成に失敗しても、成功分は保存して続行する（部分保存）。
+- topic_profile（ユーザーの採用実績から学習した好み）があれば生成
+  プロンプトに注入し（目安7割は傾向に合う企画、3割は探索）、生成結果は
+  好みスコアの高い順に並べ替えてから番号を振る。
 """
 import json
 import os
 import sys
 import time
 from datetime import datetime, timezone
+
+import topic_profile
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 QUEUE_PATH = os.path.join(BASE, "topics_queue.json")
@@ -70,6 +75,8 @@ PROMPT = """あなたはYouTube「人の心理・脳のバグ」解説チャン�
 - ありきたりな一般論タイトルは禁止。逆説・極端な数値・比較で引くこと
 - 以下と重複するテーマ・タイトルは絶対に避けること:
 {avoid}
+
+{profile}
 
 # 出力形式（JSONのみ。前置き不要）
 {{"topics": [
@@ -135,6 +142,12 @@ def main():
     avoid_titles += [t.get("title", "") for t in topics]
     seen = {t.strip() for t in avoid_titles if t and t.strip()}
     next_id = max([int(t.get("id") or 0) for t in topics], default=0) + 1
+    # 好み学習プロファイル（rules＋採用例）をプロンプトへ注入する
+    profile_block = topic_profile.profile_prompt_block(queue)
+    if profile_block:
+        print("topic_profile を生成プロンプトに注入します"
+              f"（rules {len(queue['topic_profile']['rules'])}件）",
+              file=sys.stderr)
 
     new_topics = []
     for category, guide, total in CATEGORIES:
@@ -142,29 +155,45 @@ def main():
             count = min(20, total - chunk_start)
             avoid = "\n".join(f"- {t}" for t in sorted(seen)[-120:]) or "（なし）"
             prompt = PROMPT.format(category=category, category_guide=guide,
-                                   count=count, avoid=avoid)
+                                   count=count, avoid=avoid,
+                                   profile=profile_block)
             try:
                 data = gemini_json(client, prompt)
             except Exception as e:  # noqa: BLE001
                 print(f"警告: {category} の生成に失敗（スキップ）: {e}",
                       file=sys.stderr)
                 continue
-            got = 0
+            # 好みスコアの高い順に並べ替えてから番号を振る
+            # （若い番号ほどユーザーの好みに近い企画になる）
+            candidates = []
             for item in data.get("topics") or []:
                 title = str(item.get("title") or "").strip()[:30]
                 if not title or title in seen:
                     continue
                 seen.add(title)
                 sub = str(item.get("sub_topic") or "").strip()
-                topic = {
-                    "id": next_id,
-                    "label": f"#{next_id:03d}",
+                cand = {
                     "title": title,
                     "hook_data": str(item.get("hook_data") or "").strip(),
                     "visual_idea": str(item.get("visual_idea") or "").strip(),
                     "category": category,
                     "sub_topic": sub if sub in SUB_TOPICS else "集中力",
+                }
+                cand["_score"] = topic_profile.score_topic(cand, queue)
+                candidates.append(cand)
+            candidates.sort(key=lambda c: -c["_score"])
+            got = 0
+            for cand in candidates:
+                topic = {
+                    "id": next_id,
+                    "label": f"#{next_id:03d}",
+                    "title": cand["title"],
+                    "hook_data": cand["hook_data"],
+                    "visual_idea": cand["visual_idea"],
+                    "category": category,
+                    "sub_topic": cand["sub_topic"],
                     "status": "pending",
+                    "preference_score": cand["_score"],
                 }
                 next_id += 1
                 topics.append(topic)

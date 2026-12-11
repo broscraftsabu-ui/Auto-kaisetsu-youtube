@@ -1003,5 +1003,433 @@
       "sub_topic": "やる気",
       "status": "pending"
     }
-  ]
+  ],
+  "topic_profile": {
+    "selection_history": [
+      {
+        "id": 1,
+        "label": "#001",
+        "title": "頑張る人ほど作業が遅くなる理由",
+        "category": "逆説データ型",
+        "sub_topic": "やる気",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 2,
+        "label": "#002",
+        "title": "目標を宣言すると達成率が下がる罠",
+        "category": "逆説データ型",
+        "sub_topic": "三日坊主",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 3,
+        "label": "#003",
+        "title": "朝型を真似る夜型が一番損をする",
+        "category": "逆説データ型",
+        "sub_topic": "朝起きられない",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 4,
+        "label": "#004",
+        "title": "やる気が出てから始めると一生始まらない",
+        "category": "逆説データ型",
+        "sub_topic": "先延ばし",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 5,
+        "label": "#005",
+        "title": "褒められるほど挑戦しなくなる心理",
+        "category": "逆説データ型",
+        "sub_topic": "完璧主義",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 6,
+        "label": "#006",
+        "title": "マルチタスクのつもりが全部遅くなる",
+        "category": "逆説データ型",
+        "sub_topic": "集中力",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 7,
+        "label": "#007",
+        "title": "自信がある人ほどミスに気づけない",
+        "category": "逆説データ型",
+        "sub_topic": "完璧主義",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 8,
+        "label": "#008",
+        "title": "決断を先送りするほど選択肢が悪くなる",
+        "category": "逆説データ型",
+        "sub_topic": "決断疲れ",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 9,
+        "label": "#009",
+        "title": "毎日スマホ3時間で人生何年消えるか",
+        "category": "人生・時間シミュレーション型",
+        "sub_topic": "スマホ依存",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 10,
+        "label": "#010",
+        "title": "1日5分の復習で1年後に何が起きるか",
+        "category": "人生・時間シミュレーション型",
+        "sub_topic": "三日坊主",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 11,
+        "label": "#011",
+        "title": "睡眠を1時間削ると何日分損するか",
+        "category": "人生・時間シミュレーション型",
+        "sub_topic": "集中力",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 12,
+        "label": "#012",
+        "title": "三日坊主を100回繰り返すとどうなるか",
+        "category": "人生・時間シミュレーション型",
+        "sub_topic": "三日坊主",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 13,
+        "label": "#013",
+        "title": "スマホを寝室に置かないと何時間増えるか",
+        "category": "人生・時間シミュレーション型",
+        "sub_topic": "スマホ依存",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 17,
+        "label": "#017",
+        "title": "上位5%は朝に何をしているのか",
+        "category": "上位層vs一般層比較型",
+        "sub_topic": "朝起きられない",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 18,
+        "label": "#018",
+        "title": "できる人ほど「やらないこと」が多い",
+        "category": "上位層vs一般層比較型",
+        "sub_topic": "決断疲れ",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 19,
+        "label": "#019",
+        "title": "できる人ほど休憩を先に決めている",
+        "category": "上位層vs一般層比較型",
+        "sub_topic": "集中力",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 20,
+        "label": "#020",
+        "title": "上位層のノートはなぜ汚いのか",
+        "category": "上位層vs一般層比較型",
+        "sub_topic": "完璧主義",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 21,
+        "label": "#021",
+        "title": "上位層の集中力は環境で作られている",
+        "category": "上位層vs一般層比較型",
+        "sub_topic": "集中力",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 25,
+        "label": "#025",
+        "title": "選択を迫られると脳は固まる仕組み",
+        "category": "脳のバグ・心理実験型",
+        "sub_topic": "決断疲れ",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 26,
+        "label": "#026",
+        "title": "人は損失を利益の2倍大きく感じる",
+        "category": "脳のバグ・心理実験型",
+        "sub_topic": "決断疲れ",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 27,
+        "label": "#027",
+        "title": "人は自分の未来を他人だと思っている",
+        "category": "脳のバグ・心理実験型",
+        "sub_topic": "先延ばし",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 28,
+        "label": "#028",
+        "title": "記憶は思い出すたびに書き換わる",
+        "category": "脳のバグ・心理実験型",
+        "sub_topic": "集中力",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 29,
+        "label": "#029",
+        "title": "脳は「できそう」と思うと本当に動く",
+        "category": "脳のバグ・心理実験型",
+        "sub_topic": "やる気",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 30,
+        "label": "#030",
+        "title": "完璧主義の脳は失敗を何倍に感じるか",
+        "category": "脳のバグ・心理実験型",
+        "sub_topic": "完璧主義",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 33,
+        "label": "#033",
+        "title": "5分の散歩でアイデアが出やすくなる理由",
+        "category": "即効5分ハック検証型",
+        "sub_topic": "集中力",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 34,
+        "label": "#034",
+        "title": "寝る前5分の振り返りで翌日が変わる",
+        "category": "即効5分ハック検証型",
+        "sub_topic": "三日坊主",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 35,
+        "label": "#035",
+        "title": "5分でできる「明日の準備」の威力",
+        "category": "即効5分ハック検証型",
+        "sub_topic": "朝起きられない",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 36,
+        "label": "#036",
+        "title": "作業前に5分だけ全体を眺める効果",
+        "category": "即効5分ハック検証型",
+        "sub_topic": "完璧主義",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      },
+      {
+        "id": 37,
+        "label": "#037",
+        "title": "5分で書く「やらないことリスト」",
+        "category": "即効5分ハック検証型",
+        "sub_topic": "決断疲れ",
+        "action": "approved",
+        "at": "2026-12-11T08:18:25.905Z",
+        "round": "first"
+      }
+    ],
+    "rules": [
+      "逆説が一番刺さる: 初回選定で逆説データ型の採用率が最高（8/20本=40%、他ジャンルは25〜30%）。「頑張る人ほど作業が遅くなる」「褒められるほど挑戦しなくなる」のような常識の裏返しを優先する",
+      "「〜ほど〜になる」型が強い: 採用29本中6本がこの型（頑張る人ほど／褒められるほど／自信がある人ほど／決断を先送りするほど／できる人ほど×2）。努力・善意・能力が裏目に出る構図にする",
+      "具体的な数値・換算をタイトルに入れる: 採用29本中11本に数字入り（スマホ3時間で人生何年／睡眠1時間で何日分／三日坊主100回／損失は利益の2倍／上位5%）。人生・時間型の採用5本は全て数値換算型",
+      "損失・変化を疑問形で問う: 採用8本が「〜か／〜のか」で終わり、うち多くが何年・何日・何時間・何倍・どうなるかと損得の大きさを問う形。結論を言い切るより「どれだけ損するか」を想像させる",
+      "主語は「人」「できる人」「上位層」「脳」: 採用10本に人/脳が入り、身近な自分の行動（目標宣言・マルチタスク・スマホを寝室に置く・ノートの書き方・休憩の決め方）に置き換えられる題材が多い。抽象論より日常あるあるの行動を題材にする",
+      "悩みテーマは集中力・完璧主義・決断疲れが中心: 採用29本の内訳は集中力6・完璧主義5・決断疲れ5で過半数（55%）。やる気・先延ばし・スマホ依存は各2本と少なめなので、これらは逆説や数値換算など強い切り口があるときだけ出す",
+      "即効ハックは「5分＋具体行動＋結果」の形: 即効5分型の採用5本は全てこの型（5分の散歩でアイデア／寝る前5分の振り返りで翌日が変わる）。行動と得られる結果をタイトルで言い切る",
+      "タイトルは短く結果が単体で分かる: 採用タイトル平均16.6字。「具体的な題材＋意外な結果/問い」が一目で分かる形にし、一般論・抽象語だけのタイトルは避ける"
+    ],
+    "stats": {
+      "updated_at": "2026-12-11T08:22:38.932132+00:00",
+      "total_in_queue": 100,
+      "approved_or_done": 29,
+      "selection_events": 29,
+      "by_category": {
+        "逆説データ型": {
+          "approved": 8,
+          "pending": 0,
+          "done": 0,
+          "total_in_queue": 8,
+          "first_round_presented": 20,
+          "first_round_selected": 8,
+          "first_round_rate": 0.4
+        },
+        "人生・時間シミュレーション型": {
+          "approved": 5,
+          "pending": 3,
+          "done": 0,
+          "total_in_queue": 8,
+          "first_round_presented": 20,
+          "first_round_selected": 5,
+          "first_round_rate": 0.25
+        },
+        "上位層vs一般層比較型": {
+          "approved": 5,
+          "pending": 3,
+          "done": 0,
+          "total_in_queue": 8,
+          "first_round_presented": 20,
+          "first_round_selected": 5,
+          "first_round_rate": 0.25
+        },
+        "脳のバグ・心理実験型": {
+          "approved": 6,
+          "pending": 2,
+          "done": 0,
+          "total_in_queue": 8,
+          "first_round_presented": 20,
+          "first_round_selected": 6,
+          "first_round_rate": 0.3
+        },
+        "即効5分ハック検証型": {
+          "approved": 5,
+          "pending": 3,
+          "done": 0,
+          "total_in_queue": 8,
+          "first_round_presented": 20,
+          "first_round_selected": 5,
+          "first_round_rate": 0.25
+        },
+        "オールジャンル": {
+          "approved": 0,
+          "pending": 60,
+          "done": 0,
+          "total_in_queue": 60,
+          "first_round_presented": null,
+          "first_round_selected": null,
+          "first_round_rate": null
+        }
+      },
+      "by_sub_topic": {
+        "やる気": {
+          "approved": 2,
+          "pending": 14,
+          "done": 0,
+          "total_in_queue": 16,
+          "share_of_approved": 0.069
+        },
+        "三日坊主": {
+          "approved": 4,
+          "pending": 7,
+          "done": 0,
+          "total_in_queue": 11,
+          "share_of_approved": 0.138
+        },
+        "朝起きられない": {
+          "approved": 3,
+          "pending": 4,
+          "done": 0,
+          "total_in_queue": 7,
+          "share_of_approved": 0.103
+        },
+        "先延ばし": {
+          "approved": 2,
+          "pending": 8,
+          "done": 0,
+          "total_in_queue": 10,
+          "share_of_approved": 0.069
+        },
+        "完璧主義": {
+          "approved": 5,
+          "pending": 4,
+          "done": 0,
+          "total_in_queue": 9,
+          "share_of_approved": 0.172
+        },
+        "集中力": {
+          "approved": 6,
+          "pending": 21,
+          "done": 0,
+          "total_in_queue": 27,
+          "share_of_approved": 0.207
+        },
+        "決断疲れ": {
+          "approved": 5,
+          "pending": 7,
+          "done": 0,
+          "total_in_queue": 12,
+          "share_of_approved": 0.172
+        },
+        "スマホ依存": {
+          "approved": 2,
+          "pending": 6,
+          "done": 0,
+          "total_in_queue": 8,
+          "share_of_approved": 0.069
+        }
+      },
+      "note": "pendingは未選定を含む（却下ではない）。カテゴリ採用率は初回選定（各20本提示）ベースのfirst_round_rateを見ること。オールジャンルは初回未提示。"
+    },
+    "rules_updated_at": "2026-12-11T17:21:00+09:00",
+    "note": "rulesは採用傾向の分析結果（Museが更新）。selection_history/statsは採用のたびに自動更新。",
+    "rules_basis": "初回選定2026-12-11: 旧構成5ジャンル×20本=100本から29本採用。カテゴリ採用率は提示20本ベース。sub_topicは採用内訳の構成比（提示側の内訳が不明なため率ではない）。オールジャンル60本は未提示のため分析対象外。"
+  }
 }

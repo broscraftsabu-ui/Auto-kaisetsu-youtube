@@ -11,12 +11,16 @@
 - 範囲（1-20 / 1〜20 / 1..20）、カンマ・読点・空白区切りに対応。
 - 存在しない番号は警告してスキップする（処理は続行）。
 - status は approved / pending / done のいずれか（既定 approved）。
+- 変更分は topic_profile.selection_history に自動記録され stats も
+  更新される（好み学習用。rules の再抽出は Muse が後で行う）。
 """
 import json
 import os
 import re
 import subprocess
 import sys
+
+import topic_profile
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 QUEUE_PATH = os.path.join(BASE, "topics_queue.json")
@@ -89,6 +93,11 @@ def main(argv):
         if topic.get("status") != status:
             topic["status"] = status
             changed.append(topic)
+    if changed:
+        # 好み学習: 採用/取り消しを selection_history に記録し stats 更新
+        action = {"approved": "approved", "pending": "unapproved",
+                  "done": "done"}[status]
+        topic_profile.record_selection(queue, changed, action=action)
     with open(QUEUE_PATH, "w", encoding="utf-8") as f:
         json.dump(queue, f, ensure_ascii=False, indent=2)
     for t in changed:
