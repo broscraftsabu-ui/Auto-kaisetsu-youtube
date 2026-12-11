@@ -77,6 +77,9 @@ SENTENCE_PAUSE = 0.15    # 文と文の間の無音（秒）
 CHUNK_PAUSE = 0.13       # 字幕チャンク間の無音（秒）
 CARD_SECONDS = 1.5
 BGM_VOLUME = 0.19
+# 独自ブランド要素（2026-12-11 ユーザー指示）
+BRAND_INTRO_PHRASE = "さあ、あなたの脳のバグを仕組みで書き換えましょう。"
+BRAND_ENDING_PHRASE = "気合や根性は不要。脳の仕組みを味方につけて勝ちましょう。"
 
 # 構成ローテーション（動画ごとに必ず切り替える）
 ANGLES = ["quiz_mystery", "what_if_sim", "myth_buster"]
@@ -407,8 +410,251 @@ def draw_brain_icon(draw, cx, cy, r):
                      fill=dark, width=max(2, int(r * 0.06)))
 
 
+# ---------------------------------------------------------------- 独自ブランド要素
+def draw_character_marks(draw, head_cx, head_cy, r, character, ink, t=0.0,
+                         face=None):
+    """看板キャラのトレードマークを頭に描く。
+
+    hack=ハック博士（アンテナ＋光る電球＋メガネ）/
+    dara=ダラけ君（汗＋困り眉、笑顔時はキラキラ）。
+    """
+    if character == "hack":
+        # アンテナ＋電球（明滅）
+        top_y = head_cy - r
+        draw.line([head_cx, top_y, head_cx, top_y - r * 0.55],
+                  fill=ink, width=max(4, int(r * 0.14)))
+        br = r * 0.34 * (1 + 0.08 * math.sin(t * 5.0))
+        by = top_y - r * 0.55 - br * 0.8
+        for k in range(8):
+            ang = 2 * math.pi * k / 8 + 0.4
+            draw.line([(head_cx + (br + 4) * math.cos(ang),
+                        by + (br + 4) * math.sin(ang)),
+                       (head_cx + (br + r * 0.22) * math.cos(ang),
+                        by + (br + r * 0.22) * math.sin(ang))],
+                      fill=GOLD, width=max(3, int(r * 0.10)))
+        draw.ellipse([head_cx - br, by - br, head_cx + br, by + br],
+                     fill=(250, 204, 21), outline=ink,
+                     width=max(3, int(r * 0.09)))
+        # メガネ
+        ex, ey, gr = r * 0.37, head_cy - r * 0.10, r * 0.34
+        for s in (-1, 1):
+            bx = head_cx + s * ex
+            draw.ellipse([bx - gr, ey - gr * 0.85, bx + gr, ey + gr * 0.85],
+                         outline=ink, width=max(3, int(r * 0.10)))
+        draw.line([head_cx - ex + gr, ey, head_cx + ex - gr, ey],
+                  fill=ink, width=max(3, int(r * 0.10)))
+    elif character == "dara":
+        if face == "happy":
+            # キラキラ（解決後の笑顔）
+            for k, (dx, dy) in enumerate(((-1.25, -0.9), (1.25, -0.9),
+                                          (-1.45, 0.1), (1.45, 0.1))):
+                px = head_cx + dx * r
+                py = head_cy + dy * r + math.sin(t * 4 + k) * r * 0.08
+                s = r * 0.20
+                draw.line([px - s, py, px + s, py], fill=GOLD,
+                          width=max(3, int(r * 0.09)))
+                draw.line([px, py - s, px, py + s], fill=GOLD,
+                          width=max(3, int(r * 0.09)))
+        else:
+            # 困り眉＋汗
+            ex, ey = r * 0.37, head_cy - r * 0.10
+            for s in (-1, 1):
+                bx = head_cx + s * ex
+                draw.line([bx - s * r * 0.30, ey - r * 0.52,
+                           bx + s * r * 0.28, ey - r * 0.34],
+                          fill=ink, width=max(3, int(r * 0.11)))
+            for s in (-1, 1):
+                sx = head_cx + s * r * 1.22
+                sy = head_cy - r * 0.35 + ((t * 0.7 + (0.5 if s > 0 else 0))
+                                           % 1.0) * r * 0.7
+                sr = r * 0.20
+                draw.polygon([(sx, sy - sr * 1.5),
+                              (sx - sr * 0.8, sy + sr * 0.4),
+                              (sx + sr * 0.8, sy + sr * 0.4)],
+                             fill=(56, 189, 248))
+                draw.ellipse([sx - sr * 0.8, sy, sx + sr * 0.8,
+                              sy + sr * 1.4], fill=(56, 189, 248))
+
+
+def draw_channel_badge(draw, cx, cy, r):
+    """円形シンボルバッジ「脳×稲妻」を描く（サムネ右上固定）。"""
+    draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(13, 27, 62),
+                 outline=(255, 255, 255), width=max(4, int(r * 0.09)))
+    draw.ellipse([cx - r * 0.86, cy - r * 0.86, cx + r * 0.86,
+                  cy + r * 0.86], outline=(250, 204, 21),
+                 width=max(2, int(r * 0.045)))
+    draw_brain_icon(draw, cx - r * 0.18, cy, r * 0.52)
+    # 稲妻
+    bx, by, s = cx + r * 0.38, cy, r
+    draw.polygon([(bx + s * 0.10, by - s * 0.62), (bx - s * 0.34, by + s * 0.10),
+                  (bx - s * 0.02, by + s * 0.10), (bx - s * 0.14, by + s * 0.62),
+                  (bx + s * 0.36, by - s * 0.14), (bx + s * 0.02, by - s * 0.14)],
+                 fill=(250, 204, 21), outline=(13, 27, 62))
+
+
+def _brand_scene(heading, chunks, section, visual_type="mystery_reveal",
+                 diagram_type="text", statement="", se_type="pop",
+                 action="point", pose="idea", motif="brain", **extra):
+    scene = {
+        "heading": heading, "visual_type": visual_type,
+        "diagram_type": diagram_type, "statement": statement,
+        "se_type": se_type, "action": action, "pose": pose,
+        "prop": "bulb" if pose == "idea" else "none", "motif": motif,
+        "section": section, "brand": True,
+        "chunks": [{"display_text": d, "tts_text": t} for d, t in chunks],
+    }
+    scene.update(extra)
+    scene["display_text"] = "".join(d for d, _ in chunks)
+    scene["tts_text"] = "".join(t for _, t in chunks)
+    return scene
+
+
+def insert_brand_scenes(data):
+    """決めフレーズ2箇所と処方箋コーナーを制作時に自動挿入する。
+
+    承認済みstockの内容自体は書き換えず、制作用シーン列のコピーに
+    挿入する。既に含まれていれば重複挿入しない。
+    """
+    scenes = [dict(s) for s in (data.get("scenes") or [])]
+    if not scenes:
+        return scenes
+    all_text = "".join(str(s.get("display_text") or "") for s in scenes)
+    motif = data.get("motif") or "brain"
+    last_section = max(int(s.get("section", 0) or 0) for s in scenes)
+
+    # 1) 導入フックの後（第1部の直後）に合図フレーズ
+    if BRAND_INTRO_PHRASE not in all_text:
+        intro_idx = [i for i, s in enumerate(scenes)
+                     if int(s.get("section", 0) or 0) == 0]
+        pos = (intro_idx[-1] + 1) if intro_idx else min(4, len(scenes))
+        scenes.insert(pos, _brand_scene(
+            "脳のバグを書き換える",
+            [("さあ、あなたの脳のバグを", "さあ、あなたののうのバグを"),
+             ("仕組みで書き換えましょう。", "しくみでかきかえましょう。")],
+            section=0, statement="脳のバグを仕組みで書き換える",
+            se_type="idea", action="point", pose="idea", motif="brain"))
+
+    # 2) 終盤（最終シーンの直前）に処方箋コーナー
+    has_corner = any(s.get("visual_type") == "prescription"
+                     or "脳内ハック処方箋" in str(s.get("heading") or "")
+                     for s in scenes)
+    if not has_corner:
+        symptom = str(data.get("symptom") or data.get("theme")
+                      or data.get("sub_topic") or "集中できない悩み")
+        prescription = str(data.get("prescription") or "")
+        if not prescription:
+            tail = [s for s in scenes
+                    if int(s.get("section", 0) or 0) == last_section]
+            steps = []
+            for s in tail:
+                for it in (s.get("items") or []):
+                    if str(it).strip():
+                        steps.append(str(it).strip())
+            if steps:
+                prescription = "・".join(steps[:3])
+            else:
+                heads = [str(s.get("heading") or "") for s in tail
+                         if str(s.get("heading") or "")]
+                prescription = "・".join(heads[-4:-1]) if len(heads) >= 4 \
+                    else (heads[-1] if heads else "5分だけ環境を変える")
+        scenes.insert(max(len(scenes) - 1, 0), _brand_scene(
+            "今日の脳内ハック処方箋",
+            [("今日の脳内ハック処方箋です。",
+              "きょうののうないハックしょほうせんです。"),
+             ("症状と、5分でできる", "しょうじょうと、ごふんでできる"),
+             ("処方薬はこちらです。", "しょほうやくはこちらです。")],
+            section=last_section, visual_type="prescription",
+            diagram_type="prescription", se_type="prescription",
+            action="celebrate", pose="happy", motif=motif,
+            symptom=symptom, prescription=prescription))
+
+    # 3) エンディング締めフレーズ（最後）
+    if BRAND_ENDING_PHRASE not in all_text:
+        scenes.append(_brand_scene(
+            "気合や根性は不要",
+            [("気合や根性は不要。", "きあいやこんじょうはふよう。"),
+             ("脳の仕組みを味方につけて", "のうのしくみをみかたにつけて"),
+             ("勝ちましょう。", "かちましょう。")],
+            section=last_section,
+            statement="脳の仕組みを味方につけて勝つ",
+            se_type="idea", action="celebrate", pose="happy", motif="brain"))
+    return scenes
+
+
+def _comp_prescription(img, draw, scene, index, t):
+    """名物コーナー『今日の脳内ハック処方箋』のカルテ風ビジュアル。"""
+    from PIL import Image, ImageDraw
+    # 両キャラ（カード左右の端ゾーン）
+    draw_stick_anim(draw, 185, 838, 330, "point", t, flip=1,
+                    character="hack", face="normal")
+    draw_stick_anim(draw, WIDTH - 185, 838, 330, "celebrate", t, flip=-1,
+                    character="dara", face="happy")
+    # 処方箋カード
+    x0, y0, x1, y1 = 380, 215, WIDTH - 380, 838
+    _record_figure((x0, y0, x1, y1), "prescription_card")
+    draw.rounded_rectangle([x0 + 10, y0 + 12, x1 + 10, y1 + 12], radius=36,
+                           fill=(148, 163, 184))
+    draw.rounded_rectangle([x0, y0, x1, y1], radius=36,
+                           fill=(255, 255, 255), outline=(13, 27, 62),
+                           width=9)
+    # ヘッダー帯＋十字マーク
+    draw.rounded_rectangle([x0, y0, x1, y0 + 118], radius=36,
+                           fill=(13, 27, 62))
+    draw.rectangle([x0, y0 + 70, x1, y0 + 118], fill=(13, 27, 62))
+    cxm, cym = x0 + 78, y0 + 59
+    draw.rectangle([cxm - 14, cym - 36, cxm + 14, cym + 36],
+                   fill=(250, 204, 21))
+    draw.rectangle([cxm - 36, cym - 14, cxm + 36, cym + 14],
+                   fill=(250, 204, 21))
+    draw_text_safe(draw, "今日の脳内ハック処方箋",
+                   (x0 + 140, y0 + 14, x1 - 50, y0 + 104),
+                   (255, 255, 255), 72, align="left",
+                   min_size=HEADING_MIN_SIZE, kind="heading")
+    # カルテの罫線
+    for ly in range(y0 + 210, y1 - 40, 92):
+        draw.line([x0 + 56, ly, x1 - 56, ly], fill=(203, 213, 225),
+                  width=3)
+    # 症状
+    draw_text_safe(draw, "症状", (x0 + 56, y0 + 138, x0 + 260, y0 + 206),
+                   (220, 38, 38), 60, align="left",
+                   min_size=POINT_MIN_SIZE, kind="point")
+    draw_text_safe(draw, str(scene.get("symptom") or ""),
+                   (x0 + 56, y0 + 210, x1 - 56, y0 + 330),
+                   (17, 24, 39), 62, align="left", max_lines=2,
+                   min_size=POINT_MIN_SIZE, kind="point")
+    # 処方薬（スタンプと重ならないよう右側を空ける）
+    draw_text_safe(draw, "処方薬（5分）",
+                   (x0 + 56, y0 + 348, x0 + 560, y0 + 416),
+                   (22, 101, 52), 60, align="left",
+                   min_size=POINT_MIN_SIZE, kind="point")
+    draw_text_safe(draw, str(scene.get("prescription") or ""),
+                   (x0 + 56, y0 + 420, x1 - 430, y1 - 36),
+                   (17, 24, 39), 62, align="left", max_lines=3,
+                   min_size=POINT_MIN_SIZE, kind="point")
+    # 赤い丸スタンプ「ハック完了！」（傾き付き、右下）
+    pop = _ease_out(min(max(t - 0.5, 0) / 0.4, 1.0))
+    if pop > 0.3:
+        sr = int(150 * pop)
+        layer = Image.new("RGBA", (sr * 2 + 40, sr * 2 + 40), (0, 0, 0, 0))
+        ld = ImageDraw.Draw(layer, "RGBA")
+        c = sr + 20
+        ld.ellipse([c - sr, c - sr, c + sr, c + sr],
+                   outline=(220, 38, 38, 235), width=max(8, sr // 11))
+        ld.ellipse([c - sr * 0.84, c - sr * 0.84, c + sr * 0.84,
+                    c + sr * 0.84], outline=(220, 38, 38, 200),
+                   width=max(3, sr // 30))
+        f = get_font(max(28, int(sr * 0.42)), "black")
+        for j, line in enumerate(("ハック", "完了！")):
+            bbox = ld.textbbox((0, 0), line, font=f)
+            ld.text((c - (bbox[2] - bbox[0]) / 2 - bbox[0],
+                     c + (j - 0.5) * sr * 0.52 - (bbox[3] - bbox[1]) / 2
+                     - bbox[1]), line, font=f, fill=(220, 38, 38, 235))
+        layer = layer.rotate(12, resample=Image.BICUBIC, expand=False)
+        img.alpha_composite(layer, (int(x1 - sr * 2 - 30),
+                                    int(y1 - sr * 2 - 24)))
+
 def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False,
-               ink=None, head=None):
+               ink=None, head=None, character=None):
     """棒人間を描く。cx=中心x, top=頭のてっぺん, h=全高。"""
     if pose not in POSES:
         pose = "explain"
@@ -587,6 +833,8 @@ def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False,
                   head_cy + r * 0.66], start=0, end=180, fill=ink,
                  width=max(3, int(lw * 0.7)))
 
+    draw_character_marks(draw, cx, head_cy, r, character, ink,
+                         face="happy" if pose == "happy" else None)
     # 小道具
     if prop == "magnifier":
         gx, gy = cx + m * arm * 0.95, sh_y + arm * 0.30
@@ -818,7 +1066,7 @@ def _draw_face(draw, cx, cy, r, face, ink, t, look_dx=0, look_dy=0):
 
 
 def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
-                    head=None, face=None):
+                    head=None, face=None, character=None):
     """関節のある棒人間を action に合わせてアニメーション描画する。
 
     cx=中心x, ground=地面y, h=全高, t=シーン開始からの秒数。
@@ -873,10 +1121,13 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
     else:  # idle / sit_think
         bob = math.sin(t * 2.4) * h * 0.008
 
+    if character == "dara" and face != "happy":
+        lean += h * 0.045  # 猫背
+        head_tilt += h * 0.025
     # 占有範囲を記録（テキストゾーンとの重なり検証用）。
     # 本体＋腕は概ね cx±0.42h / ground-1.20h〜ground に収まる。
     fx0, fx1 = cx - h * 0.42, cx + h * 0.42
-    fy0 = ground - h * 1.20
+    fy0 = ground - h * (1.34 if character == "hack" else 1.20)
     if action == "write":  # 机が前方へ伸びる
         if m > 0:
             fx1 = cx + h * 0.62
@@ -1050,6 +1301,8 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
     face_ink = (17, 24, 39) if lum > 140 else (255, 255, 255)
     _draw_face(draw, head_cx, head_cy, r, face, face_ink, t,
                look_dx=m * r * 0.08, look_dy=look_dy)
+    draw_character_marks(draw, head_cx, head_cy, r, character, face_ink,
+                         t=t, face=face)
 
     # --- 小道具・エフェクト ---
     if extra == "confetti":
@@ -2489,6 +2742,8 @@ def scene_composition(scene, index):
     """シーンの構図を決める: comic(A) / split(B) / giant(C)。"""
     vtype = (scene.get("visual_type") or "mystery_reveal").lower()
     dtype = (scene.get("diagram_type") or "").lower()
+    if vtype == "prescription":
+        return "prescription"
     if vtype == "ab_comparison":
         return "split"
     if vtype in ("animated_chart", "isometric_3d", "cross_section",
@@ -2571,8 +2826,17 @@ def _comp_comic(img, draw, scene, index, t):
     face = _POSE_TO_FACE.get(scene.get("pose", "explain"), "normal")
     if action in ("celebrate", "surprise", "tired", "question"):
         face = None
-    draw_stick_anim(draw, stick_cx, ground, 470, action, t,
-                    flip=-1 if mirror else 1, face=face)
+    # 看板キャラ2人組: ダラけ君（悩み役）＋ハック博士（解説役）
+    if mirror:
+        dara_cx, hack_cx = stick_cx + 130, stick_cx - 150
+    else:
+        dara_cx, hack_cx = stick_cx - 130, stick_cx + 150
+    draw_stick_anim(draw, dara_cx, ground, 400, action, t,
+                    flip=-1 if mirror else 1, face=face, character="dara")
+    draw_stick_anim(draw, hack_cx, ground, 400,
+                    "point" if index % 2 == 0 else "idle", t,
+                    flip=-1 if mirror else 1, face="normal",
+                    character="hack")
     # 吹き出し（モチーフ上部のテキスト専用ゾーン）
     bubble = str(scene.get("inner_text") or scene.get("surface_text") or "")
     if not bubble and scene.get("points"):
@@ -2633,10 +2897,11 @@ def _comp_split(img, draw, scene, index, t):
         sface = None if action in ("celebrate", "surprise", "tired",
                                    "question") else \
             _POSE_TO_FACE.get(pose, "normal")
-        draw_stick_anim(draw, x_off + WIDTH // 4, 575, 220, action, t,
+        draw_stick_anim(draw, x_off + WIDTH // 4, 575, 205, action, t,
                         flip=1 if key == "a" else -1,
                         ink=(255, 255, 255), head=(255, 255, 255),
-                        face=sface)
+                        face=sface,
+                        character="dara" if key == "a" else "hack")
         y = 595
         for j, pt in enumerate(points):
             p = _ease_out(min(max(t - 0.4 - j * 0.55, 0) / 0.45, 1.0))
@@ -2776,9 +3041,18 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
         # iso / timeline / map 等は既存図解を中央ゾーンで（白枠なし）
         draw_diagram(img, draw, scene, box, workdir, theme)
     # 棒人間ツッコミ（端ゾーンから指差し。占有は中央ゾーンと交差しない）
-    draw_stick_anim(draw, stick_cx, 838, 340, "point", t,
+    if mirror:
+        hack_cx, dara_cx = WIDTH - 325, WIDTH - 155
+    else:
+        hack_cx, dara_cx = 325, 155
+    draw_stick_anim(draw, dara_cx, 838, 235, infer_action(scene), t,
                     flip=-1 if mirror else 1,
-                    face=_POSE_TO_FACE.get(scene.get("pose", "point"), "normal"))
+                    face=_POSE_TO_FACE.get(scene.get("pose", "point"),
+                                           "normal"),
+                    character="dara")
+    draw_stick_anim(draw, hack_cx, 838, 235, "point", t,
+                    flip=-1 if mirror else 1, face="normal",
+                    character="hack")
     _emphasis_stamp(img, draw, scene, WIDTH // 2, 886, t)
 
 def draw_header(draw, scene, section_title, index, total, dx=0):
@@ -2990,14 +3264,14 @@ def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
         _thumb_text_box(draw, (66, 194, 346, 252), "思い込み", WHITE_C,
                         max_size=52, shadow=False)
         draw_stick_anim(draw, 240, 548, 240, "tired", 0.6,
-                        ink=(17, 24, 39), head=WHITE_C)
+                        ink=(17, 24, 39), head=WHITE_C, character="dara")
         draw.rounded_rectangle([924, 188, 1224, 258], radius=18, fill=RED_C,
                                outline=(255, 255, 255), width=5)
         _thumb_text_box(draw, (934, 194, 1214, 252), "心理の真実", WHITE_C,
                         max_size=52, shadow=False)
         draw.ellipse([900, 264, 1172, 536], outline=RED_C, width=12)
         draw_stick_anim(draw, 1036, 548, 240, "point", 0.4, flip=-1,
-                        ink=(17, 24, 39), head=WHITE_C)
+                        ink=(17, 24, 39), head=WHITE_C, character="hack")
         # VSバッジ（モチーフ上部に重ねる）
         draw.ellipse([W // 2 - 62, 196, W // 2 + 62, 320], fill=RED_C,
                      outline=WHITE_C, width=8)
@@ -3005,7 +3279,7 @@ def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
                         WHITE_C, max_size=68, shadow=False)
         # 上下の極太帯（文字は横幅いっぱい近くまで大きく）
         draw.rectangle([0, 0, W, 172], fill=pal["top"])
-        _thumb_text_box(draw, (24, 10, W - 24, 162), top_text, WHITE_C,
+        _thumb_text_box(draw, (24, 10, W - 196, 162), top_text, WHITE_C,  # 右上はバッジ用
                         max_size=152)
         draw.rectangle([0, 548, W, H], fill=pal["bottom"])
         _thumb_text_box(draw, (24, 558, W - 24, H - 10), bot_text, YEL,
@@ -3170,6 +3444,8 @@ def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
         _thumb_text_box(draw, (40, 432, W - 40, H - 28), bot_text, YEL,
                         max_size=196)
 
+    img = img.convert("RGBA")
+    draw_channel_badge(ImageDraw.Draw(img, "RGBA"), W - 92, 86, 68)
     img.convert("RGB").save(out_path)
     log(f"サムネイル生成: パターン {pattern}")
     return pattern
@@ -3255,6 +3531,8 @@ dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエ�
 "theme": "テーマ（短い題名）",
 "core_message": "1番伝えたい結論を平易な1文で（30文字以内）",
 "unique_angle": "このチャンネル独自の切り口・個人的な主張を1文で",
+"symptom": "処方箋コーナー用: 視聴者の症状（悩み）を短く（20文字以内）",
+"prescription": "処方箋コーナー用: 5分でできる具体的アクション（30文字以内）",
 "sub_topic": "{sub_topic}",
 "intro_type": "relatable_struggle",
 "title": "動画タイトル",
@@ -3418,6 +3696,13 @@ SECTION_PROMPT = """あなたはYouTube解説チャンネルの脚本担当で�
 pop（通常の進行・要素追加）/ question（疑問・違和感の提示）/
 idea（閃き・謎解きの核心）/ shock（衝撃の事実・意外な比較結果）/
 whoosh（レイアウト・場面の切り替え）
+- 【看板キャラ2人組】ハック博士（アンテナ＋電球＋メガネの解説・導き役）と
+ダラけ君（猫背・困り眉・汗の悩み・視聴者代表役）がいる。心の声・あるある
+場面・悩みの再現（inner_text / surface_text / a側）はダラけ君の
+リアクションとして書き、解説・結論・対策（b側）はハック博士の導きとして
+書くこと。後半で解決策が分かるとダラけ君はキラキラ笑顔（pose: happy /
+action: celebrate）になる流れを意識すること。決めフレーズと名物コーナー
+『今日の脳内ハック処方箋』は制作時に自動挿入されるので台本に書かないこと
 - 語り口は少しミステリアスでワクワクする「謎解き・探究風」
 （例:「実はそこには、誰も気づかない意外なカラクリが隠されていたのです…」
 「一見すると不思議ですが、比べてみると驚くべき違いが見えてきます」）
@@ -4152,6 +4437,19 @@ def make_se_files(workdir):
              "afade=t=in:st=0:d=0.10,afade=t=out:st=0.16:d=0.16[a]",
              "-map", "[a]", "-ar", "48000", whoosh], label="SE whoosh 生成")
     out["whoosh"] = whoosh
+
+    # 処方箋コーナー専用ジングル（idea系の明るい3音メロディ）
+    prescription = os.path.join(workdir, "se_prescription.wav")
+    run_cmd(["ffmpeg", "-y",
+             "-f", "lavfi", "-i", "sine=frequency=1318.51:duration=0.16",
+             "-f", "lavfi", "-i", "sine=frequency=1567.98:duration=0.16",
+             "-f", "lavfi", "-i", "sine=frequency=2093.00:duration=0.34",
+             "-filter_complex",
+             "[0:a][1:a][2:a]concat=n=3:v=0:a=1,volume=0.5,"
+             "afade=t=out:st=0.42:d=0.24[a]",
+             "-map", "[a]", "-ar", "48000", prescription],
+            label="SE prescription 生成")
+    out["prescription"] = prescription
     return out
 
 def make_segment(slide_png, audio_mp3, out_path, se_path=None):
@@ -4229,7 +4527,15 @@ def render_scene_frame(base_img, scene, index, total, section_title, t,
     img = bg_image().convert("RGBA")
     draw = ImageDraw.Draw(img, "RGBA")
     comp = scene_composition(scene, index)
-    if comp == "split":
+    if comp == "prescription":
+        layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), t, index + 1)
+        img = Image.alpha_composite(img, layer)
+        draw = ImageDraw.Draw(img, "RGBA")
+        _draw_heading(draw, scene)
+        _comp_prescription(img, draw, scene, index, t)
+        draw = ImageDraw.Draw(img, "RGBA")
+    elif comp == "split":
         _comp_split(img, draw, scene, index, t)
         _draw_heading(draw, scene, fill=(255, 255, 255),
                       stroke_fill=(17, 24, 39))
@@ -4715,7 +5021,9 @@ def main():
     desc_lines = [ln for ln in data.get("description", "").splitlines()
                   if not ln.strip().startswith("音声: VOICEVOX")]
     data["description"] = "\n".join(desc_lines).rstrip()
-    scenes = data["scenes"]
+    scenes = insert_brand_scenes(data)
+    log(f"ブランド要素挿入後シーン数: {len(scenes)}"
+        f"（元 {len(data.get('scenes') or [])}）")
     sections = data.get("sections") or []
     theme = data.get("theme", "")
 
