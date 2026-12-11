@@ -63,9 +63,9 @@ SCENE_MIN, SCENE_MAX = 80, 120
 # workflow 側の VIDEO_PRIVACY=private よりこちらを優先する。
 VIDEO_PRIVACY = "public"
 # 音声は Gemini TTS 2話者の掛け合い（2026-12-11 ユーザー指示で全面刷新、
-# 同日16:06訂正で VOICEVOX ではなく Puck × Zephyr に確定）。
-# ハック博士（解説・導き役）= Puck（約1.05倍ペース）、
-# ダラけ君（視聴者代表・ツッコミ）= Zephyr（明るく感情豊か、少し速め）。
+# 同日16:38訂正で 生徒（ダラけ君）=Puck、先生（ハック博士）=Algieba に確定）。
+# ハック博士（先生・解説）= Algieba（落ち着いて優しく、約1.05倍ペース）、
+# ダラけ君（生徒・ツッコミ）= Puck（明るく感情豊か、少し速め）。
 # 1シーン=1セリフをまるごと1本合成し、字幕チャンクは文字数比で配分する。
 # Gemini が全滅したシーンのみ VOICEVOX へ最終フォールバックする。
 GEMINI_TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
@@ -73,12 +73,12 @@ VOICEVOX_URL = os.environ.get("VOICEVOX_URL", "http://127.0.0.1:50021")
 VV_SPEED = 1.05          # VOICEVOXフォールバック時の speedScale
 DIALOGUE_SPEAKERS = {
     # speakerキー -> 表示名 / Gemini voiceName / style / VOICEVOX話者名 / style ID
-    "darake": {"label": "ダラけ君", "voice": "Zephyr",
+    "darake": {"label": "ダラけ君", "voice": "Puck",
                "style": ("明るく感情豊かな若い声で、少し速めで元気な口調。"
                          "驚きやツッコミは大げさなくらい感情を込めて、"
                          "はっきり聞き取りやすく"),
                "vv_name": "四国めたん", "vv_id": 2},
-    "hack": {"label": "ハック博士", "voice": "Puck",
+    "hack": {"label": "ハック博士", "voice": "Algieba",
              "style": ("落ち着いた解説ナレーションで、はっきり聞き取りやすく、"
                        "標準より少しだけ速め（1.05倍程度）のペースで、"
                        "優しく分かりやすく"),
@@ -101,7 +101,7 @@ ANIM_FPS = 12            # フレーム単位レンダリングのfps（出力�
 SUBTITLE_BASE_SIZE = 68  # 字幕の基準サイズ（現行SRT相当）。幅に合わせ自動縮小
 SUBTITLE_MAX_W = WIDTH - 160
 CUR_SPEAKER_ID = 13  # 互換用（通常は DIALOGUE_SPEAKER_IDS を使う）
-CUR_SPEAKER_NAME = "Gemini TTS Puck/Zephyr 掛け合い"
+CUR_SPEAKER_NAME = "Gemini TTS Algieba/Puck 掛け合い"
 VOICEVOX_FALLBACK_USED = False  # 互換用フラグ（現在は常にVOICEVOX）
 
 HISTORY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -4732,7 +4732,7 @@ def _gemini_tts_once(model, text, api_key, speaker="hack"):
 
 
 def synthesize_gemini_tts(text, out_path, speaker="hack"):
-    """Gemini TTS（話者ごとにPuck/Zephyr）で1セリフをまるごと合成する。
+    """Gemini TTS（話者ごとにAlgieba/Puck）で1セリフをまるごと合成する。
 
     flash → flash-lite の順に、各モデルで一過性エラー（429/500/503/
     タイムアウト）を数回リトライする。全滅したら例外を投げ、呼び出し側で
@@ -4826,7 +4826,7 @@ def _make_scene_audio_voicevox(chunks, out_wav, workdir, idx,
 def make_scene_audio(chunks, out_wav, workdir, idx, scene=None):
     """シーン音声を作り、各チャンクの字幕表示秒数リストを返す。
 
-    1シーン=1セリフを、話者（ハック博士=Puck / ダラけ君=Zephyr）で
+    1シーン=1セリフを、話者（ハック博士=Algieba / ダラけ君=Puck）で
     まるごと1本 Gemini TTS 合成し、実測尺をチャンク文字数比で配分する
     （セリフ単位合成で自然な抑揚を保つ）。Gemini が全滅したシーンだけ
     VOICEVOX（話者対応）へ最終フォールバックする。
@@ -4861,7 +4861,7 @@ def make_scene_audio(chunks, out_wav, workdir, idx, scene=None):
 
 def current_speaker_label():
     """history / クレジット用の話者名（実態に合わせる）。"""
-    base = "Gemini TTS Puck（ハック博士）/ Zephyr（ダラけ君）"
+    base = "Gemini TTS Algieba（ハック博士）/ Puck（ダラけ君）"
     if VOICEVOX_FALLBACK_USED:
         return base + " / VOICEVOX:四国めたん・青山龍星"
     return base
@@ -5385,7 +5385,7 @@ def main():
     global CUR_SPEAKER_ID
     log("=== auto-kaisetsu-youtube v8 開始 ===")
     log(f"プライバシー設定: {VIDEO_PRIVACY} / 音声: Gemini TTS "
-        "Puck（ハック博士）× Zephyr（ダラけ君）掛け合い"
+        "Algieba（ハック博士）× Puck（ダラけ君）掛け合い"
         "（失敗時 VOICEVOX）")
 
     workdir = tempfile.mkdtemp(prefix="kaisetsu_")
@@ -5505,7 +5505,7 @@ def main():
             return
         angle, sub_topic = choose_angle_topic(history)
         log(f"台本ストック生成: {angle} / 悩みテーマ: {sub_topic} / "
-            "音声: Gemini TTS Puck/Zephyr 掛け合い")
+            "音声: Gemini TTS Algieba/Puck 掛け合い")
         new_data = generate_script(all_themes, angle, sub_topic,
                                    avoid_topics, avoid_intros)
         stock.append({
@@ -5525,7 +5525,7 @@ def main():
         return
 
     log(f"今回の構成: {angle} / 悩みテーマ: {sub_topic} / "
-        "音声: Gemini TTS Puck（ハック博士）× Zephyr（ダラけ君）")
+        "音声: Gemini TTS Algieba（ハック博士）× Puck（ダラけ君）")
     # VOICEVOX最終フォールバック用の話者IDをエンジンで確認する
     for key, sp in DIALOGUE_SPEAKERS.items():
         DIALOGUE_SPEAKER_IDS[key] = voicevox_speaker_id(
