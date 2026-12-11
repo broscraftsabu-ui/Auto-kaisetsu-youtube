@@ -6796,6 +6796,3304 @@
         "unique_angle": "集中力は根性ではなく視界の設計で決まる。裏返して耐えるより、最初から視界から消す方が楽で強い、という研究所の主張"
       },
       "superseded_at": "2026-12-11T16:18:00+09:00"
+    },
+    {
+      "id": "stock-003",
+      "status": "draft",
+      "created_at": "2026-12-11T07:27:00.757566+00:00",
+      "angle_type": "what_if_sim",
+      "sub_topic": "先延ばし",
+      "intro_type": "future_contrast",
+      "theme": "締め切りの長さと先延ばし",
+      "title": "締め切りを長くすると作業を先延ばしにする理由と対策",
+      "data": {
+        "theme": "締め切りの長さと先延ばし",
+        "core_message": "締め切りを長く延ばすほど、脳は作業を先延ばしにする",
+        "unique_angle": "個人的には、締め切りを『提出日』ではなく『3行書く日』と捉え直すのが一番効くと思っています",
+        "symptom": "提出期限が先だとつい後回しにしてしまう",
+        "prescription": "締め切りを今日中とし、作業を5分分だけ手帳に書く",
+        "sub_topic": "先延ばし",
+        "intro_type": "future_contrast",
+        "title": "締め切りを長くすると作業を先延ばしにする理由と対策",
+        "thumb_top": "提出は来週でOK",
+        "thumb_bottom": "前夜まで放置確定",
+        "motif": "timer",
+        "design": "clean_white",
+        "description": "「締め切りまで時間があるから後でやろう」と思っていたら、気付けば前日の夜に焦って徹夜…そんな経験はありませんか？実はこれ、あなたの意志の弱さではなく、期限の長さに応じて脳が作業量を膨らませてしまう心理現象です。今回は、気合や根性に頼らず、脳の仕組みを逆手に取って先延ばしをゼロにする「小さな締め切りの作り方」をコント仕立てで分かりやすく解説します！",
+        "tags": [
+          "先延ばし",
+          "仕事術",
+          "心理学",
+          "自己管理",
+          "パーキンソンの法則"
+        ],
+        "sections": [
+          {
+            "title": "もしも締め切りを3日後から今夜に変えたら？",
+            "summary": "余裕があるはずの締め切りが逆に焦りを生む未来と、前倒しで即終わる未来を比較。正直、私は期限が長いほど安心感で動けなくなるタイプだと告白し、脳の錯覚を提示します。"
+          },
+          {
+            "title": "直後に起きる変化とあるある脱出劇",
+            "summary": "大学生を集めてレポートの提出期限を自由に選ばせた実験を、参加者や課題の条件順に解説。個人的には期限を長くした人ほど放置する結果に激しく共感し、直後の心理変化を追います。"
+          },
+          {
+            "title": "1ヶ月続けた先の予想外な時間の余裕",
+            "summary": "小さな締め切りを刻み続けた結果、追われるストレスが消えて作業の質が上がる過程をシミュレーション。私ならこう呼ぶという独自の比喩『砂時計の目詰まり現象』を交えて解説します。"
+          },
+          {
+            "title": "今日から5分でできるマイクロ締め切り術",
+            "summary": "根性論を完全否定し、今日から紙1枚でできる『5分間だけの締め切り設定』を提案。個人的な実感として最も効果があった最初の1行だけ書くルールを処方箋として伝えます。"
+          }
+        ],
+        "scenes": [
+          {
+            "speaker": "darake",
+            "emotion": "shock",
+            "heading": "理想と現実の差",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "visual_title": "締め切りの罠",
+            "se_type": "shock",
+            "bg": "office",
+            "pose": "headache",
+            "prop": "sweat",
+            "action": "tired",
+            "motif": "clock",
+            "surface_text": "まだ３日あるし余裕！",
+            "inner_text": "提出当日の夜なのに白紙",
+            "reveal": 1,
+            "chunks": [
+              {
+                "display_text": "仕事を即終わらせて",
+                "tts_text": "しごとを そくおわらせて"
+              },
+              {
+                "display_text": "夜にゲーム三昧できる未来を",
+                "tts_text": "よるに げーむざんまいできる みらいを"
+              },
+              {
+                "display_text": "夢見てたはずなのに、",
+                "tts_text": "ゆめみてたはずなのに"
+              },
+              {
+                "display_text": "３日後の締め切り当日に",
+                "tts_text": "みっかごの しめきりとうじつに"
+              },
+              {
+                "display_text": "１文字も書けてないんです！",
+                "tts_text": "いちもじも かけてないんです"
+              }
+            ],
+            "section": 0,
+            "display_text": "仕事を即終わらせて夜にゲーム三昧できる未来を夢見てたはずなのに、３日後の締め切り当日に１文字も書けてないんです！",
+            "tts_text": "しごとを そくおわらせてよるに げーむざんまいできる みらいをゆめみてたはずなのにみっかごの しめきりとうじつにいちもじも かけてないんです",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "期限が長い罠",
+            "visual_type": "ab_comparison",
+            "se_type": "pop",
+            "a_label": "期限３日後",
+            "b_label": "期限今夜",
+            "a_pose": "troubled",
+            "b_pose": "smug",
+            "a_action": "tired",
+            "b_action": "write",
+            "motif": "timer",
+            "compare_points": [
+              {
+                "label": "初速の差",
+                "a": "まだ先だと放置",
+                "b": "今すぐ着手する"
+              },
+              {
+                "label": "脳の状態",
+                "a": "油断して先延ばし",
+                "b": "集中モード起動"
+              }
+            ],
+            "chunks": [
+              {
+                "display_text": "実は締め切りを長く延ばすほど、",
+                "tts_text": "じつは しめきりを ながくのばすほど"
+              },
+              {
+                "display_text": "脳は作業を先延ばしにする",
+                "tts_text": "のうは さぎょうを さきのばしにする"
+              },
+              {
+                "display_text": "仕組みになっているんだよ。",
+                "tts_text": "しくみに なっているんだよ"
+              }
+            ],
+            "section": 0,
+            "display_text": "実は締め切りを長く延ばすほど、脳は作業を先延ばしにする仕組みになっているんだよ。",
+            "tts_text": "じつは しめきりを ながくのばすほどのうは さぎょうを さきのばしにするしくみに なっているんだよ"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "sad",
+            "heading": "安心感でフリーズ",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "flow",
+            "visual_title": "先延ばしループ",
+            "se_type": "question",
+            "pose": "troubled",
+            "prop": "sweat",
+            "action": "sit_think",
+            "motif": "bed",
+            "reveal": 1,
+            "items": [
+              "たっぷり時間がある",
+              "明日やればいいや",
+              "直前で大パニック！"
+            ],
+            "statement": "猶予が長いほど動けない心理",
+            "chunks": [
+              {
+                "display_text": "正直、私は期限が長いほど",
+                "tts_text": "しょうじき わたしは きげんがながいほど"
+              },
+              {
+                "display_text": "「まだ余裕だ」という安心感で",
+                "tts_text": "まだよゆうだという あんしんかんで"
+              },
+              {
+                "display_text": "完全に動けなくなるタイプです…。",
+                "tts_text": "かんぜんに うごけなくなる たいぷです"
+              }
+            ],
+            "section": 0,
+            "display_text": "正直、私は期限が長いほど「まだ余裕だ」という安心感で完全に動けなくなるタイプです…。",
+            "tts_text": "しょうじき わたしは きげんがながいほどまだよゆうだという あんしんかんでかんぜんに うごけなくなる たいぷです",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "期限の前倒し実験",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "timeline",
+            "visual_title": "未来の分岐点",
+            "se_type": "idea",
+            "pose": "point",
+            "prop": "bulb",
+            "action": "point",
+            "motif": "brain",
+            "reveal": 2,
+            "milestones": [
+              {
+                "year": "３日後設定",
+                "label": "先延ばし地獄"
+              },
+              {
+                "year": "今夜設定",
+                "label": "即座に集中開始"
+              }
+            ],
+            "emphasis": "脳の騙し合い",
+            "chunks": [
+              {
+                "display_text": "次のデータを見ると衝撃だけど、",
+                "tts_text": "つぎの でーたをみると しょうげきだけど"
+              },
+              {
+                "display_text": "もし締め切りを３日後から",
+                "tts_text": "もし しめきりを みっかごから"
+              },
+              {
+                "display_text": "今夜に変えたらどうなると思う？",
+                "tts_text": "こんやに かえたら どうなるとおもう"
+              }
+            ],
+            "section": 0,
+            "display_text": "次のデータを見ると衝撃だけど、もし締め切りを３日後から今夜に変えたらどうなると思う？",
+            "tts_text": "つぎの でーたをみると しょうげきだけどもし しめきりを みっかごからこんやに かえたら どうなるとおもう",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "有名な心理実験",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "flow",
+            "se_type": "idea",
+            "motif": "book",
+            "prop": "bulb",
+            "pose": "explain",
+            "action": "point",
+            "visual_title": "大学の提出実験",
+            "items": [
+              "大学生を集める",
+              "課題レポート3本",
+              "締め切りを分ける"
+            ],
+            "emphasis": "締め切りの実験",
+            "points": [
+              "提出期限の違いを検証",
+              "学生の行動を追跡"
+            ],
+            "chunks": [
+              {
+                "display_text": "ここで締め切りの長さにまつわる、",
+                "tts_text": "ここでしめきりのながさにまつわる"
+              },
+              {
+                "display_text": "とても有名な心理実験を紹介しよう。",
+                "tts_text": "とてもゆうめいなしんりじっけんをしょうかいしよう"
+              }
+            ],
+            "section": 1,
+            "display_text": "ここで締め切りの長さにまつわる、とても有名な心理実験を紹介しよう。",
+            "tts_text": "ここでしめきりのながさにまつわるとてもゆうめいなしんりじっけんをしょうかいしよう",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "shock",
+            "heading": "どんな実験なの？",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "se_type": "question",
+            "motif": "book",
+            "prop": "question_mark",
+            "pose": "question",
+            "action": "question",
+            "statement": "どんな条件で比べたのか気になる！",
+            "points": [
+              "レポート課題の締め切り",
+              "学生たちの行動はどうなる"
+            ],
+            "chunks": [
+              {
+                "display_text": "実験ですか？",
+                "tts_text": "じっけんですか"
+              },
+              {
+                "display_text": "一体どんな条件で比べたんですか？",
+                "tts_text": "いったいどんなじょうけんでくらべたんですか"
+              }
+            ],
+            "section": 1,
+            "display_text": "実験ですか？一体どんな条件で比べたんですか？",
+            "tts_text": "じっけんですかいったいどんなじょうけんでくらべたんですか",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "3本のレポート",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "steps",
+            "se_type": "pop",
+            "motif": "book",
+            "prop": "none",
+            "pose": "explain",
+            "action": "point",
+            "visual_title": "課された実験手順",
+            "items": [
+              "参加者は大学生",
+              "期間は全学期中",
+              "レポート計3本"
+            ],
+            "emphasis": "3つの課題",
+            "points": [
+              "全学期をかけた追跡",
+              "成績と提出日を記録"
+            ],
+            "chunks": [
+              {
+                "display_text": "大学生たちを集めて、",
+                "tts_text": "だいがくせいたちをあつめて"
+              },
+              {
+                "display_text": "学期中に3本のレポートを提出させたんだ。",
+                "tts_text": "がっきちゅうにさんぼんのれぽーとをていしゅつさせたんだ"
+              }
+            ],
+            "section": 1,
+            "display_text": "大学生たちを集めて、学期中に3本のレポートを提出させたんだ。",
+            "tts_text": "だいがくせいたちをあつめてがっきちゅうにさんぼんのれぽーとをていしゅつさせたんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "sad",
+            "heading": "レポート3本…",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "se_type": "pop",
+            "bg": "school",
+            "motif": "book",
+            "prop": "sweat",
+            "pose": "troubled",
+            "action": "tired",
+            "surface_text": "3本も書くのか…",
+            "inner_text": "早くも先延ばししたい",
+            "points": [
+              "大学生のリアルな重圧",
+              "先延ばししたくなる量"
+            ],
+            "chunks": [
+              {
+                "display_text": "うわあ、レポート3本って、",
+                "tts_text": "うわあ れぽーとさんぼんって"
+              },
+              {
+                "display_text": "聞いただけで先延ばししたくなりますね…。",
+                "tts_text": "きいただけでさきのばししたくなりますね"
+              }
+            ],
+            "section": 1,
+            "display_text": "うわあ、レポート3本って、聞いただけで先延ばししたくなりますね…。",
+            "tts_text": "うわあ れぽーとさんぼんってきいただけでさきのばししたくなりますね",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "3つのグループ",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "se_type": "pop",
+            "motif": "clock",
+            "prop": "none",
+            "pose": "explain",
+            "action": "idle",
+            "visual_title": "分けた締め切り条件",
+            "items": [
+              "等間隔の締め切り",
+              "学期末に一括提出",
+              "自由設定グループ"
+            ],
+            "emphasis": "期限の条件差",
+            "points": [
+              "学生を均等に分類",
+              "締め切りの長さだけ変更"
+            ],
+            "chunks": [
+              {
+                "display_text": "実験では、学生たちを",
+                "tts_text": "じっけんでは がくせいたちを"
+              },
+              {
+                "display_text": "3つのグループに分けたんだよ。",
+                "tts_text": "みっつのぐるーぷにわけたんだよ"
+              }
+            ],
+            "section": 1,
+            "display_text": "実験では、学生たちを3つのグループに分けたんだよ。",
+            "tts_text": "じっけんでは がくせいたちをみっつのぐるーぷにわけたんだよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策",
+            "statement": "学生を均等に分類"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "固定と一括提出",
+            "visual_type": "ab_comparison",
+            "se_type": "pop",
+            "motif": "clock",
+            "prop": "none",
+            "pose": "explain",
+            "action": "idle",
+            "a_label": "均等グループ",
+            "b_label": "一括グループ",
+            "a_pose": "think",
+            "b_pose": "smug",
+            "a_action": "idle",
+            "b_action": "idle",
+            "compare_points": [
+              {
+                "label": "提出期限",
+                "a": "1本ずつ均等に指定",
+                "b": "最終日に全部まとめて"
+              },
+              {
+                "label": "余裕感",
+                "a": "こまめに提出",
+                "b": "最初は超のんびり"
+              }
+            ],
+            "chunks": [
+              {
+                "display_text": "1つ目は均等に期限を決められた組、",
+                "tts_text": "ひとつめはきんとうにきげんをきめられたくみ"
+              },
+              {
+                "display_text": "2つ目は最終日に一括で出す組だね。",
+                "tts_text": "ふたつめはさいしゅうじにいっかつでだすくみだね"
+              }
+            ],
+            "section": 1,
+            "display_text": "1つ目は均等に期限を決められた組、2つ目は最終日に一括で出す組だね。",
+            "tts_text": "ひとつめはきんとうにきげんをきめられたくみふたつめはさいしゅうじにいっかつでだすくみだね"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "happy",
+            "heading": "最終日一括最高！",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "se_type": "pop",
+            "motif": "bed",
+            "prop": "heart",
+            "pose": "happy",
+            "action": "celebrate",
+            "statement": "最終日一括ならギリギリまで寝られる！",
+            "points": [
+              "締め切りが遠い安心感",
+              "今すぐやらなくていい罠"
+            ],
+            "chunks": [
+              {
+                "display_text": "えっ、最終日にまとめて出せばいいなんて、",
+                "tts_text": "えっ さいしゅうじにまとめてだせばいいなんて"
+              },
+              {
+                "display_text": "そのグループが一番天国じゃないですか！",
+                "tts_text": "そのぐるーぷがいちばんてんごくじゃないですか"
+              }
+            ],
+            "section": 1,
+            "display_text": "えっ、最終日にまとめて出せばいいなんて、そのグループが一番天国じゃないですか！",
+            "tts_text": "えっ さいしゅうじにまとめてだせばいいなんてそのぐるーぷがいちばんてんごくじゃないですか",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "自由設定の罠",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "flow",
+            "se_type": "pop",
+            "motif": "clock",
+            "prop": "bulb",
+            "pose": "explain",
+            "action": "point",
+            "visual_title": "第3のグループ",
+            "items": [
+              "締め切りを自由に決定",
+              "一度決めたら変更不可",
+              "遅れると減点ペナルティ"
+            ],
+            "emphasis": "自分で決める",
+            "points": [
+              "自分で提出日を申告",
+              "自由意志に任せた結果"
+            ],
+            "chunks": [
+              {
+                "display_text": "そして3つ目のグループは、",
+                "tts_text": "そしてみっつめのぐるーぷは"
+              },
+              {
+                "display_text": "締め切りを自分で自由に設定できたんだ。",
+                "tts_text": "しめきりをじぶんでじゆうにせっていできたんだ"
+              }
+            ],
+            "section": 1,
+            "display_text": "そして3つ目のグループは、締め切りを自分で自由に設定できたんだ。",
+            "tts_text": "そしてみっつめのぐるーぷはしめきりをじぶんでじゆうにせっていできたんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "idea",
+            "heading": "僕なら最長にする",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "se_type": "idea",
+            "bg": "school",
+            "motif": "clock",
+            "prop": "none",
+            "pose": "smug",
+            "action": "sit_think",
+            "surface_text": "期限は一番遅くしよ",
+            "inner_text": "時間は長い方が安心！",
+            "points": [
+              "誰もが長く取りがち",
+              "余裕を持たせたい心理"
+            ],
+            "chunks": [
+              {
+                "display_text": "自由なら誰だって、",
+                "tts_text": "じゆうならだれだって"
+              },
+              {
+                "display_text": "できるだけ締め切りを遅く設定しますよね！",
+                "tts_text": "できるだけしめきりをおそくせっていしますよね"
+              }
+            ],
+            "section": 1,
+            "display_text": "自由なら誰だって、できるだけ締め切りを遅く設定しますよね！",
+            "tts_text": "じゆうならだれだってできるだけしめきりをおそくせっていしますよね",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "shock",
+            "heading": "驚きの結果発表",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "se_type": "shock",
+            "motif": "brain",
+            "prop": "exclamation",
+            "pose": "surprise",
+            "action": "point",
+            "statement": "次のデータを見ると衝撃の事実が分かります！",
+            "points": [
+              "自由にした学生の末路",
+              "成績にハッキリ出た大差"
+            ],
+            "chunks": [
+              {
+                "display_text": "実は次のデータを見ると、",
+                "tts_text": "じつはつぎのでーたをみると"
+              },
+              {
+                "display_text": "誰もが耳をふさぎたくなる衝撃の事実が分かります。",
+                "tts_text": "だれもがみみをふさぎたくなるしょうげきのじじつがわかります"
+              }
+            ],
+            "section": 1,
+            "display_text": "実は次のデータを見ると、誰もが耳をふさぎたくなる衝撃の事実が分かります。",
+            "tts_text": "じつはつぎのでーたをみるとだれもがみみをふさぎたくなるしょうげきのじじつがわかります",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "成績の立体比較",
+            "visual_type": "isometric_3d",
+            "se_type": "pop",
+            "motif": "scale",
+            "prop": "none",
+            "pose": "explain",
+            "action": "point",
+            "chart_labels": [
+              "均等指定",
+              "自由設定",
+              "一括提出"
+            ],
+            "chart_values": [
+              85.0,
+              72.0,
+              64.0
+            ],
+            "points": [
+              "均等指定が最も高得点",
+              "先延ばし組は評価激減"
+            ],
+            "chunks": [
+              {
+                "display_text": "レポートの総合成績は、",
+                "tts_text": "れぽーとのそうごうせいせきは"
+              },
+              {
+                "display_text": "こまめに均等提出させられた組が最も高かったんだ。",
+                "tts_text": "こまめにきんとうていしゅつさせられたくみがもっともたかかったんだ"
+              }
+            ],
+            "section": 1,
+            "display_text": "レポートの総合成績は、こまめに均等提出させられた組が最も高かったんだ。",
+            "tts_text": "れぽーとのそうごうせいせきはこまめにきんとうていしゅつさせられたくみがもっともたかかったんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "shock",
+            "heading": "遅い組がボロボロ",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "number",
+            "se_type": "shock",
+            "motif": "scale",
+            "prop": "sweat",
+            "pose": "headache",
+            "action": "tired",
+            "numbers": [
+              {
+                "value": "最下位",
+                "label": "一括提出組の成績"
+              }
+            ],
+            "emphasis": "最悪の成績",
+            "points": [
+              "余裕があったはずなのに",
+              "直前に地獄を見て撃沈"
+            ],
+            "chunks": [
+              {
+                "display_text": "ええっ、締め切りを一番遅くした",
+                "tts_text": "ええっ しめきりをいちばんおそくした"
+              },
+              {
+                "display_text": "一括組の成績がボロボロじゃないですか！",
+                "tts_text": "いっかつぐみのせいせきがぼろぼろじゃないですか"
+              }
+            ],
+            "section": 1,
+            "display_text": "ええっ、締め切りを一番遅くした一括組の成績がボロボロじゃないですか！",
+            "tts_text": "ええっ しめきりをいちばんおそくしたいっかつぐみのせいせきがぼろぼろじゃないですか",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "先延ばしの証明",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "se_type": "pop",
+            "motif": "brain",
+            "prop": "bulb",
+            "pose": "explain",
+            "action": "idle",
+            "statement": "締め切りを長く延ばすほど脳は作業を先延ばしにする",
+            "points": [
+              "核心の結論を実証",
+              "期限が遠いと動けない"
+            ],
+            "chunks": [
+              {
+                "display_text": "そう、締め切りを長く延ばすほど、",
+                "tts_text": "そう しめきりをながくのばすほど"
+              },
+              {
+                "display_text": "脳はギリギリまで作業を先延ばしにするんだよ。",
+                "tts_text": "のうはぎりぎりまでさぎょうをさきのばしにするんだよ"
+              }
+            ],
+            "section": 1,
+            "display_text": "そう、締め切りを長く延ばすほど、脳はギリギリまで作業を先延ばしにするんだよ。",
+            "tts_text": "そう しめきりをながくのばすほどのうはぎりぎりまでさぎょうをさきのばしにするんだよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "sad",
+            "heading": "激しく共感する",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "se_type": "pop",
+            "bg": "office",
+            "motif": "bed",
+            "prop": "sweat",
+            "pose": "troubled",
+            "action": "sit_think",
+            "surface_text": "来週から本気出す",
+            "inner_text": "正直激しく共感する…",
+            "points": [
+              "私の経験談そのもの",
+              "期限が長いと完全放置"
+            ],
+            "chunks": [
+              {
+                "display_text": "正直、私はこの期限を長くした人ほど",
+                "tts_text": "しょうじき わたしはこのきげんをながくしたひとほど"
+              },
+              {
+                "display_text": "放置してしまう結果に激しく共感します…。",
+                "tts_text": "ほうちしてしまうけっかに はげしくきょうかんします"
+              }
+            ],
+            "section": 1,
+            "display_text": "正直、私はこの期限を長くした人ほど放置してしまう結果に激しく共感します…。",
+            "tts_text": "しょうじき わたしはこのきげんをながくしたひとほどほうちしてしまうけっかに はげしくきょうかんします",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "sad",
+            "heading": "あるあるの悲劇",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "se_type": "pop",
+            "bg": "chat",
+            "motif": "smartphone",
+            "prop": "sweat",
+            "pose": "troubled",
+            "action": "phone",
+            "surface_text": "まだ1ヶ月あるし！",
+            "inner_text": "気づいたら前日深夜…",
+            "points": [
+              "最初は余裕のスマホいじり",
+              "最後は徹夜で泣きを見る"
+            ],
+            "chunks": [
+              {
+                "display_text": "「まだ1ヶ月あるから大丈夫」って思って、",
+                "tts_text": "まだいっかげつあるからだいじょうぶっておもって"
+              },
+              {
+                "display_text": "気づいたら前日の夜に泣きながら書くんですよね！",
+                "tts_text": "きづいたらぜんじつのよるになきながらかくんですよね"
+              }
+            ],
+            "section": 1,
+            "display_text": "「まだ1ヶ月あるから大丈夫」って思って、気づいたら前日の夜に泣きながら書くんですよね！",
+            "tts_text": "まだいっかげつあるからだいじょうぶっておもってきづいたらぜんじつのよるになきながらかくんですよね",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "脳の断面レイヤー",
+            "visual_type": "cross_section",
+            "se_type": "pop",
+            "motif": "brain",
+            "prop": "none",
+            "pose": "explain",
+            "action": "point",
+            "layers": [
+              {
+                "label": "表面の理性",
+                "note": "まだ余裕と錯覚"
+              },
+              {
+                "label": "感情レベル",
+                "note": "面倒を回避"
+              },
+              {
+                "label": "本能アラーム",
+                "note": "完全沈黙中"
+              }
+            ],
+            "points": [
+              "脳内で起きる直後の変化",
+              "緊急度がゼロと判定"
+            ],
+            "chunks": [
+              {
+                "display_text": "その直後に起きている脳の心理変化を、",
+                "tts_text": "そのちょくごにおきているのうのしんりへんかを"
+              },
+              {
+                "display_text": "断面の層で見てみよう。",
+                "tts_text": "だんめんのそうでみてみよう"
+              }
+            ],
+            "section": 1,
+            "display_text": "その直後に起きている脳の心理変化を、断面の層で見てみよう。",
+            "tts_text": "そのちょくごにおきているのうのしんりへんかをだんめんのそうでみてみよう",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "沈黙するアラーム",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "steps",
+            "se_type": "idea",
+            "motif": "brain",
+            "prop": "bulb",
+            "pose": "explain",
+            "action": "point",
+            "visual_title": "脳が先延ばしする順序",
+            "items": [
+              "期限が遠いと認識",
+              "危機アラームが停止",
+              "目先の快楽を最優先"
+            ],
+            "emphasis": "アラーム停止",
+            "points": [
+              "締め切り直前しか鳴らない",
+              "遠いと危機感が生まれない"
+            ],
+            "chunks": [
+              {
+                "display_text": "締め切りが遠いと脳の危機アラームが停止して、",
+                "tts_text": "しめきりがとおいとのうのききあらーむがていしして"
+              },
+              {
+                "display_text": "「今やる必要はない」と本能が判定しちゃうんだ。",
+                "tts_text": "いまやるひつようはないとほんのうがはんていしちゃうんだ"
+              }
+            ],
+            "section": 1,
+            "display_text": "締め切りが遠いと脳の危機アラームが停止して、「今やる必要はない」と本能が判定しちゃうんだ。",
+            "tts_text": "しめきりがとおいとのうのききあらーむがていししていまやるひつようはないとほんのうがはんていしちゃうんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "shock",
+            "heading": "アラーム鳴って！",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "se_type": "shock",
+            "motif": "timer",
+            "prop": "sweat",
+            "pose": "shock",
+            "action": "surprise",
+            "bg": "office",
+            "surface_text": "今すぐ鳴ってくれ！",
+            "inner_text": "余裕なんて幻だった",
+            "points": [
+              "本能のサボり判定",
+              "直前まで動けないカラクリ"
+            ],
+            "chunks": [
+              {
+                "display_text": "うわっ、脳のアラームが止まってるから、",
+                "tts_text": "うわっ のうのあらーむがとまってるから"
+              },
+              {
+                "display_text": "ついスマホ見たりゲームしたりしちゃうんだ…！",
+                "tts_text": "ついすまほみたりげーむしたりしちゃうんだ"
+              }
+            ],
+            "section": 1,
+            "display_text": "うわっ、脳のアラームが止まってるから、ついスマホ見たりゲームしたりしちゃうんだ…！",
+            "tts_text": "うわっ のうのあらーむがとまってるからついすまほみたりげーむしたりしちゃうんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "shock",
+            "heading": "自滅する自由設定",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "se_type": "shock",
+            "motif": "clock",
+            "prop": "exclamation",
+            "pose": "surprise",
+            "action": "point",
+            "statement": "多くの人がここで自由を過信して自滅します！",
+            "points": [
+              "自分で決めたのに失敗",
+              "自由設定グループの末路"
+            ],
+            "chunks": [
+              {
+                "display_text": "多くの人がここで自由を過信して自滅します。",
+                "tts_text": "おおくのひとがここでじゆうをかしんしてじめつします"
+              },
+              {
+                "display_text": "自由設定グループのデータがまさにそれなんだ。",
+                "tts_text": "じゆうせっていぐるーぷのでーたがまさにそれなんだ"
+              }
+            ],
+            "section": 1,
+            "display_text": "多くの人がここで自由を過信して自滅します。自由設定グループのデータがまさにそれなんだ。",
+            "tts_text": "おおくのひとがここでじゆうをかしんしてじめつしますじゆうせっていぐるーぷのでーたがまさにそれなんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "遅く設定した割合",
+            "visual_type": "animated_chart",
+            "chart_kind": "bar",
+            "se_type": "pop",
+            "motif": "clock",
+            "prop": "none",
+            "pose": "explain",
+            "action": "point",
+            "chart_labels": [
+              "最終日指定",
+              "前倒し指定"
+            ],
+            "chart_values": [
+              73.0,
+              27.0
+            ],
+            "points": [
+              "7割以上が期限を先送り",
+              "自ら先延ばしの罠にハマる"
+            ],
+            "chunks": [
+              {
+                "display_text": "自由に期限を選べた学生の7割以上が、",
+                "tts_text": "じゆうにきげんをえらべたがくせいのななわりいじょうが"
+              },
+              {
+                "display_text": "結局一番遅い学期末を指定してしまったんだよ。",
+                "tts_text": "けっきょくいちばんおそいがっきまつをしていしてしまったんだよ"
+              }
+            ],
+            "section": 1,
+            "display_text": "自由に期限を選べた学生の7割以上が、結局一番遅い学期末を指定してしまったんだよ。",
+            "tts_text": "じゆうにきげんをえらべたがくせいのななわりいじょうがけっきょくいちばんおそいがっきまつをしていしてしまったんだよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "sad",
+            "heading": "人間弱すぎる…",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "number",
+            "se_type": "pop",
+            "motif": "brain",
+            "prop": "sweat",
+            "pose": "troubled",
+            "action": "tired",
+            "numbers": [
+              {
+                "value": "73%",
+                "label": "最も遅い日を選択"
+              }
+            ],
+            "emphasis": "7割が先送り",
+            "points": [
+              "誰だって遅くしたい",
+              "自由があると甘える心理"
+            ],
+            "chunks": [
+              {
+                "display_text": "やっぱり！自由にしていいよって言われたら、",
+                "tts_text": "やっぱり じゆうにしていいよっていわれたら"
+              },
+              {
+                "display_text": "一番甘いスケジュールにしちゃいますよね…。",
+                "tts_text": "いちばんあまいすけじゅーるにしちゃいますよね"
+              }
+            ],
+            "section": 1,
+            "display_text": "やっぱり！自由にしていいよって言われたら、一番甘いスケジュールにしちゃいますよね…。",
+            "tts_text": "やっぱり じゆうにしていいよっていわれたらいちばんあまいすけじゅーるにしちゃいますよね",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "未来の自分は超人",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "flow",
+            "se_type": "pop",
+            "motif": "brain",
+            "prop": "bulb",
+            "pose": "explain",
+            "action": "idle",
+            "visual_title": "過信の心理メカニズム",
+            "items": [
+              "現在の自分は面倒",
+              "未来の自分に丸投げ",
+              "未来の自分もサボる"
+            ],
+            "emphasis": "未来への過信",
+            "points": [
+              "未来の自分は頑張れる錯覚",
+              "いつまでも着手できない"
+            ],
+            "chunks": [
+              {
+                "display_text": "人間は「未来の自分なら超人みたいに",
+                "tts_text": "にんげんは みらいのじぶんならちょうじんみたいに"
+              },
+              {
+                "display_text": "頑張れるはずだ」と過信してしまう生き物なんだ。",
+                "tts_text": "がんばれるはずだと かしんしてしまういきものなんだ"
+              }
+            ],
+            "section": 1,
+            "display_text": "人間は「未来の自分なら超人みたいに頑張れるはずだ」と過信してしまう生き物なんだ。",
+            "tts_text": "にんげんは みらいのじぶんならちょうじんみたいにがんばれるはずだと かしんしてしまういきものなんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "idea",
+            "heading": "急に掃除する現象",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "se_type": "idea",
+            "bg": "office",
+            "motif": "mirror",
+            "prop": "bulb",
+            "pose": "sly",
+            "action": "idle",
+            "surface_text": "部屋掃除しなきゃ！",
+            "inner_text": "これも逃避行動だった…",
+            "points": [
+              "私の個人的刺さりポイント",
+              "関係ない作業に没頭"
+            ],
+            "chunks": [
+              {
+                "display_text": "個人的には、期限を長くした人ほど",
+                "tts_text": "こじんてきには きげんをながくしたひとほど"
+              },
+              {
+                "display_text": "急に机や部屋の掃除を始める現象が一番刺さります！",
+                "tts_text": "きゅうにつくえやへやのそうじをはじめげんしょうがいちばんささります"
+              }
+            ],
+            "section": 1,
+            "display_text": "個人的には、期限を長くした人ほど急に机や部屋の掃除を始める現象が一番刺さります！",
+            "tts_text": "こじんてきには きげんをながくしたひとほどきゅうにつくえやへやのそうじをはじめげんしょうがいちばんささります",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "逃避行動の正体",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "flow",
+            "se_type": "pop",
+            "motif": "clock",
+            "prop": "none",
+            "pose": "explain",
+            "action": "point",
+            "visual_title": "逃避の悪循環",
+            "items": [
+              "期限が長くて着手不能",
+              "罪悪感を消すため掃除",
+              "本質作業はゼロ進捗"
+            ],
+            "emphasis": "見せかけの行動",
+            "points": [
+              "罪悪感を薄めるための行動",
+              "締め切りが長い弊害"
+            ],
+            "chunks": [
+              {
+                "display_text": "まさにそれこそが、締め切りを長くした直後に",
+                "tts_text": "まさにそれこそが しめきりをながくしたちょくごに"
+              },
+              {
+                "display_text": "脳が引き起こす典型的な逃避行動なんだよ。",
+                "tts_text": "のうがひきおこすてんけいてきなとうひこうどうなんだよ"
+              }
+            ],
+            "section": 1,
+            "display_text": "まさにそれこそが、締め切りを長くした直後に脳が引き起こす典型的な逃避行動なんだよ。",
+            "tts_text": "まさにそれこそが しめきりをながくしたちょくごにのうがひきおこすてんけいてきなとうひこうどうなんだよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "shock",
+            "heading": "脱出はどうする？",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "se_type": "question",
+            "motif": "clock",
+            "prop": "question_mark",
+            "pose": "question",
+            "action": "question",
+            "statement": "この先延ばしの沼からどう抜け出せばいい？",
+            "points": [
+              "自力で締め切りを克服",
+              "効果的な脱出法とは"
+            ],
+            "chunks": [
+              {
+                "display_text": "じゃあ、この先延ばしの沼から",
+                "tts_text": "じゃあ このさきのばしのぬまから"
+              },
+              {
+                "display_text": "どうやって脱出すればいいんですか？",
+                "tts_text": "どうやってだっしゅつすればいいんですか"
+              }
+            ],
+            "section": 1,
+            "display_text": "じゃあ、この先延ばしの沼からどうやって脱出すればいいんですか？",
+            "tts_text": "じゃあ このさきのばしのぬまからどうやってだっしゅつすればいいんですか",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "目標の捉え方比較",
+            "visual_type": "ab_comparison",
+            "se_type": "idea",
+            "motif": "scale",
+            "prop": "bulb",
+            "pose": "explain",
+            "action": "idle",
+            "a_label": "従来の締め切り",
+            "b_label": "脱出の締め切り",
+            "a_pose": "troubled",
+            "b_pose": "smug",
+            "a_action": "tired",
+            "b_action": "celebrate",
+            "compare_points": [
+              {
+                "label": "設定基準",
+                "a": "遠い提出日",
+                "b": "今日の超小目標"
+              },
+              {
+                "label": "脳の反応",
+                "a": "まだ先と放置",
+                "b": "今すぐ着手完了"
+              }
+            ],
+            "chunks": [
+              {
+                "display_text": "ここで締め切りを「遠い提出日」ではなく、",
+                "tts_text": "ここでしめきりをとおいていしゅつびではなく"
+              },
+              {
+                "display_text": "「今日の小さな行動」に捉え直すことが効くんだ。",
+                "tts_text": "きょうのちいさなこうどうにとらえなおすことがきくんだ"
+              }
+            ],
+            "section": 1,
+            "display_text": "ここで締め切りを「遠い提出日」ではなく、「今日の小さな行動」に捉え直すことが効くんだ。",
+            "tts_text": "ここでしめきりをとおいていしゅつびではなくきょうのちいさなこうどうにとらえなおすことがきくんだ"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "小さく刻む工夫",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "steps",
+            "se_type": "pop",
+            "motif": "timer",
+            "prop": "bulb",
+            "pose": "explain",
+            "action": "point",
+            "visual_title": "先延ばし撃退の手順",
+            "items": [
+              "期限を細かく分割",
+              "今日のノルマを極小化",
+              "脳のアラームを再起動"
+            ],
+            "emphasis": "小さく刻む",
+            "points": [
+              "長い期限を短冊切り",
+              "実験でも均等指定が圧勝"
+            ],
+            "chunks": [
+              {
+                "display_text": "締め切りを長く取って油断するのではなく、",
+                "tts_text": "しめきりをながくとってゆだんするのではなく"
+              },
+              {
+                "display_text": "細かく刻んで脳を動かすのが脱出の鍵だよ。",
+                "tts_text": "こまかくきざんでのうをうごかすのがだっしゅつのかぎだよ"
+              }
+            ],
+            "section": 1,
+            "display_text": "締め切りを長く取って油断するのではなく、細かく刻んで脳を動かすのが脱出の鍵だよ。",
+            "tts_text": "しめきりをながくとってゆだんするのではなくこまかくきざんでのうをうごかすのがだっしゅつのかぎだよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "happy",
+            "heading": "脱出の手応え！",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "se_type": "idea",
+            "motif": "timer",
+            "prop": "bulb",
+            "pose": "happy",
+            "action": "celebrate",
+            "statement": "直後の心理変化が分かれば対策が見えてくる！",
+            "points": [
+              "脳のサボり癖を理解",
+              "次は具体的な対策へ"
+            ],
+            "chunks": [
+              {
+                "display_text": "なるほど！期限が長いせいで起きる心理変化が分かれば、",
+                "tts_text": "なるほど きげんがながいせいで おきるしんりへんかがわかれば"
+              },
+              {
+                "display_text": "あの先延ばし地獄から抜け出せそうですね！",
+                "tts_text": "あのさきのばしじごくから ぬけだせそうですね"
+              }
+            ],
+            "section": 1,
+            "display_text": "なるほど！期限が長いせいで起きる心理変化が分かれば、あの先延ばし地獄から抜け出せそうですね！",
+            "tts_text": "なるほど きげんがながいせいで おきるしんりへんかがわかればあのさきのばしじごくから ぬけだせそうですね",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "neutral",
+            "heading": "1ヶ月続けたら？",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "素朴な疑問",
+            "points": [
+              "本当に余裕が出る？",
+              "毎日やるのは面倒"
+            ],
+            "emphasis": "1ヶ月後",
+            "se_type": "question",
+            "pose": "question",
+            "prop": "question_mark",
+            "action": "question",
+            "motif": "clock",
+            "chunks": [
+              {
+                "display_text": "毎日3行だけ書くって",
+                "tts_text": "まいにち さんぎょうだけ かくって"
+              },
+              {
+                "display_text": "本当に余裕が生まれるんですか",
+                "tts_text": "ほんとうに よゆうが うまれるんですか"
+              }
+            ],
+            "section": 2,
+            "display_text": "毎日3行だけ書くって本当に余裕が生まれるんですか",
+            "tts_text": "まいにち さんぎょうだけ かくってほんとうに よゆうが うまれるんですか",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "sad",
+            "heading": "毎日の負担感",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "bg": "office",
+            "surface_text": "毎日やるのダルいな",
+            "inner_text": "結局サボりそう",
+            "pose": "troubled",
+            "prop": "sweat",
+            "action": "tired",
+            "motif": "bed",
+            "se_type": "pop",
+            "chunks": [
+              {
+                "display_text": "毎日締め切りがあると",
+                "tts_text": "まいにち しめきりが あると"
+              },
+              {
+                "display_text": "逆に息苦しくなりそうです",
+                "tts_text": "ぎゃくに いきぐるしく なりそうです"
+              }
+            ],
+            "section": 2,
+            "display_text": "毎日締め切りがあると逆に息苦しくなりそうです",
+            "tts_text": "まいにち しめきりが あるとぎゃくに いきぐるしく なりそうです",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "真逆の結果に！",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "flow",
+            "visual_title": "予想外の結末",
+            "items": [
+              "小さな締め切り",
+              "脳の警戒解除",
+              "圧倒的な自由時間"
+            ],
+            "emphasis": "自由な時間",
+            "se_type": "idea",
+            "pose": "explain",
+            "prop": "bulb",
+            "action": "point",
+            "motif": "brain",
+            "chunks": [
+              {
+                "display_text": "実はそこが脳の罠でね",
+                "tts_text": "じつは そこが のうのわなでね"
+              },
+              {
+                "display_text": "真逆の未来が待っているんだよ",
+                "tts_text": "まぎゃくの みらいが まっているんだよ"
+              }
+            ],
+            "section": 2,
+            "display_text": "実はそこが脳の罠でね真逆の未来が待っているんだよ",
+            "tts_text": "じつは そこが のうのわなでねまぎゃくの みらいが まっているんだよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "1ヶ月の検証",
+            "visual_type": "timeline_ba",
+            "milestones": [
+              {
+                "year": "1週目",
+                "label": "焦りが消える"
+              },
+              {
+                "year": "2週目",
+                "label": "着手が加速"
+              },
+              {
+                "year": "3週目",
+                "label": "目詰まり解消"
+              },
+              {
+                "year": "4週目",
+                "label": "驚異の余白"
+              }
+            ],
+            "se_type": "pop",
+            "pose": "point",
+            "prop": "none",
+            "action": "read",
+            "motif": "clock",
+            "chunks": [
+              {
+                "display_text": "1ヶ月続けるとどうなるか",
+                "tts_text": "いっかげつ つづけると どうなるか"
+              },
+              {
+                "display_text": "脳の変化を追ってみよう",
+                "tts_text": "のうの へんかを おってみよう"
+              }
+            ],
+            "section": 2,
+            "display_text": "1ヶ月続けるとどうなるか脳の変化を追ってみよう",
+            "tts_text": "いっかげつ つづけると どうなるかのうの へんかを おってみよう",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "happy",
+            "heading": "ここからが本番",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "注目のポイント",
+            "points": [
+              "追われる恐怖が消滅",
+              "作業の質が跳ね上がる"
+            ],
+            "emphasis": "大激変！",
+            "se_type": "pop",
+            "pose": "smug",
+            "prop": "exclamation",
+            "action": "idle",
+            "motif": "brain",
+            "chunks": [
+              {
+                "display_text": "ここからが本番だよ",
+                "tts_text": "ここからが ほんばんだよ"
+              },
+              {
+                "display_text": "追われる恐怖が完全に消えるんだ",
+                "tts_text": "おわれる きょうふが かんぜんに きえるんだ"
+              }
+            ],
+            "section": 2,
+            "display_text": "ここからが本番だよ追われる恐怖が完全に消えるんだ",
+            "tts_text": "ここからが ほんばんだよおわれる きょうふが かんぜんに きえるんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "happy",
+            "heading": "1週目の変化",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "bg": "office",
+            "surface_text": "えっ、もう終わり？",
+            "inner_text": "3行ならすぐできた",
+            "pose": "surprise",
+            "prop": "none",
+            "action": "surprise",
+            "motif": "book",
+            "se_type": "pop",
+            "chunks": [
+              {
+                "display_text": "最初の1週間って",
+                "tts_text": "さいしょの いっしゅうかんって"
+              },
+              {
+                "display_text": "どんな変化が起きるんですか",
+                "tts_text": "どんな へんかが おきるんですか"
+              }
+            ],
+            "section": 2,
+            "display_text": "最初の1週間ってどんな変化が起きるんですか",
+            "tts_text": "さいしょの いっしゅうかんってどんな へんかが おきるんですか",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "neutral",
+            "heading": "焦りはどうなる",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "いつもの不安",
+            "points": [
+              "明日やればいいや",
+              "夜に襲う罪悪感"
+            ],
+            "emphasis": "消える？",
+            "se_type": "question",
+            "pose": "think",
+            "prop": "question_mark",
+            "action": "sit_think",
+            "motif": "bed",
+            "chunks": [
+              {
+                "display_text": "いつもなら締め切り直前まで",
+                "tts_text": "いつもなら しめきり ちょくぜんまで"
+              },
+              {
+                "display_text": "ずっと焦りっぱなしですけど",
+                "tts_text": "ずっと あせりっぱなし ですけど"
+              }
+            ],
+            "section": 2,
+            "display_text": "いつもなら締め切り直前までずっと焦りっぱなしですけど",
+            "tts_text": "いつもなら しめきり ちょくぜんまでずっと あせりっぱなし ですけど",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "罪悪感の消失",
+            "visual_type": "cross_section",
+            "layers": [
+              {
+                "label": "理性",
+                "note": "目標完了を認識"
+              },
+              {
+                "label": "感情",
+                "note": "罪悪感がゼロに"
+              },
+              {
+                "label": "本能",
+                "note": "脅威アラート停止"
+              }
+            ],
+            "se_type": "idea",
+            "pose": "explain",
+            "prop": "bulb",
+            "action": "point",
+            "motif": "brain",
+            "chunks": [
+              {
+                "display_text": "まず1週目の終わりには",
+                "tts_text": "まず いっしゅうめの おわりには"
+              },
+              {
+                "display_text": "寝る前の罪悪感が消滅するよ",
+                "tts_text": "ねるまえの ざいあくかんが しょうめつするよ"
+              }
+            ],
+            "section": 2,
+            "display_text": "まず1週目の終わりには寝る前の罪悪感が消滅するよ",
+            "tts_text": "まず いっしゅうめの おわりにはねるまえの ざいあくかんが しょうめつするよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "3行の達成感",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "steps",
+            "visual_title": "初週のメンタル",
+            "items": [
+              "1分で3行書く",
+              "今日のノルマ完了",
+              "脳が安心モードに"
+            ],
+            "emphasis": "今日完了！",
+            "se_type": "pop",
+            "pose": "point",
+            "prop": "none",
+            "action": "write",
+            "motif": "book",
+            "chunks": [
+              {
+                "display_text": "3行書くだけで締め切りクリアだから",
+                "tts_text": "さんぎょう かくだけで しめきり くりあだから"
+              },
+              {
+                "display_text": "脳が勝手に休戦モードに入るんだ",
+                "tts_text": "のうが かってに きゅうせんもーどに はいるんだ"
+              }
+            ],
+            "section": 2,
+            "display_text": "3行書くだけで締め切りクリアだから脳が勝手に休戦モードに入るんだ",
+            "tts_text": "さんぎょう かくだけで しめきり くりあだからのうが かってに きゅうせんもーどに はいるんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "次のデータに注目",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "重要な予告",
+            "points": [
+              "2週目に脳の回路が激変",
+              "サボり魔でも動ける"
+            ],
+            "emphasis": "ここから加速",
+            "se_type": "pop",
+            "pose": "smug",
+            "prop": "exclamation",
+            "action": "idle",
+            "motif": "brain",
+            "chunks": [
+              {
+                "display_text": "次のデータを見ると分かりますが",
+                "tts_text": "つぎの でーたを みると わかりますが"
+              },
+              {
+                "display_text": "本当の変化は2週目からだよ",
+                "tts_text": "ほんとうの へんかは にしゅうめからだよ"
+              }
+            ],
+            "section": 2,
+            "display_text": "次のデータを見ると分かりますが本当の変化は2週目からだよ",
+            "tts_text": "つぎの でーたを みると わかりますがほんとうの へんかは にしゅうめからだよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "sad",
+            "heading": "2週目の罠？",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "bg": "office",
+            "surface_text": "2週目って飽きるよね",
+            "inner_text": "三日坊主の鬼門",
+            "pose": "troubled",
+            "prop": "sweat",
+            "action": "sit_think",
+            "motif": "clock",
+            "se_type": "question",
+            "chunks": [
+              {
+                "display_text": "2週目って一番危なくないですか",
+                "tts_text": "にしゅうめって いちばん あぶなくないですか"
+              },
+              {
+                "display_text": "だんだん飽きてサボり出す時期です",
+                "tts_text": "だんだん あきて サボりだす じきです"
+              }
+            ],
+            "section": 2,
+            "display_text": "2週目って一番危なくないですかだんだん飽きてサボり出す時期です",
+            "tts_text": "にしゅうめって いちばん あぶなくないですかだんだん あきて サボりだす じきです",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "sad",
+            "heading": "三日坊主の恐怖",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "過去の失敗",
+            "points": [
+              "いつもここで挫折",
+              "続ける自信がない"
+            ],
+            "emphasis": "壁の存在",
+            "se_type": "pop",
+            "pose": "headache",
+            "prop": "none",
+            "action": "tired",
+            "motif": "calendar",
+            "chunks": [
+              {
+                "display_text": "僕なんていつも2週目で",
+                "tts_text": "ぼくなんて いつも にしゅうめで"
+              },
+              {
+                "display_text": "元のダラダラ生活に戻っちゃいます",
+                "tts_text": "もとの だらだら せいかつに もどっちゃいます"
+              }
+            ],
+            "section": 2,
+            "display_text": "僕なんていつも2週目で元のダラダラ生活に戻っちゃいます",
+            "tts_text": "ぼくなんて いつも にしゅうめでもとの だらだら せいかつに もどっちゃいます",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "happy",
+            "heading": "着手ハードルの低さ",
+            "visual_type": "animated_chart",
+            "chart_kind": "bar",
+            "visual_title": "作業の着手しやすさ",
+            "chart_labels": [
+              "完成目標",
+              "3行目標"
+            ],
+            "chart_values": [
+              15.0,
+              88.0
+            ],
+            "se_type": "pop",
+            "pose": "explain",
+            "prop": "none",
+            "action": "point",
+            "motif": "scale",
+            "chunks": [
+              {
+                "display_text": "そこが3行ルールの凄さなんだ",
+                "tts_text": "そこが さんぎょう るーるの すごさなんだ"
+              },
+              {
+                "display_text": "始める敷居が低すぎて挫折できないよ",
+                "tts_text": "はじめる しきいが ひくすぎて ざせつできないよ"
+              }
+            ],
+            "section": 2,
+            "display_text": "そこが3行ルールの凄さなんだ始める敷居が低すぎて挫折できないよ",
+            "tts_text": "そこが さんぎょう るーるの すごさなんだはじめる しきいが ひくすぎて ざせつできないよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "作業興奮の魔法",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "flow",
+            "visual_title": "行動の自動化",
+            "items": [
+              "3行だけ書く",
+              "作業の波に乗る",
+              "気付けば1ページ"
+            ],
+            "emphasis": "勝手に進む",
+            "se_type": "idea",
+            "pose": "idea",
+            "prop": "bulb",
+            "action": "write",
+            "motif": "brain",
+            "chunks": [
+              {
+                "display_text": "3行だけ書くつもりが",
+                "tts_text": "さんぎょうだけ かくつもりが"
+              },
+              {
+                "display_text": "気付けば10行書いちゃうんだね",
+                "tts_text": "きづけば じゅうぎょう かいちゃうんだね"
+              }
+            ],
+            "section": 2,
+            "display_text": "3行だけ書くつもりが気付けば10行書いちゃうんだね",
+            "tts_text": "さんぎょうだけ かくつもりがきづけば じゅうぎょう かいちゃうんだね",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "習慣化の成立",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "steps",
+            "visual_title": "2週目の成果",
+            "items": [
+              "机に座る",
+              "即3行スタート",
+              "抵抗感ゼロへ"
+            ],
+            "emphasis": "自然に開始",
+            "se_type": "pop",
+            "pose": "smug",
+            "prop": "none",
+            "action": "idle",
+            "motif": "coffee",
+            "chunks": [
+              {
+                "display_text": "やる気を出そうと気合を入れず",
+                "tts_text": "やるきを だそうと きあいを いれず"
+              },
+              {
+                "display_text": "歯磨き感覚で作業が始まるんだ",
+                "tts_text": "はみがき かんかくで さぎょうが はじまるんだ"
+              }
+            ],
+            "section": 2,
+            "display_text": "やる気を出そうと気合を入れず歯磨き感覚で作業が始まるんだ",
+            "tts_text": "やるきを だそうと きあいを いれずはみがき かんかくで さぎょうが はじまるんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "shock",
+            "heading": "どっちが得なの？",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "bg": "office",
+            "surface_text": "まとめてやる方が楽？",
+            "inner_text": "一気に終わらせたい",
+            "pose": "question",
+            "prop": "question_mark",
+            "action": "question",
+            "motif": "clock",
+            "se_type": "shock",
+            "chunks": [
+              {
+                "display_text": "でも一気にまとめてやった方が",
+                "tts_text": "でも いっきに まとめて やったほうが"
+              },
+              {
+                "display_text": "効率がいい気もするんですけど",
+                "tts_text": "こうりつが いいきも するんですけど"
+              }
+            ],
+            "section": 2,
+            "display_text": "でも一気にまとめてやった方が効率がいい気もするんですけど",
+            "tts_text": "でも いっきに まとめて やったほうがこうりつが いいきも するんですけど",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "neutral",
+            "heading": "直前スパート信者",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "いつもの持論",
+            "points": [
+              "追い込まれると速い",
+              "火事場の馬鹿力"
+            ],
+            "emphasis": "本当に効率的？",
+            "se_type": "pop",
+            "pose": "smug",
+            "prop": "sweat",
+            "action": "sit_think",
+            "motif": "bed",
+            "chunks": [
+              {
+                "display_text": "最後の3日間で徹夜した方が",
+                "tts_text": "さいごの みっかかんで てつやしたほうが"
+              },
+              {
+                "display_text": "スピード出ませんかね",
+                "tts_text": "すぴーど でませんかね"
+              }
+            ],
+            "section": 2,
+            "display_text": "最後の3日間で徹夜した方がスピード出ませんかね",
+            "tts_text": "さいごの みっかかんで てつやしたほうがすぴーど でませんかね",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "shock",
+            "heading": "対策の徹底比較",
+            "visual_type": "ab_comparison",
+            "a_label": "月末ドカン型",
+            "b_label": "毎日3行型",
+            "a_pose": "troubled",
+            "b_pose": "happy",
+            "a_action": "tired",
+            "b_action": "celebrate",
+            "compare_points": [
+              {
+                "label": "疲労感",
+                "a": "徹夜で限界",
+                "b": "毎日スッキリ"
+              },
+              {
+                "label": "作業の質",
+                "a": "ミスが激増",
+                "b": "見直し余裕"
+              },
+              {
+                "label": "総所要時間",
+                "a": "迷走で20時間",
+                "b": "集中で8時間"
+              }
+            ],
+            "se_type": "shock",
+            "pose": "explain",
+            "prop": "scale",
+            "action": "point",
+            "motif": "scale",
+            "chunks": [
+              {
+                "display_text": "多くの人がここで真逆をやって",
+                "tts_text": "おおくのひとが ここで まぎゃくをやって"
+              },
+              {
+                "display_text": "完全に自滅してしまうんだよ",
+                "tts_text": "かんぜんに じめつしてしまうんだよ"
+              }
+            ],
+            "section": 2,
+            "display_text": "多くの人がここで真逆をやって完全に自滅してしまうんだよ",
+            "tts_text": "おおくのひとが ここで まぎゃくをやってかんぜんに じめつしてしまうんだよ"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "徹夜の悲惨な現実",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "月末ドカンの罠",
+            "points": [
+              "徹夜の作業はミスだらけ",
+              "やり直しで時間が倍増"
+            ],
+            "emphasis": "結局遅い！",
+            "se_type": "pop",
+            "pose": "point",
+            "prop": "none",
+            "action": "idle",
+            "motif": "coffee",
+            "chunks": [
+              {
+                "display_text": "締め切り直前の徹夜作業はね",
+                "tts_text": "しめきり ちょくぜんの てつやさぎょうはね"
+              },
+              {
+                "display_text": "ミスの修正で結局2倍の時間がかかるんだ",
+                "tts_text": "みすの しゅうせいで けっきょく にばいの じかんが かかるんだ"
+              }
+            ],
+            "section": 2,
+            "display_text": "締め切り直前の徹夜作業はねミスの修正で結局2倍の時間がかかるんだ",
+            "tts_text": "しめきり ちょくぜんの てつやさぎょうはねみすの しゅうせいで けっきょく にばいの じかんが かかるんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "私の独自結論！",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "研究者の視点",
+            "statement": "締め切りは提出日ではなく3行書く日である",
+            "emphasis": "定義の変更",
+            "se_type": "idea",
+            "pose": "smug",
+            "prop": "bulb",
+            "action": "point",
+            "motif": "brain",
+            "chunks": [
+              {
+                "display_text": "個人的には締め切りを提出日ではなく",
+                "tts_text": "こじんてきには しめきりを ていしゅつびではなく"
+              },
+              {
+                "display_text": "3行書く日と捉え直すのが一番効くよ",
+                "tts_text": "さんぎょう かくひと とらえなおすのが いちばん きくよ"
+              }
+            ],
+            "section": 2,
+            "display_text": "個人的には締め切りを提出日ではなく3行書く日と捉え直すのが一番効くよ",
+            "tts_text": "こじんてきには しめきりを ていしゅつびではなくさんぎょう かくひと とらえなおすのが いちばん きくよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "shock",
+            "heading": "3行書く日？",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "bg": "office",
+            "surface_text": "提出日じゃないんだ！",
+            "inner_text": "それなら今日勝てる",
+            "pose": "surprise",
+            "prop": "exclamation",
+            "action": "surprise",
+            "motif": "book",
+            "se_type": "shock",
+            "chunks": [
+              {
+                "display_text": "提出日と思うから逃げたくなるけど",
+                "tts_text": "ていしゅつびと おもうから にげたくなるけど"
+              },
+              {
+                "display_text": "3行書く日なら余裕ですね",
+                "tts_text": "さんぎょう かくひなら よゆうですね"
+              }
+            ],
+            "section": 2,
+            "display_text": "提出日と思うから逃げたくなるけど3行書く日なら余裕ですね",
+            "tts_text": "ていしゅつびと おもうから にげたくなるけどさんぎょう かくひなら よゆうですね",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "neutral",
+            "heading": "3週目はどうなる",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "後半戦の疑問",
+            "points": [
+              "そろそろ疲れる？",
+              "何が起きてくるの？"
+            ],
+            "emphasis": "3週目の謎",
+            "se_type": "question",
+            "pose": "question",
+            "prop": "question_mark",
+            "action": "question",
+            "motif": "clock",
+            "chunks": [
+              {
+                "display_text": "じゃあ3週目に入ると",
+                "tts_text": "じゃあ さんしゅうめに はいると"
+              },
+              {
+                "display_text": "作業はどう変わってくるんですか",
+                "tts_text": "さぎょうは どう かわってくるんですか"
+              }
+            ],
+            "section": 2,
+            "display_text": "じゃあ3週目に入ると作業はどう変わってくるんですか",
+            "tts_text": "じゃあ さんしゅうめに はいるとさぎょうは どう かわってくるんですか",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "砂時計の目詰まり",
+            "visual_type": "cross_section",
+            "layers": [
+              {
+                "label": "上層",
+                "note": "大量の未着手タスク"
+              },
+              {
+                "label": "狭窄部",
+                "note": "脳の処理限界で停止"
+              },
+              {
+                "label": "下層",
+                "note": "進捗ゼロの焦燥感"
+              }
+            ],
+            "se_type": "idea",
+            "pose": "explain",
+            "prop": "bulb",
+            "action": "point",
+            "motif": "timer",
+            "chunks": [
+              {
+                "display_text": "私ならこう呼ぶんだけどね",
+                "tts_text": "わたしなら こうよぶんだけどね"
+              },
+              {
+                "display_text": "砂時計の目詰まり現象が解消されるんだ",
+                "tts_text": "すなどけいの めづまりげんしょうが かいしょうされるんだ"
+              }
+            ],
+            "section": 2,
+            "display_text": "私ならこう呼ぶんだけどね砂時計の目詰まり現象が解消されるんだ",
+            "tts_text": "わたしなら こうよぶんだけどねすなどけいの めづまりげんしょうが かいしょうされるんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "目詰まりの正体",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "flow",
+            "visual_title": "脳の砂時計",
+            "items": [
+              "長すぎる締め切り",
+              "タスクが一度に殺到",
+              "狭い出口で完全停止"
+            ],
+            "emphasis": "砂が詰まる",
+            "se_type": "pop",
+            "pose": "point",
+            "prop": "none",
+            "action": "read",
+            "motif": "brain",
+            "chunks": [
+              {
+                "display_text": "締め切りが長いと仕事の砂が一気に落ちて",
+                "tts_text": "しめきりが ながいと しごとのすなが いっきにおちて"
+              },
+              {
+                "display_text": "脳の出口でぎゅうぎゅうに詰まるんだ",
+                "tts_text": "のうの でぐちで ぎゅうぎゅうに つまるんだ"
+              }
+            ],
+            "section": 2,
+            "display_text": "締め切りが長いと仕事の砂が一気に落ちて脳の出口でぎゅうぎゅうに詰まるんだ",
+            "tts_text": "しめきりが ながいと しごとのすなが いっきにおちてのうの でぐちで ぎゅうぎゅうに つまるんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "スムーズに落ちる",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "flow",
+            "visual_title": "スムーズな砂の流れ",
+            "items": [
+              "3行ずつ投入",
+              "砂が1粒ずつ通過",
+              "目詰まりゼロへ"
+            ],
+            "emphasis": "サラサラ流れる",
+            "se_type": "idea",
+            "pose": "happy",
+            "prop": "none",
+            "action": "point",
+            "motif": "timer",
+            "chunks": [
+              {
+                "display_text": "でも毎日3行ずつ刻んでおけば",
+                "tts_text": "でも まいにち さんぎょうずつ きざんでおけば"
+              },
+              {
+                "display_text": "砂粒がサラサラ落ちて脳が詰まらないよ",
+                "tts_text": "すなつぶが さらさらおちて のうが つまらないよ"
+              }
+            ],
+            "section": 2,
+            "display_text": "でも毎日3行ずつ刻んでおけば砂粒がサラサラ落ちて脳が詰まらないよ",
+            "tts_text": "でも まいにち さんぎょうずつ きざんでおけばすなつぶが さらさらおちて のうが つまらないよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "私の独自の見立て",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "博士の独自考察",
+            "statement": "作業が進まない正体は能力不足ではなく出口の渋滞",
+            "emphasis": "出口の渋滞",
+            "se_type": "pop",
+            "pose": "explain",
+            "prop": "bulb",
+            "action": "idle",
+            "motif": "brain",
+            "chunks": [
+              {
+                "display_text": "正直私はやる気がないんじゃなくて",
+                "tts_text": "しょうじき わたしは やるきがないんじゃなくて"
+              },
+              {
+                "display_text": "出口が渋滞してるだけだと思うんだ",
+                "tts_text": "でぐちが じゅうたいしてるだけだと おもうんだ"
+              }
+            ],
+            "section": 2,
+            "display_text": "正直私はやる気がないんじゃなくて出口が渋滞してるだけだと思うんだ",
+            "tts_text": "しょうじき わたしは やるきがないんじゃなくてでぐちが じゅうたいしてるだけだと おもうんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "shock",
+            "heading": "目詰まりしてた！",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "bg": "office",
+            "surface_text": "あれ僕の頭の中だ！",
+            "inner_text": "仕事が多すぎて停止中",
+            "pose": "shock",
+            "prop": "sweat",
+            "action": "surprise",
+            "motif": "timer",
+            "se_type": "shock",
+            "chunks": [
+              {
+                "display_text": "うわ、それ完全に先週の僕です",
+                "tts_text": "うわ、それ かんぜんに せんしゅうの ぼくです"
+              },
+              {
+                "display_text": "やることが多すぎて固まってました",
+                "tts_text": "やることが おおすぎて かたまってました"
+              }
+            ],
+            "section": 2,
+            "display_text": "うわ、それ完全に先週の僕ですやることが多すぎて固まってました",
+            "tts_text": "うわ、それ かんぜんに せんしゅうの ぼくですやることが おおすぎて かたまってました",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "idea",
+            "heading": "小分けにする理由",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "合点がいった！",
+            "points": [
+              "砂を1粒ずつ落とす",
+              "だから脳がパンクしない"
+            ],
+            "emphasis": "納得の比喩",
+            "se_type": "idea",
+            "pose": "point",
+            "prop": "bulb",
+            "action": "celebrate",
+            "motif": "brain",
+            "chunks": [
+              {
+                "display_text": "3行なら砂が詰まりようがないから",
+                "tts_text": "さんぎょうなら すなが つまりようがないから"
+              },
+              {
+                "display_text": "脳がスイスイ動くんですね",
+                "tts_text": "のうが すいすい うごくんですね"
+              }
+            ],
+            "section": 2,
+            "display_text": "3行なら砂が詰まりようがないから脳がスイスイ動くんですね",
+            "tts_text": "さんぎょうなら すなが つまりようがないからのうが すいすい うごくんですね",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "happy",
+            "heading": "その通りなんだ",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "steps",
+            "visual_title": "3週目の脳内",
+            "items": [
+              "出口がガラ空き",
+              "思考の整理が加速",
+              "作業の質が急上昇"
+            ],
+            "emphasis": "質が上がる！",
+            "se_type": "pop",
+            "pose": "smug",
+            "prop": "none",
+            "action": "point",
+            "motif": "timer",
+            "chunks": [
+              {
+                "display_text": "その通り、砂時計を通った砂は",
+                "tts_text": "そのとおり、すなどけいを とおったすなは"
+              },
+              {
+                "display_text": "脳の中で勝手に整理されていくんだよ",
+                "tts_text": "のうのなかで かってに せいりされていくんだよ"
+              }
+            ],
+            "section": 2,
+            "display_text": "その通り、砂時計を通った砂は脳の中で勝手に整理されていくんだよ",
+            "tts_text": "そのとおり、すなどけいを とおったすなはのうのなかで かってに せいりされていくんだよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "次の展開に驚くぞ",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "衝撃の4週目",
+            "points": [
+              "ここから信じられない",
+              "時間の余白が出現する"
+            ],
+            "emphasis": "最終週の奇跡",
+            "se_type": "pop",
+            "pose": "explain",
+            "prop": "exclamation",
+            "action": "idle",
+            "motif": "clock",
+            "chunks": [
+              {
+                "display_text": "そしていよいよ迎える4週目",
+                "tts_text": "そして いよいよ むかえる よんしゅうめ"
+              },
+              {
+                "display_text": "ここで信じられない現象が起きるよ",
+                "tts_text": "ここで しんじられない げんしょうが おきるよ"
+              }
+            ],
+            "section": 2,
+            "display_text": "そしていよいよ迎える4週目ここで信じられない現象が起きるよ",
+            "tts_text": "そして いよいよ むかえる よんしゅうめここで しんじられない げんしょうが おきるよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "happy",
+            "heading": "4週目の衝撃",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "flow",
+            "visual_title": "4週目のタイムライン",
+            "items": [
+              "締め切り1週間前",
+              "なぜか仕事が8割完成",
+              "圧倒的な余白時間"
+            ],
+            "emphasis": "8割完成！",
+            "se_type": "idea",
+            "pose": "happy",
+            "prop": "none",
+            "action": "celebrate",
+            "motif": "book",
+            "chunks": [
+              {
+                "display_text": "締め切りの1週間前なのに",
+                "tts_text": "しめきりの いっしゅうかんまえなのに"
+              },
+              {
+                "display_text": "なんと仕事の8割が終わっているんだ",
+                "tts_text": "なんと しごとの はちわりが おわっているんだ"
+              }
+            ],
+            "section": 2,
+            "display_text": "締め切りの1週間前なのになんと仕事の8割が終わっているんだ",
+            "tts_text": "しめきりの いっしゅうかんまえなのになんと しごとの はちわりが おわっているんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "shock",
+            "heading": "1週間前に8割！？",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "bg": "office",
+            "surface_text": "えっ、もう終わるの？",
+            "inner_text": "人生で一度もないぞ",
+            "pose": "surprise",
+            "prop": "sweat",
+            "action": "surprise",
+            "motif": "clock",
+            "se_type": "shock",
+            "chunks": [
+              {
+                "display_text": "ええっ、締め切りの1週間前なんて",
+                "tts_text": "ええっ、しめきりの いっしゅうかんまえなんて"
+              },
+              {
+                "display_text": "普段ならまだ手をつけてないですよ",
+                "tts_text": "ふだんなら まだ てをつけてないですよ"
+              }
+            ],
+            "section": 2,
+            "display_text": "ええっ、締め切りの1週間前なんて普段ならまだ手をつけてないですよ",
+            "tts_text": "ええっ、しめきりの いっしゅうかんまえなんてふだんなら まだ てをつけてないですよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "happy",
+            "heading": "未知の領域へ",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "ダラけ君の歓喜",
+            "points": [
+              "徹夜しなくていいの？",
+              "週末に遊べる！"
+            ],
+            "emphasis": "夢の生活",
+            "se_type": "pop",
+            "pose": "happy",
+            "prop": "heart",
+            "action": "celebrate",
+            "motif": "cake",
+            "chunks": [
+              {
+                "display_text": "1週間前に終わってたら",
+                "tts_text": "いっしゅうかんまえに おわってたら"
+              },
+              {
+                "display_text": "週末ゆっくりゲームできるじゃないですか",
+                "tts_text": "しゅうまつ ゆっくり げーむ できるじゃないですか"
+              }
+            ],
+            "section": 2,
+            "display_text": "1週間前に終わってたら週末ゆっくりゲームできるじゃないですか",
+            "tts_text": "いっしゅうかんまえに おわってたらしゅうまつ ゆっくり げーむ できるじゃないですか",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "happy",
+            "heading": "作業の質の激変",
+            "visual_type": "cross_section",
+            "layers": [
+              {
+                "label": "完成度",
+                "note": "余裕のブラッシュアップ"
+              },
+              {
+                "label": "精神面",
+                "note": "追われない絶対の安心"
+              },
+              {
+                "label": "評価",
+                "note": "周囲からの信頼爆上がり"
+              }
+            ],
+            "se_type": "pop",
+            "pose": "explain",
+            "prop": "none",
+            "action": "point",
+            "motif": "scale",
+            "chunks": [
+              {
+                "display_text": "しかも慌てて書いた雑な内容じゃない",
+                "tts_text": "しかも あわてて かいた ざつな ないようじゃない"
+              },
+              {
+                "display_text": "推敲までしっかりできた最高傑作になるよ",
+                "tts_text": "すいこうまで しっかり できた さいこうけっさくに なるよ"
+              }
+            ],
+            "section": 2,
+            "display_text": "しかも慌てて書いた雑な内容じゃない推敲までしっかりできた最高傑作になるよ",
+            "tts_text": "しかも あわてて かいた ざつな ないようじゃないすいこうまで しっかり できた さいこうけっさくに なるよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "脳の余白が生む力",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "flow",
+            "visual_title": "余白のメカニズム",
+            "items": [
+              "作業の早期終了",
+              "脳のメモリ解放",
+              "新しいアイデア噴出"
+            ],
+            "emphasis": "ひらめき急増",
+            "se_type": "idea",
+            "pose": "idea",
+            "prop": "bulb",
+            "action": "idle",
+            "motif": "brain",
+            "chunks": [
+              {
+                "display_text": "締め切りに追われない脳はね",
+                "tts_text": "しめきりに おわれない のうはね"
+              },
+              {
+                "display_text": "面白いアイデアをどんどん生み出すんだ",
+                "tts_text": "おもしろい あいでぃあを どんどん うみだすんだ"
+              }
+            ],
+            "section": 2,
+            "display_text": "締め切りに追われない脳はね面白いアイデアをどんどん生み出すんだ",
+            "tts_text": "しめきりに おわれない のうはねおもしろい あいでぃあを どんどん うみだすんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "私ならこう選ぶ",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "研究メモより",
+            "statement": "私なら1ヶ月の長い猶予より毎日の3行締め切りを選ぶ",
+            "emphasis": "3行を選ぶ！",
+            "se_type": "pop",
+            "pose": "point",
+            "prop": "none",
+            "action": "point",
+            "motif": "book",
+            "chunks": [
+              {
+                "display_text": "私なら1ヶ月の長い締め切りより",
+                "tts_text": "わたしなら いっかげつの ながい しめきりより"
+              },
+              {
+                "display_text": "絶対に毎日の3行締め切りを選ぶよ",
+                "tts_text": "ぜったいに まいにちの さんぎょう しめきりを えらぶよ"
+              }
+            ],
+            "section": 2,
+            "display_text": "私なら1ヶ月の長い締め切りより絶対に毎日の3行締め切りを選ぶよ",
+            "tts_text": "わたしなら いっかげつの ながい しめきりよりぜったいに まいにちの さんぎょう しめきりを えらぶよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "idea",
+            "heading": "締め切りの再定義",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "bg": "office",
+            "surface_text": "締め切りって味方？",
+            "inner_text": "小さく刻めば怖くない",
+            "pose": "idea",
+            "prop": "bulb",
+            "action": "write",
+            "motif": "clock",
+            "se_type": "idea",
+            "chunks": [
+              {
+                "display_text": "締め切りって敵だと思ってましたけど",
+                "tts_text": "しめきりって てきだと おもってましたけど"
+              },
+              {
+                "display_text": "細かくすれば味方になるんですね",
+                "tts_text": "こまかくすれば みかたに なるんですね"
+              }
+            ],
+            "section": 2,
+            "display_text": "締め切りって敵だと思ってましたけど細かくすれば味方になるんですね",
+            "tts_text": "しめきりって てきだと おもってましたけどこまかくすれば みかたに なるんですね",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "neutral",
+            "heading": "心理実験はある？",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "科学的な証拠",
+            "points": [
+              "本当にみんなできる？",
+              "実験データはあるの？"
+            ],
+            "emphasis": "証拠を検証",
+            "se_type": "question",
+            "pose": "question",
+            "prop": "question_mark",
+            "action": "question",
+            "motif": "book",
+            "chunks": [
+              {
+                "display_text": "でもそれってハック博士だからで",
+                "tts_text": "でも それって はっくはかせだからで"
+              },
+              {
+                "display_text": "普通の学生でも効果あるんですか",
+                "tts_text": "ふつうの がくせいでも こうか あるんですか"
+              }
+            ],
+            "section": 2,
+            "display_text": "でもそれってハック博士だからで普通の学生でも効果あるんですか",
+            "tts_text": "でも それって はっくはかせだからでふつうの がくせいでも こうか あるんですか",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "有名な論文実験",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "steps",
+            "visual_title": "大学生の課題実験",
+            "items": [
+              "学生を2グループに分離",
+              "一括提出 vs 毎週提出",
+              "課題の質と提出日を測定"
+            ],
+            "emphasis": "3週間の実験",
+            "se_type": "pop",
+            "pose": "explain",
+            "prop": "none",
+            "action": "read",
+            "motif": "book",
+            "chunks": [
+              {
+                "display_text": "ある有名な大学の実験でね",
+                "tts_text": "ある ゆうめいな だいがくの じっけんでね"
+              },
+              {
+                "display_text": "学生に3つの課題を出したんだ",
+                "tts_text": "がくせいに みっつの かだいをも だしたんだ"
+              }
+            ],
+            "section": 2,
+            "display_text": "ある有名な大学の実験でね学生に3つの課題を出したんだ",
+            "tts_text": "ある ゆうめいな だいがくの じっけんでねがくせいに みっつの かだいをも だしたんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "2つのグループ分け",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "flow",
+            "visual_title": "実験の条件分け",
+            "items": [
+              "A組: 最後にまとめて提出",
+              "B組: 定期的に1本ずつ提出"
+            ],
+            "emphasis": "締め切りの差",
+            "se_type": "pop",
+            "pose": "point",
+            "prop": "none",
+            "action": "point",
+            "motif": "scale",
+            "chunks": [
+              {
+                "display_text": "最後にまとめて出すグループと",
+                "tts_text": "さいごに まとめて だす ぐるーぷと"
+              },
+              {
+                "display_text": "均等な締め切りを刻んだグループに分けたよ",
+                "tts_text": "きんとうな しめきりを きざんだ ぐるーぷに わけたよ"
+              }
+            ],
+            "section": 2,
+            "display_text": "最後にまとめて出すグループと均等な締め切りを刻んだグループに分けたよ",
+            "tts_text": "さいごに まとめて だす ぐるーぷときんとうな しめきりを きざんだ ぐるーぷに わけたよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "shock",
+            "heading": "成績と遅刻の差",
+            "visual_type": "animated_chart",
+            "chart_kind": "bar",
+            "visual_title": "課題の最高評価率",
+            "chart_labels": [
+              "一括提出",
+              "細分提出"
+            ],
+            "chart_values": [
+              32.0,
+              79.0
+            ],
+            "se_type": "shock",
+            "pose": "smug",
+            "prop": "exclamation",
+            "action": "point",
+            "motif": "book",
+            "chunks": [
+              {
+                "display_text": "結果は均等に締め切りを刻んだ方が",
+                "tts_text": "けっかは きんとうに しめきりを きざんだほうが"
+              },
+              {
+                "display_text": "成績も良く遅刻も圧倒的に少なかったんだ",
+                "tts_text": "せいせきもよく ちこくも あっとうてきに すくなかったんだ"
+              }
+            ],
+            "section": 2,
+            "display_text": "結果は均等に締め切りを刻んだ方が成績も良く遅刻も圧倒的に少なかったんだ",
+            "tts_text": "けっかは きんとうに しめきりを きざんだほうがせいせきもよく ちこくも あっとうてきに すくなかったんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "shock",
+            "heading": "実験でも証明！",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "bg": "school",
+            "surface_text": "やっぱり細分化だ！",
+            "inner_text": "一括は危険すぎる",
+            "pose": "shock",
+            "prop": "exclamation",
+            "action": "surprise",
+            "motif": "book",
+            "se_type": "shock",
+            "chunks": [
+              {
+                "display_text": "やっぱり長い締め切りを1個置くのは",
+                "tts_text": "やっぱり ながい しめきりを いっこ おくのは"
+              },
+              {
+                "display_text": "先延ばしの罠そのものだったんだ",
+                "tts_text": "さきのばしの わな そのものだったんだ"
+              }
+            ],
+            "section": 2,
+            "display_text": "やっぱり長い締め切りを1個置くのは先延ばしの罠そのものだったんだ",
+            "tts_text": "やっぱり ながい しめきりを いっこ おくのはさきのばしの わな そのものだったんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "happy",
+            "heading": "1ヶ月後の確信",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "ダラけ君の確信",
+            "points": [
+              "締め切りを延ばすとサボる",
+              "3行刻みなら勝てる"
+            ],
+            "emphasis": "脳の攻略完了",
+            "se_type": "pop",
+            "pose": "happy",
+            "prop": "bulb",
+            "action": "celebrate",
+            "motif": "brain",
+            "chunks": [
+              {
+                "display_text": "1ヶ月毎日3行だけ刻んでいけば",
+                "tts_text": "いっかげつ まいにち さんぎょうだけ きざんでいけば"
+              },
+              {
+                "display_text": "誰でも余裕が手に入るわけですね",
+                "tts_text": "だれでも よゆうが てにはいる わけですね"
+              }
+            ],
+            "section": 2,
+            "display_text": "1ヶ月毎日3行だけ刻んでいけば誰でも余裕が手に入るわけですね",
+            "tts_text": "いっかげつ まいにち さんぎょうだけ きざんでいけばだれでも よゆうが てにはいる わけですね",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "happy",
+            "heading": "砂時計を回そう",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "steps",
+            "visual_title": "1ヶ月のまとめ",
+            "items": [
+              "砂を詰め込まない",
+              "毎日3行落とす",
+              "予想外の余白完成"
+            ],
+            "emphasis": "余白の獲得",
+            "se_type": "idea",
+            "pose": "smug",
+            "prop": "heart",
+            "action": "point",
+            "motif": "timer",
+            "chunks": [
+              {
+                "display_text": "そう、砂時計を目詰まりさせなければ",
+                "tts_text": "そう、すなどけいを めづまり させなければ"
+              },
+              {
+                "display_text": "時間は驚くほど味方になってくれるんだ",
+                "tts_text": "じかんは おどろくほど みかたに なってくれるんだ"
+              }
+            ],
+            "section": 2,
+            "display_text": "そう、砂時計を目詰まりさせなければ時間は驚くほど味方になってくれるんだ",
+            "tts_text": "そう、すなどけいを めづまり させなければじかんは おどろくほど みかたに なってくれるんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "結論の再確認",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "本動画の結論",
+            "statement": "締め切りを長く延ばすほど脳は作業を先延ばしにする",
+            "emphasis": "先延ばしの法則",
+            "se_type": "pop",
+            "pose": "explain",
+            "prop": "none",
+            "action": "idle",
+            "motif": "clock",
+            "chunks": [
+              {
+                "display_text": "締め切りを長く延ばすほど",
+                "tts_text": "しめきりを ながく のばすほど"
+              },
+              {
+                "display_text": "脳は作業を先延ばしにするんだよ",
+                "tts_text": "のうは さぎょうを さきのばしに するんだよ"
+              }
+            ],
+            "section": 2,
+            "display_text": "締め切りを長く延ばすほど脳は作業を先延ばしにするんだよ",
+            "tts_text": "しめきりを ながく のばすほどのうは さぎょうを さきのばしに するんだよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "次回予告のフック",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "flow",
+            "visual_title": "第4部への予告",
+            "items": [
+              "今日から使える技術",
+              "意志力ゼロで動く裏技",
+              "最終結論へ"
+            ],
+            "emphasis": "今日から実践",
+            "se_type": "idea",
+            "pose": "point",
+            "prop": "exclamation",
+            "action": "point",
+            "motif": "smartphone",
+            "chunks": [
+              {
+                "display_text": "でも具体的に明日からどう始めるか",
+                "tts_text": "でも ぐたいてきに あすから どう はじめるか"
+              },
+              {
+                "display_text": "ここからが一番気になるよね",
+                "tts_text": "ここからが いちばん きになるよね"
+              }
+            ],
+            "section": 2,
+            "display_text": "でも具体的に明日からどう始めるかここからが一番気になるよね",
+            "tts_text": "でも ぐたいてきに あすから どう はじめるかここからが いちばん きになるよね",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "happy",
+            "heading": "早く試したい！",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "bg": "office",
+            "surface_text": "今すぐやりたい！",
+            "inner_text": "今日から3行書くぞ",
+            "pose": "happy",
+            "prop": "heart",
+            "action": "celebrate",
+            "motif": "book",
+            "se_type": "pop",
+            "chunks": [
+              {
+                "display_text": "気になりまくりです博士！",
+                "tts_text": "きになりまくりです はかせ！"
+              },
+              {
+                "display_text": "今すぐできる一歩を教えてください！",
+                "tts_text": "いますぐできる いっぽを おしえてください！"
+              }
+            ],
+            "section": 2,
+            "display_text": "気になりまくりです博士！今すぐできる一歩を教えてください！",
+            "tts_text": "きになりまくりです はかせ！いますぐできる いっぽを おしえてください！",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "happy",
+            "heading": "最終章へ続く！",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "visual_title": "第4部へ突入",
+            "points": [
+              "誰でもできる超裏技",
+              "先延ばしを完全消滅"
+            ],
+            "emphasis": "最終結論へ",
+            "se_type": "idea",
+            "pose": "smug",
+            "prop": "bulb",
+            "action": "point",
+            "motif": "brain",
+            "chunks": [
+              {
+                "display_text": "では最後のまとめとして",
+                "tts_text": "では さいごの まとめとして"
+              },
+              {
+                "display_text": "今日から試せる小さな一歩を紹介しよう",
+                "tts_text": "きょうから ためせる ちいさないっぽを しょうかいしよう"
+              }
+            ],
+            "section": 2,
+            "display_text": "では最後のまとめとして今日から試せる小さな一歩を紹介しよう",
+            "tts_text": "では さいごの まとめとしてきょうから ためせる ちいさないっぽを しょうかいしよう",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "sad",
+            "heading": "どうすればいい？",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "bg": "office",
+            "pose": "troubled",
+            "prop": "sweat",
+            "action": "tired",
+            "motif": "clock",
+            "surface_text": "期限が長いとサボっちゃう…",
+            "inner_text": "やる気が出ないのはなぜ",
+            "se_type": "question",
+            "chunks": [
+              {
+                "display_text": "締め切りを長く延ばすと",
+                "tts_text": "しめきりを ながくのばすと"
+              },
+              {
+                "display_text": "脳が油断して先延ばしするなら、",
+                "tts_text": "のうが ゆだんして さきのばしするなら"
+              },
+              {
+                "display_text": "一体どうすればいいんですか？",
+                "tts_text": "いったい どうすればいいんですか"
+              }
+            ],
+            "section": 3,
+            "display_text": "締め切りを長く延ばすと脳が油断して先延ばしするなら、一体どうすればいいんですか？",
+            "tts_text": "しめきりを ながくのばすとのうが ゆだんして さきのばしするならいったい どうすればいいんですか",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "根性は捨てよう",
+            "visual_type": "ab_comparison",
+            "a_label": "根性論",
+            "b_label": "仕組み化",
+            "a_pose": "troubled",
+            "b_pose": "smug",
+            "a_action": "tired",
+            "b_action": "celebrate",
+            "motif": "timer",
+            "compare_points": [
+              {
+                "label": "戦い方",
+                "a": "気合いで耐える",
+                "b": "期限を刻む"
+              },
+              {
+                "label": "開始速度",
+                "a": "直前までゼロ",
+                "b": "今すぐ動ける"
+              }
+            ],
+            "se_type": "idea",
+            "chunks": [
+              {
+                "display_text": "気合いや根性で戦うのは",
+                "tts_text": "きあいや こんじょうで たたかうのは"
+              },
+              {
+                "display_text": "今すぐ完全にやめよう。",
+                "tts_text": "いますぐ かんぜんに やめよう"
+              },
+              {
+                "display_text": "必要なのは「5分だけの締め切り」だ。",
+                "tts_text": "ひつようなのは ごふんだけの しめきりだ"
+              }
+            ],
+            "section": 3,
+            "display_text": "気合いや根性で戦うのは今すぐ完全にやめよう。必要なのは「5分だけの締め切り」だ。",
+            "tts_text": "きあいや こんじょうで たたかうのはいますぐ かんぜんに やめようひつようなのは ごふんだけの しめきりだ"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "時間の使い方比較",
+            "visual_type": "timeline_ba",
+            "milestones": [
+              {
+                "year": "開始時",
+                "label": "紙に1行だけ書く"
+              },
+              {
+                "year": "3分後",
+                "label": "作業興奮が起きる"
+              },
+              {
+                "year": "5分後",
+                "label": "自然と継続できる"
+              }
+            ],
+            "pose": "explain",
+            "prop": "none",
+            "action": "point",
+            "motif": "clock",
+            "se_type": "pop",
+            "chunks": [
+              {
+                "display_text": "作業を始めるときに",
+                "tts_text": "さぎょうを はじめるときに"
+              },
+              {
+                "display_text": "未来の締め切りを見るんじゃなく、",
+                "tts_text": "みらいの しめきりを みるんじゃなく"
+              },
+              {
+                "display_text": "目の前の5分に集中させるんだよ。",
+                "tts_text": "めのまえの ごふんに しゅうちゅうさせるんだよ"
+              }
+            ],
+            "section": 3,
+            "display_text": "作業を始めるときに未来の締め切りを見るんじゃなく、目の前の5分に集中させるんだよ。",
+            "tts_text": "さぎょうを はじめるときにみらいの しめきりを みるんじゃなくめのまえの ごふんに しゅうちゅうさせるんだよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "shock",
+            "heading": "たった5分でいいの？",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "number",
+            "numbers": [
+              {
+                "value": "5分",
+                "label": "最初の制限時間"
+              }
+            ],
+            "emphasis": "5分だけ",
+            "pose": "surprise",
+            "prop": "question_mark",
+            "action": "surprise",
+            "motif": "timer",
+            "se_type": "shock",
+            "chunks": [
+              {
+                "display_text": "えっ、たった5分でいいんですか！？",
+                "tts_text": "えっ たった ごふんで いいんですか"
+              },
+              {
+                "display_text": "レポートなんて5分じゃ",
+                "tts_text": "れぽーとなんて ごふんじゃ"
+              },
+              {
+                "display_text": "絶対に終わらないですよ！",
+                "tts_text": "ぜったいに おわらないですよ"
+              }
+            ],
+            "section": 3,
+            "display_text": "えっ、たった5分でいいんですか！？レポートなんて5分じゃ絶対に終わらないですよ！",
+            "tts_text": "えっ たった ごふんで いいんですかれぽーとなんて ごふんじゃぜったいに おわらないですよ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "簡単3ステップ",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "steps",
+            "visual_title": "5分アクション",
+            "items": [
+              "タイマーを5分セット",
+              "紙に最初の1行を書く",
+              "5分経ったらやめてOK"
+            ],
+            "pose": "point",
+            "prop": "bulb",
+            "action": "point",
+            "motif": "book",
+            "se_type": "pop",
+            "chunks": [
+              {
+                "display_text": "終わらせる必要はないんだ。",
+                "tts_text": "おわらせる ひつようは ないんだ"
+              },
+              {
+                "display_text": "実はこの3つ目が一番重要で、",
+                "tts_text": "じつは この みっつめが いちばん じゅうようで"
+              },
+              {
+                "display_text": "「やめてもいい」から脳が動き出すんだ。",
+                "tts_text": "やめてもいいから のうが うごきだすんだ"
+              }
+            ],
+            "section": 3,
+            "display_text": "終わらせる必要はないんだ。実はこの3つ目が一番重要で、「やめてもいい」から脳が動き出すんだ。",
+            "tts_text": "おわらせる ひつようは ないんだじつは この みっつめが いちばん じゅうようでやめてもいいから のうが うごきだすんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "ハードルを下げる",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "flow",
+            "visual_title": "脳の騙し方",
+            "items": [
+              "目標を極小にする",
+              "着手の抵抗をゼロ化",
+              "作業の慣性が働く"
+            ],
+            "pose": "explain",
+            "prop": "brain",
+            "action": "idle",
+            "motif": "brain",
+            "se_type": "pop",
+            "chunks": [
+              {
+                "display_text": "脳は大きな締め切りを見ると",
+                "tts_text": "のうは おおきな しめきりを みると"
+              },
+              {
+                "display_text": "膨大な労力を想像して拒絶するから、",
+                "tts_text": "ぼうだいな ろうりょくを そうぞうして きょぜつするから"
+              },
+              {
+                "display_text": "1行書くだけで合格にしてあげるのさ。",
+                "tts_text": "いちぎょう かくだけで ごうかくにして あげるのさ"
+              }
+            ],
+            "section": 3,
+            "display_text": "脳は大きな締め切りを見ると膨大な労力を想像して拒絶するから、1行書くだけで合格にしてあげるのさ。",
+            "tts_text": "のうは おおきな しめきりを みるとぼうだいな ろうりょくを そうぞうして きょぜつするからいちぎょう かくだけで ごうかくにして あげるのさ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "idea",
+            "heading": "それならできる！",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "bg": "school",
+            "pose": "idea",
+            "prop": "bulb",
+            "action": "write",
+            "motif": "book",
+            "surface_text": "タイトルだけ書けばいいんだ！",
+            "inner_text": "それなら今すぐできそう",
+            "se_type": "idea",
+            "chunks": [
+              {
+                "display_text": "あ、それなら分かります！",
+                "tts_text": "あ それなら わかります"
+              },
+              {
+                "display_text": "1行だけメモ帳にタイトル書くなら、",
+                "tts_text": "いちぎょうだけ めもちょうに たいとる かくなら"
+              },
+              {
+                "display_text": "めんどくさがりな俺でも今すぐできます！",
+                "tts_text": "めんどくさがりな おれでも いますぐ できます"
+              }
+            ],
+            "section": 3,
+            "display_text": "あ、それなら分かります！1行だけメモ帳にタイトル書くなら、めんどくさがりな俺でも今すぐできます！",
+            "tts_text": "あ それなら わかりますいちぎょうだけ めもちょうに たいとる かくならめんどくさがりな おれでも いますぐ できます",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "happy",
+            "heading": "独自の捉え直し",
+            "visual_type": "ab_comparison",
+            "a_label": "提出日目線",
+            "b_label": "3行書く日",
+            "a_pose": "troubled",
+            "b_pose": "happy",
+            "a_action": "tired",
+            "b_action": "point",
+            "motif": "coffee",
+            "compare_points": [
+              {
+                "label": "脳の重圧",
+                "a": "完成させなきゃ",
+                "b": "3行でゴール"
+              },
+              {
+                "label": "着手ハードル",
+                "a": "高すぎて放置",
+                "b": "即座にクリア"
+              }
+            ],
+            "se_type": "pop",
+            "chunks": [
+              {
+                "display_text": "個人的には、締め切りを",
+                "tts_text": "こじんてきには しめきりを"
+              },
+              {
+                "display_text": "「提出日」ではなく",
+                "tts_text": "ていしゅつび ではなく"
+              },
+              {
+                "display_text": "「3行書く日」と捉え直すのが一番効くと思っています。",
+                "tts_text": "さんぎょう かくひと とらえなおすのが いちばん きくと おもっています"
+              }
+            ],
+            "section": 3,
+            "display_text": "個人的には、締め切りを「提出日」ではなく「3行書く日」と捉え直すのが一番効くと思っています。",
+            "tts_text": "こじんてきには しめきりをていしゅつび ではなくさんぎょう かくひと とらえなおすのが いちばん きくと おもっています"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "neutral",
+            "heading": "私ならこう選ぶ",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "flow",
+            "visual_title": "博士の選択",
+            "items": [
+              "1週間後を忘れる",
+              "今すぐ5分測る",
+              "途中で席を立つ"
+            ],
+            "pose": "smug",
+            "prop": "timer",
+            "action": "sit_think",
+            "motif": "timer",
+            "se_type": "pop",
+            "chunks": [
+              {
+                "display_text": "正直、私なら締め切りが",
+                "tts_text": "しょうじき わたしなら しめきりが"
+              },
+              {
+                "display_text": "1週間後にあったとしても、",
+                "tts_text": "いっしゅうかんごに あったとしても"
+              },
+              {
+                "display_text": "迷わず「今すぐの5分タイマー」を選びますね。",
+                "tts_text": "まよわず いますぐの ごふんたいまーを えらびますね"
+              }
+            ],
+            "section": 3,
+            "display_text": "正直、私なら締め切りが1週間後にあったとしても、迷わず「今すぐの5分タイマー」を選びますね。",
+            "tts_text": "しょうじき わたしなら しめきりがいっしゅうかんごに あったとしてもまよわず いますぐの ごふんたいまーを えらびますね",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "darake",
+            "emotion": "happy",
+            "heading": "今日からやるぞ！",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "scene",
+            "bg": "office",
+            "pose": "happy",
+            "prop": "exclamation",
+            "action": "celebrate",
+            "motif": "smartphone",
+            "surface_text": "タイマー5分でセット完了！",
+            "inner_text": "3行だけ書いてみるぞ",
+            "se_type": "pop",
+            "chunks": [
+              {
+                "display_text": "「3行書く日」って言葉、",
+                "tts_text": "さんぎょう かくひ って ことば"
+              },
+              {
+                "display_text": "プレッシャーが消えて最高ですね！",
+                "tts_text": "ぷれっしゃーが きえて さいこうですね"
+              },
+              {
+                "display_text": "スマホのタイマーかけて試してみます！",
+                "tts_text": "すまほの たいまー かけて ためしてみます"
+              }
+            ],
+            "section": 3,
+            "display_text": "「3行書く日」って言葉、プレッシャーが消えて最高ですね！スマホのタイマーかけて試してみます！",
+            "tts_text": "さんぎょう かくひ って ことばぷれっしゃーが きえて さいこうですねすまほの たいまー かけて ためしてみます",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "idea",
+            "heading": "先延ばしの罠",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "flow",
+            "visual_title": "脳の法則",
+            "items": [
+              "期限が伸びる",
+              "危機感が消える",
+              "先延ばしが起きる"
+            ],
+            "pose": "point",
+            "prop": "brain",
+            "action": "point",
+            "motif": "brain",
+            "se_type": "idea",
+            "chunks": [
+              {
+                "display_text": "ここからが本番だよ。",
+                "tts_text": "ここからが ほんばんだよ"
+              },
+              {
+                "display_text": "脳は締め切りが遠いほど",
+                "tts_text": "のうは しめきりが とおいほど"
+              },
+              {
+                "display_text": "「まだ余裕がある」と勘違いしてしまうんだ。",
+                "tts_text": "まだ よゆうが あると かんちがい してしまうんだ"
+              }
+            ],
+            "section": 3,
+            "display_text": "ここからが本番だよ。脳は締め切りが遠いほど「まだ余裕がある」と勘違いしてしまうんだ。",
+            "tts_text": "ここからが ほんばんだよのうは しめきりが とおいほどまだ よゆうが あると かんちがい してしまうんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          },
+          {
+            "speaker": "hack",
+            "emotion": "happy",
+            "heading": "本日の結論",
+            "visual_type": "mystery_reveal",
+            "diagram_type": "text",
+            "statement": "締め切りを延ばすほど脳は先延ばしにする",
+            "points": [
+              "期限は短く区切る",
+              "最初は3行でOK"
+            ],
+            "pose": "smug",
+            "prop": "bulb",
+            "action": "celebrate",
+            "motif": "clock",
+            "se_type": "pop",
+            "chunks": [
+              {
+                "display_text": "だからこそ覚えておこう。",
+                "tts_text": "だからこそ おぼえておこう"
+              },
+              {
+                "display_text": "締め切りを長く延ばすほど、",
+                "tts_text": "しめきりを ながく のばすほど"
+              },
+              {
+                "display_text": "脳は作業を先延ばしにするんだ。",
+                "tts_text": "のうは さぎょうを さきのばしにするんだ"
+              }
+            ],
+            "section": 3,
+            "display_text": "だからこそ覚えておこう。締め切りを長く延ばすほど、脳は作業を先延ばしにするんだ。",
+            "tts_text": "だからこそ おぼえておこうしめきりを ながく のばすほどのうは さぎょうを さきのばしにするんだ",
+            "a_label": "我慢する対策",
+            "b_label": "仕組みの対策"
+          }
+        ]
+      }
     }
   ],
   "edit_profile": {
@@ -6805,5 +10103,5 @@
       "台本には個人の感想とチャンネル独自の視点を必ず入れる。一人称（正直、私は〜／個人的には〜／私なら〜）の感想・解釈・独自の比喩を合計4〜6シーン入れ、一般論の言い換えで済ませない。ただし実際に実験・測定したとは言わない。"
     ]
   },
-  "stock_request_done": "2026-12-11-stock1-now"
+  "stock_request_done": "2026-12-11-dialogue1"
 }
