@@ -1375,25 +1375,32 @@ def _comp_prescription(img, draw, scene, index, t):
     for ly in range(y0 + 210, y1 - 40, 92):
         draw.line([x0 + 56, ly, x1 - 56, ly], fill=(203, 213, 225),
                   width=3)
-    # 症状
-    draw_text_safe(draw, "症状", (x0 + 56, y0 + 138, x0 + 260, y0 + 206),
-                   (220, 38, 38), 60, align="left",
-                   min_size=POINT_MIN_SIZE, kind="point")
-    draw_text_safe(draw, str(scene.get("symptom") or ""),
-                   (x0 + 56, y0 + 210, x1 - 56, y0 + 330),
-                   (17, 24, 39), 62, align="left", max_lines=2,
-                   min_size=POINT_MIN_SIZE, kind="point")
+    # 症状 → 処方薬 → スタンプ の順に出す（文字を一気に出さない）
+    sym_alpha = _elem_alpha(scene, 0, 3)
+    if sym_alpha > 0:
+        sym_dy = _elem_slide(scene, 0, 3)
+        draw_text_safe(draw, "症状",
+                       (x0 + 56, y0 + 138 + sym_dy, x0 + 260, y0 + 206 + sym_dy),
+                       _fade_color((220, 38, 38), sym_alpha), 60, align="left",
+                       min_size=POINT_MIN_SIZE, kind="point")
+        draw_text_safe(draw, str(scene.get("symptom") or ""),
+                       (x0 + 56, y0 + 210 + sym_dy, x1 - 56, y0 + 330 + sym_dy),
+                       _fade_color((17, 24, 39), sym_alpha), 62, align="left",
+                       max_lines=2, min_size=POINT_MIN_SIZE, kind="point")
     # 処方薬（スタンプと重ならないよう右側を空ける）
-    draw_text_safe(draw, "処方薬（5分）",
-                   (x0 + 56, y0 + 348, x0 + 560, y0 + 416),
-                   (22, 101, 52), 60, align="left",
-                   min_size=POINT_MIN_SIZE, kind="point")
-    draw_text_safe(draw, str(scene.get("prescription") or ""),
-                   (x0 + 56, y0 + 420, x1 - 430, y1 - 36),
-                   (17, 24, 39), 62, align="left", max_lines=3,
-                   min_size=POINT_MIN_SIZE, kind="point")
-    # 赤い丸スタンプ「ハック完了！」（傾き付き、右下）
-    pop = _ease_out(min(max(t - 0.5, 0) / 0.4, 1.0))
+    pre_alpha = _elem_alpha(scene, 1, 3)
+    if pre_alpha > 0:
+        pre_dy = _elem_slide(scene, 1, 3)
+        draw_text_safe(draw, "処方薬（5分）",
+                       (x0 + 56, y0 + 348 + pre_dy, x0 + 560, y0 + 416 + pre_dy),
+                       _fade_color((22, 101, 52), pre_alpha), 60, align="left",
+                       min_size=POINT_MIN_SIZE, kind="point")
+        draw_text_safe(draw, str(scene.get("prescription") or ""),
+                       (x0 + 56, y0 + 420 + pre_dy, x1 - 430, y1 - 36 + pre_dy),
+                       _fade_color((17, 24, 39), pre_alpha), 62, align="left",
+                       max_lines=3, min_size=POINT_MIN_SIZE, kind="point")
+    # 赤い丸スタンプ「ハック完了！」（傾き付き、右下、最後に出る）
+    pop = _elem_raw_alpha(scene, 2, 3)
     if pop > 0.3:
         sr = int(150 * pop)
         layer = Image.new("RGBA", (sr * 2 + 40, sr * 2 + 40), (0, 0, 0, 0))
@@ -1661,6 +1668,82 @@ def _reveal(scene, total, default=None):
     except (TypeError, ValueError):
         r = total
     return max(1, min(r, total)) if total > 0 else 0
+
+
+# ---------------------------------------------------------------- 文字の順番表示
+# 図解内の文字要素を一気に全部出さず、話題ブロック（15〜25秒）の進行に
+# 連動して読み順（上→下・左→右・ステップ順）に1つずつ出す。
+# render_scene_frame が scene に _reveal_t（ブロック開始からの秒数）と
+# _reveal_dur（ブロック全体の秒数）を入れる。静止画（render_slide）では
+# _reveal_progress=1.0 が入り全要素表示になる。
+def _reveal_progress(scene):
+    """話題ブロック内の進行割合 0〜1。情報がなければ全表示（1.0）。"""
+    p = scene.get("_reveal_progress")
+    if p is not None:
+        return max(0.0, min(1.0, float(p)))
+    t = scene.get("_reveal_t")
+    dur = scene.get("_reveal_dur")
+    if t is None or not dur:
+        return 1.0
+    return max(0.0, min(1.0, float(t) / float(dur)))
+
+
+def _elem_raw_alpha(scene, index, total):
+    """要素 index（全 total 個）の出現フェード 0〜1。
+
+    出現開始はブロック進行の 0.85*index/total 地点に等間隔で置く。
+    ブロック4シーン・要素4個なら各シーンの頭で1個ずつ増え、
+    最後の要素もブロック終盤までには出そろって読み切れる。
+    """
+    if total <= 1:
+        start = 0.0
+    else:
+        start = 0.85 * index / total
+    dur = float(scene.get("_reveal_dur") or 5.0)
+    fade = max(0.35 / max(dur, 0.1), 0.02)  # 約0.35秒でフェードイン
+    p = (_reveal_progress(scene) - start) / fade
+    return _ease_out(p) if "_ease_out" in globals() else max(0.0, min(1.0, p))
+
+
+def _elem_alpha(scene, index, total):
+    """描画用アルファ。次の要素が出てきたら既出要素は少し落とす
+    （視線が最新の要素へ誘導される。消えはしない）。"""
+    raw = _elem_raw_alpha(scene, index, total)
+    if raw <= 0:
+        return 0.0
+    if index + 1 < total:
+        nxt = _elem_raw_alpha(scene, index + 1, total)
+        return raw * (1.0 - 0.42 * nxt)
+    return raw
+
+
+def _elem_shown(scene, total):
+    """今出ている要素数（台本側 reveal 指定があれば上限として尊重）。"""
+    cap = _reveal(scene, total)
+    shown = sum(1 for i in range(total)
+                if _elem_raw_alpha(scene, i, total) > 0)
+    return max(0, min(shown, cap))
+
+
+def _elem_latest(scene, total):
+    """最後に出た要素の index（ハイライト対象）。無ければ -1。"""
+    return _elem_shown(scene, total) - 1
+
+
+def _fade_color(color, alpha):
+    """色にアルファを掛けた RGBA を返す（RGBAモード描画でブレンド）。"""
+    if color is None:
+        return None
+    a = max(0.0, min(1.0, float(alpha)))
+    if len(color) == 4:
+        return (color[0], color[1], color[2], int(color[3] * a))
+    return (color[0], color[1], color[2], int(255 * a))
+
+
+def _elem_slide(scene, index, total, dist=18):
+    """出現時のわずかなスライド量（px）。出そろうと0になる。"""
+    raw = _elem_raw_alpha(scene, index, total)
+    return int((1.0 - raw) * dist)
 
 
 # ---------------------------------------------------------------- アニメーション
@@ -2403,7 +2486,8 @@ def draw_comic(draw, scene):
     panels = scene.get("panels") or []
     while len(panels) < 4:
         panels.append({"bubble": "", "pose": "explain", "prop": "none"})
-    shown = _reveal(scene, 4)
+    shown = _elem_shown(scene, 4)
+    latest_panel = _elem_latest(scene, 4)
     gx, gy = SAFE_MARGIN, 205
     gw, gh = WIDTH - 2 * SAFE_MARGIN, 675
     gap = 28
@@ -2448,6 +2532,18 @@ def draw_comic(draw, scene):
                           panel.get("bg", "none"))
             draw_stick(draw, x + pw // 2, fig_top, fig_h,
                        panel.get("pose", "explain"), panel.get("prop", "none"))
+        # 最新コマをハイライトし、既出コマは少し落とす（視線誘導）
+        if i == latest_panel:
+            draw.rounded_rectangle([x, y, x + pw, y + ph], radius=18,
+                                   outline=GOLD, width=9)
+            raw = _elem_raw_alpha(scene, i, 4)
+            if raw < 1.0:
+                draw.rounded_rectangle(
+                    [x, y, x + pw, y + ph], radius=18,
+                    fill=(255, 255, 255, int(255 * (1.0 - raw))))
+        elif i < latest_panel:
+            draw.rounded_rectangle([x, y, x + pw, y + ph], radius=18,
+                                   fill=(255, 255, 255, 96))
 
 
 # ---------------------------------------------------------------- パターンB: A vs B
@@ -2460,8 +2556,10 @@ def draw_ab(draw, scene, anim_base=False):
          scene.get("b_pose", "idea"), "b"),
     ]
     points = (scene.get("compare_points") or [])[:2]
-    shown = _reveal(scene, len(points) if points else 1)
-    for x0, label, band, band_text, pose, key in sides:
+    total_elems = 2 + 2 * len(points)
+    for side_i, (x0, label, band, band_text, pose, key) in enumerate(sides):
+        lab_alpha = _elem_alpha(scene, side_i, total_elems)
+        lab_dy = _elem_slide(scene, side_i, total_elems, dist=14)
         x1 = x0 + 818
         draw.rounded_rectangle([x0, y0, x1, y1], radius=22, fill=WHITE,
                                outline=INK, width=6)
@@ -2471,28 +2569,34 @@ def draw_ab(draw, scene, anim_base=False):
         font, lines, _sz = fit_text(draw, label, 760, 1, 68,
                                      HEADING_MIN_SIZE, "xbold")
         w = text_w(draw, lines[0], font)
-        draw_label(draw, (x0 + (818 - w) / 2, y0 + 10), lines[0], _sz,
-                   band_text, weight="xbold", kind="heading")
+        if lab_alpha > 0:
+            draw_label(draw, (x0 + (818 - w) / 2, y0 + 10 + lab_dy),
+                       lines[0], _sz, _fade_color(band_text, lab_alpha),
+                       weight="xbold", kind="heading")
         if not anim_base:
             draw_stick(draw, x0 + 409, y0 + 108, 185, pose, "none")
         py = y0 + 330
         for j, pt in enumerate([] if anim_base else points):
-            if j >= shown:
-                break
+            ei = 2 + j * 2 + side_i
+            alpha = _elem_alpha(scene, ei, total_elems)
+            dy = _elem_slide(scene, ei, total_elems)
             lab = str(pt.get("label", ""))
             val = str(pt.get(key, ""))
-            draw.line([x0 + 44, py - 12, x1 - 44, py - 12],
-                      fill=(226, 232, 240), width=3)
-            draw_label(draw, (x0 + 44, py), lab, LABEL_MIN_SIZE, SUBINK,
-                       weight="bold", kind="label")
             vfont, vlines, vsize = fit_text(draw, val, 730, 1, 54,
                                             POINT_MIN_SIZE, "xbold")
-            vy = py + 52
-            for line in vlines:
-                draw_label(draw, (x0 + 44, vy), line, vsize, INK,
-                           weight="xbold", kind="point")
-                vy += int(vsize * 1.25)
-            py = vy + 16
+            if alpha > 0:
+                draw.line([x0 + 44, py - 12 + dy, x1 - 44, py - 12 + dy],
+                          fill=_fade_color((226, 232, 240), alpha), width=3)
+                draw_label(draw, (x0 + 44, py + dy), lab, LABEL_MIN_SIZE,
+                           _fade_color(SUBINK, alpha),
+                           weight="bold", kind="label")
+                vy = py + 52 + dy
+                for line in vlines:
+                    draw_label(draw, (x0 + 44, vy), line, vsize,
+                               _fade_color(INK, alpha),
+                               weight="xbold", kind="point")
+                    vy += int(vsize * 1.25)
+            py += 52 + len(vlines) * int(vsize * 1.25) + 16
     if anim_base:
         return
     # VS バッジ
@@ -2510,42 +2614,54 @@ def draw_flow_light(draw, scene, box, steps_mode=False):
     if not items:
         items = _concrete_fallbacks(scene)[:3]
     n = len(items)
-    shown = _reveal(scene, n)
+    shown = _elem_shown(scene, n)
+    latest_i = _elem_latest(scene, n)
     gap = 28 if n >= 4 else 52
     bh = min(124, (y1 - y0 - gap * (n - 1)) // n)
     total_h = bh * n + gap * (n - 1)
     y = y0 + (y1 - y0 - total_h) // 2
     f_num = get_font(42, "black")
-    for i, label in enumerate(items[:shown]):
-        latest = (i == shown - 1)
-        outline = GOLD if latest else BLUE
-        fill = (254, 243, 199) if latest else WHITE
-        tx0 = x0
-        if steps_mode:
-            cx, cy = x0 + 42, y + bh // 2
-            draw.ellipse([cx - 38, cy - 38, cx + 38, cy + 38],
-                         fill=GOLD if latest else BLUE)
-            num = str(i + 1)
-            w = text_w(draw, num, f_num)
-            draw_label(draw, (cx - w / 2, cy - 29), num, 42, WHITE,
-                       weight="black", kind="label")
-            tx0 = x0 + 104
-        draw.rounded_rectangle([tx0, y, x1, y + bh], radius=18,
-                               fill=fill, outline=outline, width=5 if latest else 4)
-        font, lines, size = fit_text(draw, label, (x1 - tx0) - 56, 1, 58,
-                                     POINT_MIN_SIZE, "xbold")
-        ty = y + (bh - len(lines) * int(size * 1.28)) // 2
-        for line in lines:
-            w = text_w(draw, line, font)
-            draw_label(draw, (tx0 + ((x1 - tx0) - w) / 2, ty), line, size,
-                       INK, weight="xbold", kind="point")
-            ty += int(size * 1.28)
-        if i < shown - 1:
-            ax = (tx0 + x1) // 2
-            ay = y + bh + 6
-            draw.line([ax, ay, ax, ay + gap - 12], fill=GOLD, width=7)
-            draw.polygon([(ax - 13, ay + gap - 12), (ax + 13, ay + gap - 12),
-                          (ax, ay + gap + 2)], fill=GOLD)
+    for i, label in enumerate(items):
+        if i < shown:
+            latest = (i == latest_i)
+            alpha = _elem_alpha(scene, i, n)
+            dy = _elem_slide(scene, i, n)
+            outline = GOLD if latest else BLUE
+            fill = (254, 243, 199) if latest else WHITE
+            tx0 = x0
+            if steps_mode:
+                cx, cy = x0 + 42, y + bh // 2 + dy
+                draw.ellipse([cx - 38, cy - 38, cx + 38, cy + 38],
+                             fill=_fade_color(GOLD if latest else BLUE, alpha))
+                num = str(i + 1)
+                w = text_w(draw, num, f_num)
+                draw_label(draw, (cx - w / 2, cy - 29), num, 42,
+                           _fade_color(WHITE, alpha),
+                           weight="black", kind="label")
+                tx0 = x0 + 104
+            draw.rounded_rectangle([tx0, y + dy, x1, y + bh + dy], radius=18,
+                                   fill=_fade_color(fill, alpha),
+                                   outline=_fade_color(outline, alpha),
+                                   width=6 if latest else 4)
+            font, lines, size = fit_text(draw, label, (x1 - tx0) - 56, 1, 58,
+                                         POINT_MIN_SIZE, "xbold")
+            ty = y + dy + (bh - len(lines) * int(size * 1.28)) // 2
+            for line in lines:
+                w = text_w(draw, line, font)
+                draw_label(draw, (tx0 + ((x1 - tx0) - w) / 2, ty), line, size,
+                           _fade_color(INK, alpha), weight="xbold", kind="point")
+                ty += int(size * 1.28)
+            if i + 1 < n:
+                a_alpha = _elem_alpha(scene, i + 1, n)
+                if a_alpha > 0:
+                    ax = (tx0 + x1) // 2
+                    ay = y + bh + 6
+                    draw.line([ax, ay, ax, ay + gap - 12],
+                              fill=_fade_color(GOLD, a_alpha), width=7)
+                    draw.polygon([(ax - 13, ay + gap - 12),
+                                  (ax + 13, ay + gap - 12),
+                                  (ax, ay + gap + 2)],
+                                 fill=_fade_color(GOLD, a_alpha))
         y += bh + gap
 
 
@@ -2554,17 +2670,19 @@ def draw_number_light(draw, scene, box):
     nums = (scene.get("numbers") or [])[:3]
     if not nums:
         nums = [{"value": "5分", "label": "今日できる対策"}]
-    shown = _reveal(scene, len(nums))
+    shown = _elem_shown(scene, len(nums))
     block_h = (y1 - y0) // len(nums)
     for i, item in enumerate(nums[:shown]):
-        by = y0 + i * block_h
+        alpha = _elem_alpha(scene, i, len(nums))
+        dy = _elem_slide(scene, i, len(nums))
+        by = y0 + i * block_h + dy
         value = str(item.get("value", ""))
         font, lines, size = fit_text(draw, value, x1 - x0 - 40, 1, 148,
                                      HEADING_MIN_SIZE, "black")
         w = text_w(draw, lines[0], font)
         draw_label(draw, (x0 + ((x1 - x0) - w) / 2, by + 10), lines[0],
-                   size, RED, weight="black", stroke=2, stroke_fill=INK,
-                   kind="heading")
+                   size, _fade_color(RED, alpha), weight="black", stroke=2,
+                   stroke_fill=_fade_color(INK, alpha), kind="heading")
         label = str(item.get("label", ""))
         if label:
             f_lab, llines, _lsz = fit_text(draw, label, x1 - x0 - 40, 1, 50,
@@ -2572,7 +2690,8 @@ def draw_number_light(draw, scene, box):
             lab = llines[0] if llines else label
             w = text_w(draw, lab, f_lab)
             draw_label(draw, (x0 + ((x1 - x0) - w) / 2, by + size + 30),
-                       lab, _lsz, INK, weight="bold", kind="point")
+                       lab, _lsz, _fade_color(INK, alpha), weight="bold",
+                       kind="point")
         if i < shown - 1:
             draw.line([x0 + 60, by + block_h - 6, x1 - 60, by + block_h - 6],
                       fill=(226, 232, 240), width=3)
@@ -2594,21 +2713,26 @@ def draw_map_light(draw, scene, box, theme_seed=""):
               cy + int(110 * math.sin(t / 3.4))) for t in range(25)]
     draw.line(river, fill=BLUE, width=5)
     points = [str(p) for p in (scene.get("map_points") or [])][:5]
-    shown = _reveal(scene, len(points))
+    shown = _elem_shown(scene, len(points))
+    latest_i = _elem_latest(scene, len(points))
     f_pin = get_font(LABEL_MIN_SIZE, "bold")
-    for name in points[:shown]:
+    for i, name in enumerate(points[:shown]):
+        alpha = _elem_alpha(scene, i, len(points))
         ang = rng.uniform(0, 2 * math.pi)
         rad = rng.uniform(0.15, 0.62)
         px_ = cx + int(rx * rad * math.cos(ang))
         py_ = cy + int(ry * rad * math.sin(ang))
-        draw.ellipse([px_ - 16, py_ - 16, px_ + 16, py_ + 16],
-                     fill=RED, outline=WHITE, width=4)
+        pr = 22 if i == latest_i else 16
+        draw.ellipse([px_ - pr, py_ - pr, px_ + pr, py_ + pr],
+                     fill=_fade_color(RED, alpha),
+                     outline=_fade_color(WHITE, alpha), width=4)
         name_w = text_w(draw, name, f_pin)
         tx = min(px_ + 24, x1 - name_w)
         tx = max(x0, tx)
         draw_label(draw, (tx, max(y0, min(py_ - 24, y1 - 52))), name,
-                   LABEL_MIN_SIZE, INK, weight="bold", stroke=4,
-                   stroke_fill=WHITE, kind="label")
+                   LABEL_MIN_SIZE, _fade_color(INK, alpha), weight="bold",
+                   stroke=4, stroke_fill=_fade_color(WHITE, alpha),
+                   kind="label")
 
 
 def draw_chart_light(img, scene, box, workdir):
@@ -2668,13 +2792,19 @@ def draw_statement_light(draw, scene, box):
                                  HEADING_MIN_SIZE, "black")
     total_h = len(lines) * int(size * 1.3)
     ty = y0 + (y1 - y0 - total_h) // 2
-    for line in lines:
-        w = text_w(draw, line, font)
-        draw_label(draw, (x0 + (x1 - x0 - w) / 2, ty), line, size, INK,
-                   weight="black", kind="heading")
+    for i, line in enumerate(lines):
+        alpha = _elem_alpha(scene, i, len(lines))
+        if alpha > 0:
+            dy = _elem_slide(scene, i, len(lines))
+            w = text_w(draw, line, font)
+            draw_label(draw, (x0 + (x1 - x0 - w) / 2, ty + dy), line, size,
+                       _fade_color(INK, alpha), weight="black", kind="heading")
         ty += int(size * 1.3)
-    draw.rectangle([x0 + (x1 - x0) // 2 - 90, ty + 14,
-                    x0 + (x1 - x0) // 2 + 90, ty + 22], fill=GOLD)
+    u_alpha = _elem_alpha(scene, len(lines) - 1, len(lines)) if lines else 0
+    if u_alpha > 0:
+        draw.rectangle([x0 + (x1 - x0) // 2 - 90, ty + 14,
+                        x0 + (x1 - x0) // 2 + 90, ty + 22],
+                       fill=_fade_color(GOLD, u_alpha))
 
 
 
@@ -2697,7 +2827,7 @@ def draw_iso(draw, scene, box):
         labels, values = ["我慢する対策", "仕組みの対策"], [21.0, 78.0]
     n = min(len(labels), len(values))
     labels, values = labels[:n], values[:n]
-    shown = _reveal(scene, n)
+    shown = _elem_shown(scene, n)
     vmax = max(values) or 1.0
     base_y = y1 - 130  # 下に40pxラベル2行分の帯を確保
     max_h = (base_y - y0) - 70
@@ -2709,27 +2839,30 @@ def draw_iso(draw, scene, box):
     base_cols = [BLUE, GOLD, RED, (16, 185, 129), (139, 92, 246), (249, 115, 22)]
     for i in range(shown):
         v = values[i]
-        bh = max(14, max_h * v / vmax)
+        alpha = _elem_alpha(scene, i, n)
+        bh = max(14, max_h * v / vmax * _elem_raw_alpha(scene, i, n))
         bx = x0 + slot * i + (slot - bw) / 2
         by = base_y - bh
         col = base_cols[i % len(base_cols)]
         # 側面（右）
         draw.polygon([(bx + bw, by + depth * 0.6), (bx + bw + depth, by),
                       (bx + bw + depth, base_y - depth * 0.4),
-                      (bx + bw, base_y)], fill=_shade(col, 0.62))
+                      (bx + bw, base_y)],
+                     fill=_fade_color(_shade(col, 0.62), alpha))
         # 上面
         draw.polygon([(bx, by + depth * 0.6), (bx + depth, by),
                       (bx + bw + depth, by), (bx + bw, by + depth * 0.6)],
-                     fill=_shade(col, 1.3))
+                     fill=_fade_color(_shade(col, 1.3), alpha))
         # 正面
         shade_top = by + depth * 0.6
         if shade_top < base_y:
-            draw.rectangle([bx, shade_top, bx + bw, base_y], fill=col)
+            draw.rectangle([bx, shade_top, bx + bw, base_y],
+                           fill=_fade_color(col, alpha))
         txt = f"{v:g}"
         w = text_w(draw, txt, f_val)
         tx = max(x0, min(bx + (bw - w) / 2 + depth / 2, x1 - w))
-        draw_label(draw, (tx, max(y0, by - 60)), txt, 46, INK,
-                   weight="black", kind="label")
+        draw_label(draw, (tx, max(y0, by - 60)), txt, 46,
+                   _fade_color(INK, alpha), weight="black", kind="label")
         lfont, llines, _lsz = fit_text(draw, labels[i],
                                        max(140, slot - 16), 2, 44,
                                        LABEL_MIN_SIZE, "bold")
@@ -2737,8 +2870,8 @@ def draw_iso(draw, scene, box):
         for lab in llines:
             w = text_w(draw, lab, lfont)
             tx = max(x0, min(bx + (bw - w) / 2, x1 - w))
-            draw_label(draw, (tx, ly), lab, _lsz, INK, weight="bold",
-                       kind="label")
+            draw_label(draw, (tx, ly), lab, _lsz, _fade_color(INK, alpha),
+                       weight="bold", kind="label")
             ly += int(_lsz * 1.25)
     draw.line([x0 + 10, base_y, x1 - 10, base_y], fill=INK, width=4)
 
@@ -2750,7 +2883,7 @@ def draw_section(draw, scene, box):
     if not layers:
         layers = [{"label": "見えている行動", "note": "表面のクセ"},
                   {"label": "脳の仕組み", "note": "本当の原因"}]
-    shown = _reveal(scene, len(layers))
+    shown = _elem_shown(scene, len(layers))
     gx1 = x1 - 430  # 図本体の右端（右側はラベル領域）
     lh = (y1 - y0) / len(layers)
     cols = [(147, 197, 253), (252, 211, 77), (134, 239, 172),
@@ -2758,33 +2891,36 @@ def draw_section(draw, scene, box):
     f_lab = get_font(POINT_MIN_SIZE, "bold")
     f_note = get_font(LABEL_MIN_SIZE, "bold")
     for i, layer in enumerate(layers[:shown]):
+        alpha = _elem_alpha(scene, i, len(layers))
+        dx = -_elem_slide(scene, i, len(layers), dist=24)
         ly = y0 + i * lh
         col = cols[i % len(cols)]
         pts = [(x0 + t * (gx1 - x0) / 16,
                 ly + 7 * math.sin(t / 2.4 + i * 1.7)) for t in range(17)]
         pts += [(gx1, ly + lh), (x0, ly + lh)]
-        draw.polygon(pts, fill=col)
+        draw.polygon(pts, fill=_fade_color(col, alpha))
         draw.line([(x0 + t * (gx1 - x0) / 16,
                     ly + 7 * math.sin(t / 2.4 + i * 1.7)) for t in range(17)],
-                  fill=INK, width=3)
+                  fill=_fade_color(INK, alpha), width=3)
         mid_y = ly + lh / 2
-        draw.line([gx1 + 8, mid_y, gx1 + 52, mid_y], fill=RED, width=5)
-        draw.polygon([(gx1 + 52, mid_y - 9), (gx1 + 52, mid_y + 9),
-                      (gx1 + 68, mid_y)], fill=RED)
+        draw.line([gx1 + 8 + dx, mid_y, gx1 + 52 + dx, mid_y],
+                  fill=_fade_color(RED, alpha), width=5)
+        draw.polygon([(gx1 + 52 + dx, mid_y - 9), (gx1 + 52 + dx, mid_y + 9),
+                      (gx1 + 68 + dx, mid_y)], fill=_fade_color(RED, alpha))
         label = str(layer.get("label", ""))
         lab_w = max(60, x1 - (gx1 + 80))
         lfont, llines, _lsz = fit_text(draw, label, lab_w, 1, 54,
                                        POINT_MIN_SIZE, "bold")
-        draw_label(draw, (gx1 + 80, mid_y - 56),
-                   llines[0] if llines else label, _lsz, INK,
-                   weight="bold", kind="point")
+        draw_label(draw, (gx1 + 80 + dx, mid_y - 56),
+                   llines[0] if llines else label, _lsz,
+                   _fade_color(INK, alpha), weight="bold", kind="point")
         note = str(layer.get("note", ""))
         if note:
             nfont, nlines, _nsz = fit_text(draw, note, lab_w, 1, 44,
                                            LABEL_MIN_SIZE, "bold")
-            draw_label(draw, (gx1 + 80, mid_y + 4),
-                       nlines[0] if nlines else note, _nsz, SUBINK,
-                       weight="bold", kind="label")
+            draw_label(draw, (gx1 + 80 + dx, mid_y + 4),
+                       nlines[0] if nlines else note, _nsz,
+                       _fade_color(SUBINK, alpha), weight="bold", kind="label")
     draw.rectangle([x0, y0, gx1, y1], outline=INK, width=4)
 
 
@@ -2795,7 +2931,8 @@ def draw_timeline(draw, scene, box):
     if not miles:
         miles = [{"year": "今まで", "label": "我慢で耐える"},
                  {"year": "今日から", "label": "仕組みで変える"}]
-    shown = _reveal(scene, len(miles))
+    shown = _elem_shown(scene, len(miles))
+    latest_i = _elem_latest(scene, len(miles))
     cy = (y0 + y1) // 2
     draw.line([x0 + 10, cy, x1 - 40, cy], fill=INK, width=6)
     draw.polygon([(x1 - 40, cy - 16), (x1 - 40, cy + 16), (x1 - 6, cy)], fill=INK)
@@ -2803,11 +2940,13 @@ def draw_timeline(draw, scene, box):
     f_lab = get_font(LABEL_MIN_SIZE, "bold")
     span = (x1 - x0 - 120) / max(len(miles) - 1, 1)
     for i, ms in enumerate(miles[:shown]):
+        alpha = _elem_alpha(scene, i, len(miles))
         mx = x0 + 60 + i * span
-        latest = (i == shown - 1)
+        latest = (i == latest_i)
         r = 20 if latest else 15
         draw.ellipse([mx - r, cy - r, mx + r, cy + r],
-                     fill=GOLD if latest else BLUE, outline=INK, width=3)
+                     fill=_fade_color(GOLD if latest else BLUE, alpha),
+                     outline=_fade_color(INK, alpha), width=3)
         year = str(ms.get("year", ""))
         lab_max_w = max(150, int(span) - 24) if len(miles) > 1 else 320
         yfont, ylines, _ysz = fit_text(draw, year, lab_max_w, 1, 48,
@@ -2817,11 +2956,12 @@ def draw_timeline(draw, scene, box):
         above = (i % 2 == 0)
         yy = cy - 176 if above else cy + 62
         draw.line([mx, cy - r if above else cy + r, mx,
-                   yy + 44 if above else yy - 6], fill=SUBINK, width=3)
+                   yy + 44 if above else yy - 6],
+                  fill=_fade_color(SUBINK, alpha), width=3)
         draw_label(draw, (max(SAFE_MARGIN, min(mx - w / 2,
                                                WIDTH - SAFE_MARGIN - w)), yy), year,
-                   _ysz, RED if latest else INK, weight="black",
-                   kind="label")
+                   _ysz, _fade_color(RED if latest else INK, alpha),
+                   weight="black", kind="label")
         lab = str(ms.get("label", ""))
         font, lines, size = fit_text(draw, lab, lab_max_w, 2, 46,
                                      LABEL_MIN_SIZE, "bold")
@@ -2829,8 +2969,8 @@ def draw_timeline(draw, scene, box):
         for line in lines:
             w2 = text_w(draw, line, font)
             tx = max(SAFE_MARGIN, min(mx - w2 / 2, WIDTH - SAFE_MARGIN - w2))
-            draw_label(draw, (tx, ly), line, size, INK, weight="bold",
-                       kind="label")
+            draw_label(draw, (tx, ly), line, size, _fade_color(INK, alpha),
+                       weight="bold", kind="label")
             ly += 54
 
 
@@ -2895,10 +3035,13 @@ def draw_crowd_sim(draw, scene, box, t, duration):
     # カウントアップ表示（下部帯）
     count = int(round(percent * prog))
     label = str(scene.get("crowd_label") or "当てはまる人")
-    draw_text_safe(draw, f"{label} {count}%",
-                   (x0 + 20, y1 - 118, x1 - 20, y1 - 8),
-                   RED, 84, stroke=6, stroke_fill=BG_TOP,
-                   min_size=HEADING_MIN_SIZE, kind="heading")
+    lab_alpha = _ease_out(min(max(t, 0) / 0.4, 1.0))
+    if lab_alpha > 0:
+        draw_text_safe(draw, f"{label} {count}%",
+                       (x0 + 20, y1 - 118, x1 - 20, y1 - 8),
+                       _fade_color(RED, lab_alpha), 84, stroke=6,
+                       stroke_fill=_fade_color(BG_TOP, lab_alpha),
+                       min_size=HEADING_MIN_SIZE, kind="heading")
 
 
 def draw_dynamic_chart(draw, scene, box, t, duration):
@@ -2917,28 +3060,31 @@ def draw_dynamic_chart(draw, scene, box, t, duration):
         values = [21.0, 78.0]
     n = min(len(labels), len(values))
     labels, values = labels[:n], values[:n]
-    prog = min(max(t - 0.2, 0) / max(duration * 0.6, 1.2), 1.0)
     cols = [BLUE, GOLD, RED, (16, 185, 129)]
     gx0, gy1 = x0 + 40, y1 - 130
     vmax = max(values) or 1.0
     slot = (x1 - x0 - 80) / n
     for i, v in enumerate(values):
-        # 棒ごとに少し遅れて伸びる
-        pi = min(max(prog * 1.25 - i * 0.12, 0.0), 1.0)
+        # 棒・数値・ラベルをブロック進行に連動して1本ずつ出す
+        pi = _elem_raw_alpha(scene, i, n)
+        if pi <= 0:
+            continue
+        alpha = _elem_alpha(scene, i, n)
         bh = (y1 - y0 - 250) * (v / vmax) * _bounce_ease(pi)
         bx = gx0 + slot * i + slot * 0.18
         draw.rectangle([bx, gy1 - bh, bx + slot * 0.64, gy1],
-                       fill=cols[i % len(cols)])
+                       fill=_fade_color(cols[i % len(cols)], alpha))
         count = v * _ease_out(pi)
         txt = f"{count:.0f}" if abs(v - round(v)) < 0.01 else f"{count:.1f}"
         draw_text_safe(draw, txt,
                        (bx - 30, max(y0, gy1 - bh - 96),
                         bx + slot * 0.64 + 30, max(y0, gy1 - bh - 8)),
-                       INK, 64, stroke=5, stroke_fill=BG_TOP,
+                       _fade_color(INK, alpha), 64, stroke=5,
+                       stroke_fill=_fade_color(BG_TOP, alpha),
                        min_size=HEADING_MIN_SIZE, kind="heading")
         draw_text_safe(draw, labels[i],
                        (bx - slot * 0.1, gy1 + 14, bx + slot * 0.8, gy1 + 118),
-                       INK, 48, weight="xbold", max_lines=2,
+                       _fade_color(INK, alpha), 48, weight="xbold", max_lines=2,
                        min_size=POINT_MIN_SIZE, kind="point")
     draw.line([gx0 - 10, gy1, x1 - 30, gy1], fill=INK, width=5)
 
@@ -2970,17 +3116,24 @@ def draw_camera_pan(img, draw, scene, box, t, duration, index):
         if not (x0 - 40 < wx < x1 + 40):
             continue
         passed = wx < x0 + (x1 - x0) * 0.42
+        # 看板は画面右端から入ってくるときにフェードイン（順番に出る）
+        s_alpha = max(0.0, min(1.0, (x1 - wx) / 260.0))
+        if passed:
+            s_alpha = min(s_alpha, 0.62)  # 通過済みは少し落とす
         draw.line([wx, ground, wx, ground - 360],
-                  fill=GOLD if passed else SUBINK, width=10)
+                  fill=_fade_color(GOLD if passed else SUBINK, s_alpha),
+                  width=10)
         bw = 300
         bx0 = max(x0 + 8, min(wx - bw / 2, x1 - bw - 8))
         draw.rounded_rectangle([bx0, ground - 480, bx0 + bw, ground - 360],
                                radius=20,
-                               fill=(254, 249, 195) if passed else (255, 255, 255),
-                               outline=INK, width=6)
+                               fill=_fade_color(
+                                   (254, 249, 195) if passed else (255, 255, 255),
+                                   s_alpha),
+                               outline=_fade_color(INK, s_alpha), width=6)
         draw_text_safe(draw, label, (bx0 + 14, ground - 472, bx0 + bw - 14,
                                      ground - 368),
-                       INK, 52, max_lines=2,
+                       _fade_color(INK, s_alpha), 52, max_lines=2,
                        min_size=POINT_MIN_SIZE, kind="point")
     # 進むダラけ君（画面内では左寄り固定、脚は歩行アニメ）
     speaker = infer_speaker(scene, index)
@@ -3012,6 +3165,15 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
     labels, values = labels[:n], values[:n]
     p = max(0.0, min(1.0, progress))
     ease = 1 - (1 - p) ** 3
+
+    def _calpha(i):
+        # 要素 i の出現フェード（progress 連動、読み順に等間隔）
+        start = 0.85 * i / max(n, 1)
+        raw = _ease_out((p - start) / 0.08)
+        if i + 1 < n:
+            nxt = _ease_out((p - 0.85 * (i + 1) / max(n, 1)) / 0.08)
+            return raw, raw * (1.0 - 0.42 * nxt)
+        return raw, raw
     cols = [BLUE, GOLD, RED, (16, 185, 129), (139, 92, 246),
             (249, 115, 22), (14, 165, 233)]
     f_val = get_font(46, "black")
@@ -3023,23 +3185,30 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
         start = -90.0
         for i, v in enumerate(values):
             sweep = 360.0 * v / total
-            draw_sweep = sweep * ease
+            raw, alpha = _calpha(i)
+            draw_sweep = sweep * raw
             if draw_sweep > 0.5:
                 draw.pieslice([cx - r, cy - r, cx + r, cy + r],
                               start=start, end=start + draw_sweep,
-                              fill=cols[i % len(cols)], outline=WHITE, width=3)
+                              fill=_fade_color(cols[i % len(cols)], alpha),
+                              outline=_fade_color(WHITE, alpha), width=3)
             start += sweep
         ly = y0 + 30
         for i, lab in enumerate(labels):
-            draw.rectangle([x1 - 300, ly + 6, x1 - 268, ly + 38],
-                           fill=cols[i % len(cols)])
+            raw, alpha = _calpha(i)
             pie_txt = f"{lab} {values[i]:g}"
             pfont, plines, _psz = fit_text(draw, pie_txt, 246, 2, 44,
                                            LABEL_MIN_SIZE, "bold")
-            for _pl in plines:
-                draw_label(draw, (x1 - 254, ly), _pl, _psz, INK,
-                           weight="bold", kind="label")
-                ly += 52
+            if alpha > 0:
+                draw.rectangle([x1 - 300, ly + 6, x1 - 268, ly + 38],
+                               fill=_fade_color(cols[i % len(cols)], alpha))
+                for _pl in plines:
+                    draw_label(draw, (x1 - 254, ly), _pl, _psz,
+                               _fade_color(INK, alpha),
+                               weight="bold", kind="label")
+                    ly += 52
+            else:
+                ly += 52 * len(plines)
             ly += 10
     elif kind == "line":
         gx0, gy0, gx1, gy1 = x0 + 30, y0 + 30, x1 - 30, y1 - 130
@@ -3070,6 +3239,9 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
             draw.ellipse([px - 11, py - 11, px + 11, py + 11],
                          fill=GOLD, outline=INK, width=3)
         for i, lab in enumerate(labels):
+            raw, alpha = _calpha(i)
+            if alpha <= 0:
+                continue
             px = gx0 + (gx1 - gx0) * i / total_seg
             lfont, llines, _lsz = fit_text(draw, lab, 280, 2, 44,
                                            LABEL_MIN_SIZE, "bold")
@@ -3077,7 +3249,8 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
             for lab2 in llines:
                 w = text_w(draw, lab2, lfont)
                 tx = max(x0, min(px - w / 2, x1 - w))
-                draw_label(draw, (tx, ly), lab2, _lsz, INK, weight="bold",
+                draw_label(draw, (tx, ly), lab2, _lsz,
+                           _fade_color(INK, alpha), weight="bold",
                            kind="label")
                 ly += 52
     else:  # bar
@@ -3085,15 +3258,18 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
         vmax = max(values) or 1.0
         slot = (x1 - x0 - 60) / n
         for i, v in enumerate(values):
-            bh = (y1 - y0 - 230) * (v / vmax) * ease  # 値ラベル帯を上に確保
+            raw, alpha = _calpha(i)
+            if raw <= 0:
+                continue
+            bh = (y1 - y0 - 230) * (v / vmax) * raw  # 値ラベル帯を上に確保
             bx = gx0 + slot * i + slot * 0.18
             draw.rectangle([bx, gy1 - bh, bx + slot * 0.64, gy1],
-                           fill=cols[i % len(cols)])
+                           fill=_fade_color(cols[i % len(cols)], alpha))
             txt = f"{v:g}"
             w = text_w(draw, txt, f_val)
             tx = max(x0, min(bx + (slot * 0.64 - w) / 2, x1 - w))
-            draw_label(draw, (tx, max(y0, gy1 - bh - 62)), txt, 46, INK,
-                       weight="black", kind="label")
+            draw_label(draw, (tx, max(y0, gy1 - bh - 62)), txt, 46,
+                       _fade_color(INK, alpha), weight="black", kind="label")
             lfont, llines, _lsz = fit_text(draw, labels[i],
                                            max(140, slot - 16), 2,
                                            44, LABEL_MIN_SIZE, "bold")
@@ -3101,7 +3277,8 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
             for lab in llines:
                 w = text_w(draw, lab, lfont)
                 tx = max(x0, min(bx + (slot * 0.64 - w) / 2, x1 - w))
-                draw_label(draw, (tx, ly), lab, _lsz, INK, weight="bold",
+                draw_label(draw, (tx, ly), lab, _lsz,
+                           _fade_color(INK, alpha), weight="bold",
                            kind="label")
                 ly += 52
         draw.line([gx0 - 10, gy1, x1 - 20, gy1], fill=INK, width=4)
@@ -3119,37 +3296,45 @@ def draw_scene_reenact(draw, scene, box):
                scene.get("pose", "troubled"), scene.get("prop", "sweat"), flip=True)
     # 表面上のセリフ（実線吹き出し）
     surface = str(scene.get("surface_text") or "")
-    if surface:
+    s_alpha = _elem_alpha(scene, 0, 2)
+    if surface and s_alpha > 0:
+        s_dy = _elem_slide(scene, 0, 2)
         font, lines, size = fit_text(draw, surface, (x1 - x0) * 0.52, 2, 54,
                                      POINT_MIN_SIZE, "bold")
         bh = len(lines) * int(size * 1.3) + 24
-        bx0, by0 = x0 + 26, y0 + 16
+        bx0, by0 = x0 + 26, y0 + 16 + s_dy
         draw.rounded_rectangle([bx0, by0, bx0 + (x1 - x0) * 0.56, by0 + bh],
-                               radius=16, fill=WHITE, outline=INK, width=4)
+                               radius=16, fill=_fade_color(WHITE, s_alpha),
+                               outline=_fade_color(INK, s_alpha), width=4)
         ty = by0 + 12
         for line in lines:
-            draw_label(draw, (bx0 + 20, ty), line, size, INK,
-                       weight="bold", kind="point")
+            draw_label(draw, (bx0 + 20, ty), line, size,
+                       _fade_color(INK, s_alpha), weight="bold", kind="point")
             ty += int(size * 1.3)
         draw_label(draw, (bx0 + (x1 - x0) * 0.56 + 14, by0 + 6), "表面",
-                   LABEL_MIN_SIZE, SUBINK, weight="bold", kind="label")
+                   LABEL_MIN_SIZE, _fade_color(SUBINK, s_alpha),
+                   weight="bold", kind="label")
     # 心の声（点線風吹き出し）
     inner = str(scene.get("inner_text") or "")
-    if inner:
+    i_alpha = _elem_alpha(scene, 1, 2)
+    if inner and i_alpha > 0:
+        i_dy = _elem_slide(scene, 1, 2)
         font, lines, size = fit_text(draw, inner, (x1 - x0) * 0.6, 2, 54,
                                      POINT_MIN_SIZE, "bold")
         bh = len(lines) * int(size * 1.3) + 24
-        bx0, by0 = x0 + (x1 - x0) * 0.34, y1 - bh - 14
+        bx0, by0 = x0 + (x1 - x0) * 0.34, y1 - bh - 14 + i_dy
         bw = (x1 - x0) * 0.64
         draw.rounded_rectangle([bx0, by0, bx0 + bw, by0 + bh],
-                               radius=16, fill=CREAM, outline=RED, width=4)
+                               radius=16, fill=_fade_color(CREAM, i_alpha),
+                               outline=_fade_color(RED, i_alpha), width=4)
         ty = by0 + 12
         for line in lines:
-            draw_label(draw, (bx0 + 20, ty), line, size, RED,
-                       weight="bold", kind="point")
+            draw_label(draw, (bx0 + 20, ty), line, size,
+                       _fade_color(RED, i_alpha), weight="bold", kind="point")
             ty += int(size * 1.3)
         draw_label(draw, (bx0 - 132, by0 + 6), "心の声",
-                   LABEL_MIN_SIZE, RED, weight="black", kind="label")
+                   LABEL_MIN_SIZE, _fade_color(RED, i_alpha),
+                   weight="black", kind="label")
 
 def draw_diagram(img, draw, scene, box, workdir, theme_seed=""):
     dtype = (scene.get("diagram_type") or "flow").lower()
@@ -3160,7 +3345,7 @@ def draw_diagram(img, draw, scene, box, workdir, theme_seed=""):
     elif dtype == "map":
         draw_map_light(draw, scene, box, theme_seed)
     elif dtype == "chart":
-        draw_chart_light(img, scene, box, workdir)
+        draw_chart_pillow(draw, scene, box, _reveal_progress(scene))
     elif dtype == "iso":
         draw_iso(draw, scene, box)
     elif dtype == "section":
@@ -3715,10 +3900,17 @@ def _draw_heading(draw, scene, fill=None, stroke_fill=None):
     heading = str(scene.get("heading") or "")[:10]  # 上部見出しは10文字以内
     if not heading:
         return
+    # 見出しは最初に出る要素としてブロック冒頭でフェードイン
+    alpha = _elem_raw_alpha(scene, 0, 4)
+    if alpha <= 0:
+        return
+    dy = _elem_slide(scene, 0, 4, dist=14)
     draw.rectangle([0, 0, WIDTH, 10], fill=(226, 232, 240))
-    draw_text_safe(draw, heading, (SAFE_MARGIN, 80, WIDTH - SAFE_MARGIN, 196),
-                   fill or INK, 84, align="left",
-                   stroke=6 if stroke_fill else 0, stroke_fill=stroke_fill,
+    draw_text_safe(draw, heading,
+                   (SAFE_MARGIN, 80 + dy, WIDTH - SAFE_MARGIN, 196 + dy),
+                   _fade_color(fill or INK, alpha), 84, align="left",
+                   stroke=6 if stroke_fill else 0,
+                   stroke_fill=_fade_color(stroke_fill, alpha),
                    min_size=HEADING_MIN_SIZE, kind="heading")
 
 
@@ -3833,24 +4025,27 @@ def _comp_comic(img, draw, scene, index, t):
         by0, by1 = 205, 340
         p = _ease_out(min(max(t - 0.25, 0) / 0.4, 1.0))
         if p > 0:
+            by0, by1 = by0 + int((1 - p) * 16), by1 + int((1 - p) * 16)
             draw.rounded_rectangle([bx0, by0, bx1, by1], radius=44,
-                                   fill=(255, 255, 255), outline=(17, 24, 39),
+                                   fill=(255, 255, 255, int(255 * p)),
+                                   outline=(17, 24, 39, int(255 * p)),
                                    width=8)
             # 尻尾（意図的な接続部。テキスト自体は吹き出し内に収まる）
             tail_x = speaker_cx
             tail_base = max(bx0 + 40, min(tail_x - 65, bx1 - 170))
             draw.polygon([(tail_base, by1 - 6), (tail_base + 130, by1 - 6),
-                          (tail_x, by1 + 72)], fill=(255, 255, 255))
+                          (tail_x, by1 + 72)],
+                         fill=(255, 255, 255, int(255 * p)))
             draw.line([(tail_base, by1 - 6), (tail_x, by1 + 72)],
-                      fill=(17, 24, 39), width=8)
+                      fill=(17, 24, 39, int(255 * p)), width=8)
             draw.line([(tail_base + 130, by1 - 6), (tail_x, by1 + 72)],
-                      fill=(17, 24, 39), width=8)
+                      fill=(17, 24, 39, int(255 * p)), width=8)
             draw.rectangle([tail_base + 4, by1 - 14, tail_base + 126, by1 - 2],
-                           fill=(255, 255, 255))
+                           fill=(255, 255, 255, int(255 * p)))
             draw_text_safe(draw, bubble,
                            (bx0 + 40, by0 + 6, bx1 - 40, by1 - 6),
-                           (17, 24, 39), 56, weight="xbold", max_lines=2,
-                           min_size=POINT_MIN_SIZE, kind="point")
+                           (17, 24, 39, int(255 * p)), 56, weight="xbold",
+                           max_lines=2, min_size=POINT_MIN_SIZE, kind="point")
     _emphasis_stamp(img, draw, scene, WIDTH // 2, 886, t)
 
 
@@ -3873,13 +4068,19 @@ def _comp_split(img, draw, scene, index, t):
         (WIDTH // 2, str(scene.get("b_label") or "B"), "b",
          scene.get("b_pose", "idea"), scene.get("b_action")),
     ]
-    for x_off, label, key, pose, act in sides:
-        # ラベル（見出し級・64px下限）
-        draw_text_safe(draw, label,
-                       (x_off + 100, 205, x_off + WIDTH // 2 - 100, 275),
-                       (255, 255, 255), 68, stroke=8,
-                       stroke_fill=(17, 24, 39),
-                       min_size=HEADING_MIN_SIZE, kind="heading")
+    total_elems = 2 + 2 * len(points)
+    for side_i, (x_off, label, key, pose, act) in enumerate(sides):
+        # ラベル（見出し級・64px下限）: A→Bの順に出す
+        lab_alpha = _elem_alpha(scene, side_i, total_elems)
+        lab_dy = _elem_slide(scene, side_i, total_elems, dist=14)
+        if lab_alpha > 0:
+            draw_text_safe(draw, label,
+                           (x_off + 100, 205 + lab_dy,
+                            x_off + WIDTH // 2 - 100, 275 + lab_dy),
+                           _fade_color((255, 255, 255), lab_alpha), 68,
+                           stroke=8,
+                           stroke_fill=_fade_color((17, 24, 39), lab_alpha),
+                           min_size=HEADING_MIN_SIZE, kind="heading")
         action = act if act in ACTIONS else _POSE_TO_ACTION.get(pose, "idle")
         sface = None if action in ("celebrate", "surprise", "tired",
                                    "question") else \
@@ -3904,26 +4105,27 @@ def _comp_split(img, draw, scene, index, t):
                         speaking=is_speaking)
         y = 595
         for j, pt in enumerate(points):
-            p = _ease_out(min(max(t - 0.4 - j * 0.55, 0) / 0.45, 1.0))
-            # 話題ブロック内では現在の行だけを明るくし、他は落として
-            # 「1項目ずつハイライト」の意味のある動きにする
-            _bi = int(scene.get("_block_index", 0))
-            _cur = min(_bi, max(len(points) - 1, 0))
-            _dim = (j != _cur)
-            if p > 0:
+            # 比較行をブロック進行に連動して1行ずつ（A→B）出す。
+            # 最新行だけ明るく、既出行は少し落として視線を誘導する
+            ei = 2 + j * 2 + side_i
+            alpha = _elem_alpha(scene, ei, total_elems)
+            dy = _elem_slide(scene, ei, total_elems)
+            if alpha > 0:
                 lab = str(pt.get("label", ""))
                 if lab:
                     draw_text_safe(
                         draw, lab,
-                        (x_off + 100, y, x_off + WIDTH // 2 - 100, y + 46),
-                        (203, 213, 225) if _dim else (255, 255, 255), 42, weight="bold",
-                        stroke=4, stroke_fill=(17, 24, 39),
+                        (x_off + 100, y + dy, x_off + WIDTH // 2 - 100,
+                         y + 46 + dy),
+                        _fade_color((255, 255, 255), alpha), 42, weight="bold",
+                        stroke=4, stroke_fill=_fade_color((17, 24, 39), alpha),
                         min_size=LABEL_MIN_SIZE, kind="label")
                 draw_text_safe(
                     draw, str(pt.get(key, "")),
-                    (x_off + 100, y + 48, x_off + WIDTH // 2 - 100, y + 118),
-                    (203, 213, 225) if _dim else (255, 255, 255), 54, stroke=6,
-                    stroke_fill=(17, 24, 39), max_lines=1,
+                    (x_off + 100, y + 48 + dy, x_off + WIDTH // 2 - 100,
+                     y + 118 + dy),
+                    _fade_color((255, 255, 255), alpha), 54, stroke=6,
+                    stroke_fill=_fade_color((17, 24, 39), alpha), max_lines=1,
                     min_size=POINT_MIN_SIZE, kind="point")
             y += 122
     # VSバッジ（左右の人物ゾーンの間）
@@ -3968,8 +4170,7 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
     elif vtype == "camera_pan":
         draw_camera_pan(img, draw, scene, box, t, duration, index)
     elif vtype == "animated_chart" or dtype == "chart":
-        prog = _ease_out(min(max(t - 0.2, 0) / max(duration * 0.55, 1.2), 1.0))
-        draw_chart_pillow(draw, scene, box, prog)
+        draw_chart_pillow(draw, scene, box, _reveal_progress(scene))
     elif dtype == "section":
         # 巨大な脳（占有 x426〜954）＋層ラベル（x1026〜1490）
         draw_motif(draw, "brain", 690, 520, 440, t)
@@ -3980,22 +4181,25 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
         row_h = min(124, 540 // n)
         ly = 520 - row_h * n // 2
         for i, layer in enumerate(layers):
-            p = _ease_out(min(max(t - 0.3 - i * 0.4, 0) / 0.45, 1.0))
-            if p > 0:
+            alpha = _elem_alpha(scene, i, n)
+            if alpha > 0:
+                dx = -_elem_slide(scene, i, n, dist=24)
                 mid_y = ly + row_h // 2
-                draw.line([968, mid_y, 996, mid_y], fill=(220, 38, 38),
-                           width=8)
-                draw.polygon([(996, mid_y - 13), (996, mid_y + 13),
-                              (1020, mid_y)], fill=(220, 38, 38))
+                draw.line([968 + dx, mid_y, 996 + dx, mid_y],
+                          fill=_fade_color((220, 38, 38), alpha), width=8)
+                draw.polygon([(996 + dx, mid_y - 13), (996 + dx, mid_y + 13),
+                              (1020 + dx, mid_y)],
+                             fill=_fade_color((220, 38, 38), alpha))
                 draw_text_safe(draw, str(layer.get("label", "")),
-                               (1026, ly, 1490, ly + 58),
-                               INK, 54, align="left",
+                               (1026 + dx, ly, 1490, ly + 58),
+                               _fade_color(INK, alpha), 54, align="left",
                                min_size=POINT_MIN_SIZE, kind="point")
                 note = str(layer.get("note", ""))
                 if note:
                     draw_text_safe(draw, note,
-                                   (1026, ly + 58, 1490, ly + row_h),
-                                   SUBINK, 44, weight="bold", align="left",
+                                   (1026 + dx, ly + 58, 1490, ly + row_h),
+                                   _fade_color(SUBINK, alpha), 44,
+                                   weight="bold", align="left",
                                    min_size=LABEL_MIN_SIZE, kind="label")
             ly += row_h
     elif dtype in ("flow", "steps"):
@@ -4003,29 +4207,39 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
                  if not _is_placeholder(v)][:5] or \
             _concrete_fallbacks(scene)[:3]
         n = len(items)
-        shown = max(1, min(n, int(t / 0.55) + 1))
+        shown = _elem_shown(scene, n)
+        latest_i = _elem_latest(scene, n)
         # モチーフは中央ゾーン左（占有 x430〜790）、ステップは右
         draw_motif(draw, infer_motif(scene), 610, 520, 300, t)
         row_h = min(124, 580 // n)
         y = 520 - row_h * n // 2
-        for i, label in enumerate(items[:shown]):
-            latest = i == shown - 1
-            cx_n, cy_n = 862, y + row_h // 2
-            draw.ellipse([cx_n - 42, cy_n - 42, cx_n + 42, cy_n + 42],
-                         fill=GOLD if latest else BLUE, outline=(17, 24, 39),
-                         width=6)
-            draw_text_safe(draw, str(i + 1), (cx_n - 40, cy_n - 40,
-                                              cx_n + 40, cy_n + 40),
-                           (255, 255, 255), 54, stroke=3,
-                           stroke_fill=(17, 24, 39),
-                           min_size=POINT_MIN_SIZE, kind="point")
-            draw_text_safe(draw, label, (930, y + 6, 1490, y + row_h - 6),
-                           INK, 58, align="left", max_lines=2,
-                           stroke=5, stroke_fill=BG_TOP,
-                           min_size=POINT_MIN_SIZE, kind="point")
-            if i < shown - 1:
-                draw.line([cx_n, y + row_h - 4, cx_n, y + row_h + 10],
-                          fill=GOLD, width=10)
+        for i, label in enumerate(items):
+            if i < shown:
+                latest = i == latest_i
+                alpha = _elem_alpha(scene, i, n)
+                dy = _elem_slide(scene, i, n)
+                cx_n, cy_n = 862, y + row_h // 2 + dy
+                draw.ellipse([cx_n - 42, cy_n - 42, cx_n + 42, cy_n + 42],
+                             fill=_fade_color(GOLD if latest else BLUE, alpha),
+                             outline=_fade_color((17, 24, 39), alpha),
+                             width=6)
+                draw_text_safe(draw, str(i + 1), (cx_n - 40, cy_n - 40,
+                                                  cx_n + 40, cy_n + 40),
+                               _fade_color((255, 255, 255), alpha), 54,
+                               stroke=3,
+                               stroke_fill=_fade_color((17, 24, 39), alpha),
+                               min_size=POINT_MIN_SIZE, kind="point")
+                draw_text_safe(draw, label,
+                               (930, y + 6 + dy, 1490, y + row_h - 6 + dy),
+                               _fade_color(INK, alpha), 58, align="left",
+                               max_lines=2, stroke=5,
+                               stroke_fill=_fade_color(BG_TOP, alpha),
+                               min_size=POINT_MIN_SIZE, kind="point")
+                if i + 1 < n:
+                    a_alpha = _elem_alpha(scene, i + 1, n)
+                    if a_alpha > 0:
+                        draw.line([cx_n, y + row_h - 4, cx_n, y + row_h + 10],
+                                  fill=_fade_color(GOLD, a_alpha), width=10)
             y += row_h
     elif dtype == "number":
         nums = (scene.get("numbers") or [])[:3] or \
@@ -4033,24 +4247,45 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
         draw_motif(draw, infer_motif(scene), 610, 520, 300, t)
         block_h = 560 // len(nums)
         for i, item in enumerate(nums):
-            by = 240 + i * block_h
+            alpha = _elem_alpha(scene, i, len(nums))
+            if alpha <= 0:
+                continue
+            dy = _elem_slide(scene, i, len(nums))
+            by = 240 + i * block_h + dy
             draw_text_safe(draw, str(item.get("value", "")),
                            (820, by, 1490, by + block_h - 66),
-                           RED, 200, stroke=8, stroke_fill=BG_TOP,
+                           _fade_color(RED, alpha), 200, stroke=8,
+                           stroke_fill=_fade_color(BG_TOP, alpha),
                            min_size=HEADING_MIN_SIZE, kind="heading")
             label = str(item.get("label", ""))
             if label:
                 draw_text_safe(draw, label,
                                (820, by + block_h - 64, 1490, by + block_h),
-                               INK, 50, weight="xbold",
+                               _fade_color(INK, alpha), 50, weight="xbold",
                                min_size=POINT_MIN_SIZE, kind="point")
     elif dtype == "text":
         text = str(scene.get("statement") or scene.get("heading") or "")
         draw_motif(draw, infer_motif(scene), 610, 520, 300, t)
-        draw_text_safe(draw, text, (820, 290, 1490, 730), INK, 104,
-                       max_lines=3, stroke=7, stroke_fill=BG_TOP,
-                       min_size=HEADING_MIN_SIZE, kind="heading")
-        draw.rectangle([1015, 772, 1295, 786], fill=GOLD)
+        # statement を行単位で順番に出す
+        _font, _lines, _size = fit_text(draw, text, 670, 3, 104,
+                                        HEADING_MIN_SIZE, "black")
+        _lh = int(_size * 1.3)
+        _ty = 510 - _lh * len(_lines) // 2
+        for _i, _line in enumerate(_lines):
+            _alpha = _elem_alpha(scene, _i, len(_lines))
+            if _alpha > 0:
+                _dy = _elem_slide(scene, _i, len(_lines))
+                draw_text_safe(draw, _line,
+                               (820, _ty + _dy, 1490, _ty + _lh + _dy),
+                               _fade_color(INK, _alpha), _size,
+                               stroke=7,
+                               stroke_fill=_fade_color(BG_TOP, _alpha),
+                               min_size=HEADING_MIN_SIZE, kind="heading")
+            _ty += _lh
+        _u = _elem_alpha(scene, len(_lines) - 1, len(_lines)) if _lines else 0
+        if _u > 0:
+            draw.rectangle([1015, 772, 1295, 786],
+                           fill=_fade_color(GOLD, _u))
     else:
         # iso / timeline / map 等は既存図解を中央ゾーンで（白枠なし）
         draw_diagram(img, draw, scene, box, workdir, theme)
@@ -4094,7 +4329,8 @@ def render_slide(scene, index, total, theme, section_title, out_path, workdir,
     if anim_base:
         return img
     img = render_scene_frame(img, scene, index, total, section_title,
-                             1.6, 5.0, "", theme, workdir)
+                             1.6, 5.0, "", theme, workdir,
+                             reveal_progress=1.0)
     if out_path:
         img.convert("RGB").save(out_path)
     return img
@@ -5766,7 +6002,8 @@ def make_anim_segment(frames_dir, n_frames, hold_png, audio_path, out_path,
 # ---------------------------------------------------------------- フレーム単位レンダリング
 def render_scene_frame(base_img, scene, index, total, section_title, t,
                        duration, subtitle_text, theme="", workdir=".",
-                       block_t=None, block_duration=None):
+                       block_t=None, block_duration=None,
+                       reveal_progress=None):
     """構図A/B/Cの全画面フレーム＋1行字幕を返す（パワポ風レイアウト廃止）。
 
     話題ブロック内では代表シーンのキャンバス（図解・背景・モチーフ・
@@ -5792,6 +6029,13 @@ def render_scene_frame(base_img, scene, index, total, section_title, t,
         scene = merged
     vt = t if block_t is None else block_t
     vdur = duration if block_duration is None else block_duration
+    # 文字の順番表示用: ブロック進行を描画関数へ渡す
+    scene["_reveal_t"] = vt
+    scene["_reveal_dur"] = vdur
+    if reveal_progress is not None:
+        scene["_reveal_progress"] = reveal_progress
+    else:
+        scene.pop("_reveal_progress", None)
     block_id = int(scene.get("_block_id", index))
     img = bg_image().convert("RGBA")
     comp = scene_composition(scene, index)
