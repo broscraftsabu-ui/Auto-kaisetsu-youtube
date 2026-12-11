@@ -46,6 +46,11 @@ HEIGHT = 1080
 FPS = 30
 MARGIN = 100  # 安全余白 (px)
 SAFE_MARGIN = 80  # 全テキストが画面端から最低限離れる距離 (px)
+# 字幕以外の画面文字のフォント下限 (px @1920x1080)。収まらない場合は
+# 下限未満に縮めず、折り返し・短縮（…）・レイアウト拡張で対応する。
+HEADING_MIN_SIZE = 64   # 見出し
+POINT_MIN_SIZE = 48     # 要点・比較ポイント・吹き出し
+LABEL_MIN_SIZE = 40     # ラベル・図解内文字
 
 MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview"]
 SCENE_MIN, SCENE_MAX = 80, 120
@@ -305,19 +310,36 @@ def wrap_text(draw, text, font, max_width):
     return lines
 
 
-def fit_text(draw, text, max_width, max_lines, start_size, min_size=22,
-             weight="bold", line_ratio=1.25):
-    """枠内に収まるフォントサイズと折り返し行を返す（自動縮小）。"""
-    size = start_size
-    while size >= min_size:
+def fit_text(draw, text, max_width, max_lines, start_size,
+             min_size=LABEL_MIN_SIZE, weight="bold", line_ratio=1.25):
+    """枠内に収まるフォントサイズと折り返し行を返す。
+
+    min_size 未満には縮めない。下限でも収まらない場合は文字を短縮し、
+    末尾に「…」を付けて max_lines 以内に収める（意味の核を残すため
+    先頭側を優先して残す）。
+    """
+    text = str(text or "")
+    min_size = max(1, int(min_size))
+    size = max(int(start_size), min_size)
+    while size > min_size:
         font = get_font(size, weight)
         lines = wrap_text(draw, text, font, max_width)
         if len(lines) <= max_lines:
             return font, lines, size
-        size -= 4
+        size = max(min_size, size - 4)
     font = get_font(min_size, weight)
-    lines = wrap_text(draw, text, font, max_width)[:max_lines]
-    return font, lines, min_size
+    lines = wrap_text(draw, text, font, max_width)
+    if len(lines) <= max_lines:
+        return font, lines, min_size
+    # 下限サイズのまま短縮して収める
+    lo, hi = 1, len(text)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if len(wrap_text(draw, text[:mid] + "…", font, max_width)) <= max_lines:
+            lo = mid
+        else:
+            hi = mid - 1
+    return font, wrap_text(draw, text[:lo] + "…", font, max_width), min_size
 
 
 # ---------------------------------------------------------------- 背景
@@ -383,6 +405,8 @@ def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False,
     head_fill = head or HEAD
     r = h * 0.19
     lw = max(15, int(h * 0.06))  # 極太マジック風ライン（従来の約2.5倍）
+    _record_figure((cx - h * 0.45, top - h * 0.20, cx + h * 0.45, top + h),
+                   "stick")
     head_cy = top + r
     body_top = top + 2 * r
     body_len = h * 0.30
@@ -837,6 +861,24 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
     else:  # idle / sit_think
         bob = math.sin(t * 2.4) * h * 0.008
 
+    # 占有範囲を記録（テキストゾーンとの重なり検証用）。
+    # 本体＋腕は概ね cx±0.42h / ground-1.20h〜ground に収まる。
+    fx0, fx1 = cx - h * 0.42, cx + h * 0.42
+    fy0 = ground - h * 1.20
+    if action == "write":  # 机が前方へ伸びる
+        if m > 0:
+            fx1 = cx + h * 0.62
+        else:
+            fx0 = cx - h * 0.62
+    elif action in ("sit_think", "question", "surprise"):
+        # 思考バブル / ？！ グリフが頭の前方上へ伸びる
+        fy0 = ground - h * 1.34
+        if m > 0:
+            fx1 = cx + h * 0.60
+        else:
+            fx0 = cx - h * 0.60
+    _record_figure((fx0, fy0, fx1, ground + 8), "stick")
+
     hip_y = ground - (h * 0.30 if sitting else h * 0.42) + bob - jump
     sh_y = hip_y - h * 0.26
     sh_x = cx + m * lean
@@ -1028,11 +1070,11 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
             br = h * (0.025 + p * 0.055)
             draw.ellipse([bx - br, by - br, bx + br, by + br],
                          fill=(255, 255, 255), outline=SUBINK, width=3)
-        bx = head_cx + m * (r + h * 0.34)
-        by = head_cy - r - h * 0.30
-        draw.ellipse([bx - h * 0.15, by - h * 0.11, bx + h * 0.15, by + h * 0.11],
+        bx = head_cx + m * (r + h * 0.26)
+        by = head_cy - r - h * 0.24
+        draw.ellipse([bx - h * 0.13, by - h * 0.10, bx + h * 0.13, by + h * 0.10],
                      fill=(255, 255, 255), outline=SUBINK, width=4)
-        draw_brain_icon(draw, bx, by, h * 0.105)
+        draw_brain_icon(draw, bx, by, h * 0.09)
     elif extra == "zzz":
         for k in range(3):
             p = ((t * 0.35 + k / 3) % 1.0)
@@ -1180,8 +1222,14 @@ def draw_subtitle(draw, text):
     y = HEIGHT - SAFE_MARGIN - th - bbox[1]
     draw.text((x, y), text, font=font, fill=(255, 255, 255),
               stroke_width=stroke, stroke_fill=(0, 0, 0))
+    # 字幕は下限検証の対象外（kind=subtitle）だが重なり検証には含める。
+    # _record_text_ink は後方で定義されるため直接記録する。
     FRAME_TEXT_BOXES.append((x + bbox[0], y + bbox[1],
                              x + bbox[2], y + bbox[3]))
+    FRAME_TEXT_META.append({"box": (x + bbox[0], y + bbox[1],
+                                    x + bbox[2], y + bbox[3]),
+                            "size": int(size), "kind": "subtitle",
+                            "text": text[:40]})
 
 
 # ---------------------------------------------------------------- パターンA: 4コマ
@@ -1323,14 +1371,16 @@ def draw_comic(draw, scene):
         # 吹き出し
         bubble = str(panel.get("bubble") or "")
         if bubble:
-            font, lines, size = fit_text(draw, bubble, pw - 90, 3, 42, 24, "bold")
+            font, lines, size = fit_text(draw, bubble, pw - 90, 2, 54,
+                                         POINT_MIN_SIZE, "bold")
             bh = len(lines) * int(size * 1.3) + 26
             draw.rounded_rectangle([x + 26, y + 22, x + pw - 26, y + 22 + bh],
                                    radius=16, fill=CREAM, outline=INK, width=4)
             ty = y + 34
             for line in lines:
                 w = text_w(draw, line, font)
-                draw.text((x + (pw - w) / 2, ty), line, font=font, fill=INK)
+                draw_label(draw, (x + (pw - w) / 2, ty), line, size, INK,
+                           weight="bold", kind="point")
                 ty += int(size * 1.3)
             tail_x = x + pw // 2
             draw.polygon([(tail_x - 16, y + 22 + bh), (tail_x + 16, y + 22 + bh),
@@ -1355,7 +1405,7 @@ def draw_ab(draw, scene, anim_base=False):
         (1002, str(scene.get("b_label") or "B"), GOLD, INK,
          scene.get("b_pose", "idea"), "b"),
     ]
-    points = (scene.get("compare_points") or [])[:4]
+    points = (scene.get("compare_points") or [])[:2]
     shown = _reveal(scene, len(points) if points else 1)
     for x0, label, band, band_text, pose, key in sides:
         x1 = x0 + 818
@@ -1364,9 +1414,11 @@ def draw_ab(draw, scene, anim_base=False):
         draw.rounded_rectangle([x0, y0, x1, y0 + 86], radius=22, fill=band)
         draw.rectangle([x0, y0 + 60, x1, y0 + 86], fill=band)
         f = get_font(46, "xbold")
-        font, lines, _ = fit_text(draw, label, 760, 1, 46, 28, "xbold")
+        font, lines, _sz = fit_text(draw, label, 760, 1, 68,
+                                     HEADING_MIN_SIZE, "xbold")
         w = text_w(draw, lines[0], font)
-        draw.text((x0 + (818 - w) / 2, y0 + 16), lines[0], font=font, fill=band_text)
+        draw_label(draw, (x0 + (818 - w) / 2, y0 + 10), lines[0], _sz,
+                   band_text, weight="xbold", kind="heading")
         if not anim_base:
             draw_stick(draw, x0 + 409, y0 + 108, 185, pose, "none")
         py = y0 + 330
@@ -1377,12 +1429,14 @@ def draw_ab(draw, scene, anim_base=False):
             val = str(pt.get(key, ""))
             draw.line([x0 + 44, py - 12, x1 - 44, py - 12],
                       fill=(226, 232, 240), width=3)
-            f_lab = get_font(30, "bold")
-            draw.text((x0 + 44, py), lab, font=f_lab, fill=SUBINK)
-            vfont, vlines, vsize = fit_text(draw, val, 730, 2, 42, 26, "xbold")
-            vy = py + 40
+            draw_label(draw, (x0 + 44, py), lab, LABEL_MIN_SIZE, SUBINK,
+                       weight="bold", kind="label")
+            vfont, vlines, vsize = fit_text(draw, val, 730, 1, 54,
+                                            POINT_MIN_SIZE, "xbold")
+            vy = py + 52
             for line in vlines:
-                draw.text((x0 + 44, vy), line, font=vfont, fill=INK)
+                draw_label(draw, (x0 + 44, vy), line, vsize, INK,
+                           weight="xbold", kind="point")
                 vy += int(vsize * 1.25)
             py = vy + 16
     if anim_base:
@@ -1403,8 +1457,8 @@ def draw_flow_light(draw, scene, box, steps_mode=False):
         items = ["要素1", "要素2", "要素3"]
     n = len(items)
     shown = _reveal(scene, n)
-    gap = 52
-    bh = min(120, (y1 - y0 - gap * (n - 1)) // n)
+    gap = 28 if n >= 4 else 52
+    bh = min(124, (y1 - y0 - gap * (n - 1)) // n)
     total_h = bh * n + gap * (n - 1)
     y = y0 + (y1 - y0 - total_h) // 2
     f_num = get_font(42, "black")
@@ -1419,15 +1473,18 @@ def draw_flow_light(draw, scene, box, steps_mode=False):
                          fill=GOLD if latest else BLUE)
             num = str(i + 1)
             w = text_w(draw, num, f_num)
-            draw.text((cx - w / 2, cy - 29), num, font=f_num, fill=WHITE)
+            draw_label(draw, (cx - w / 2, cy - 29), num, 42, WHITE,
+                       weight="black", kind="label")
             tx0 = x0 + 104
         draw.rounded_rectangle([tx0, y, x1, y + bh], radius=18,
                                fill=fill, outline=outline, width=5 if latest else 4)
-        font, lines, size = fit_text(draw, label, (x1 - tx0) - 56, 2, 44, 26, "xbold")
+        font, lines, size = fit_text(draw, label, (x1 - tx0) - 56, 1, 58,
+                                     POINT_MIN_SIZE, "xbold")
         ty = y + (bh - len(lines) * int(size * 1.28)) // 2
         for line in lines:
             w = text_w(draw, line, font)
-            draw.text((tx0 + ((x1 - tx0) - w) / 2, ty), line, font=font, fill=INK)
+            draw_label(draw, (tx0 + ((x1 - tx0) - w) / 2, ty), line, size,
+                       INK, weight="xbold", kind="point")
             ty += int(size * 1.28)
         if i < shown - 1:
             ax = (tx0 + x1) // 2
@@ -1448,18 +1505,20 @@ def draw_number_light(draw, scene, box):
     for i, item in enumerate(nums[:shown]):
         by = y0 + i * block_h
         value = str(item.get("value", ""))
-        font, lines, size = fit_text(draw, value, x1 - x0 - 40, 1, 148, 46, "black")
+        font, lines, size = fit_text(draw, value, x1 - x0 - 40, 1, 148,
+                                     HEADING_MIN_SIZE, "black")
         w = text_w(draw, lines[0], font)
-        draw.text((x0 + ((x1 - x0) - w) / 2, by + 10), lines[0], font=font,
-                  fill=RED, stroke_width=2, stroke_fill=INK)
+        draw_label(draw, (x0 + ((x1 - x0) - w) / 2, by + 10), lines[0],
+                   size, RED, weight="black", stroke=2, stroke_fill=INK,
+                   kind="heading")
         label = str(item.get("label", ""))
         if label:
-            f_lab, llines, _ = fit_text(draw, label, x1 - x0 - 40, 1, 40,
-                                         22, "bold")
+            f_lab, llines, _lsz = fit_text(draw, label, x1 - x0 - 40, 1, 50,
+                                           POINT_MIN_SIZE, "bold")
             lab = llines[0] if llines else label
             w = text_w(draw, lab, f_lab)
-            draw.text((x0 + ((x1 - x0) - w) / 2, by + size + 30), lab,
-                      font=f_lab, fill=INK)
+            draw_label(draw, (x0 + ((x1 - x0) - w) / 2, by + size + 30),
+                       lab, _lsz, INK, weight="bold", kind="point")
         if i < shown - 1:
             draw.line([x0 + 60, by + block_h - 6, x1 - 60, by + block_h - 6],
                       fill=(226, 232, 240), width=3)
@@ -1482,7 +1541,7 @@ def draw_map_light(draw, scene, box, theme_seed=""):
     draw.line(river, fill=BLUE, width=5)
     points = [str(p) for p in (scene.get("map_points") or [])][:5]
     shown = _reveal(scene, len(points))
-    f_pin = get_font(34, "bold")
+    f_pin = get_font(LABEL_MIN_SIZE, "bold")
     for name in points[:shown]:
         ang = rng.uniform(0, 2 * math.pi)
         rad = rng.uniform(0.15, 0.62)
@@ -1491,10 +1550,11 @@ def draw_map_light(draw, scene, box, theme_seed=""):
         draw.ellipse([px_ - 16, py_ - 16, px_ + 16, py_ + 16],
                      fill=RED, outline=WHITE, width=4)
         name_w = text_w(draw, name, f_pin)
-        tx = min(px_ + 24, WIDTH - SAFE_MARGIN - name_w)
-        tx = max(SAFE_MARGIN, tx)
-        draw.text((tx, max(SAFE_MARGIN, py_ - 22)), name, font=f_pin,
-                  fill=INK, stroke_width=4, stroke_fill=WHITE)
+        tx = min(px_ + 24, x1 - name_w)
+        tx = max(x0, tx)
+        draw_label(draw, (tx, max(y0, min(py_ - 24, y1 - 52))), name,
+                   LABEL_MIN_SIZE, INK, weight="bold", stroke=4,
+                   stroke_fill=WHITE, kind="label")
 
 
 def draw_chart_light(img, scene, box, workdir):
@@ -1529,8 +1589,8 @@ def draw_chart_light(img, scene, box, workdir):
     bars = ax.bar(labels, values, color=colors, edgecolor="none")
     for bar, v in zip(bars, values):
         ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height(),
-                f"{v:g}", ha="center", va="bottom", color="#1e293b", fontsize=14)
-    ax.tick_params(colors="#1e293b", labelsize=12)
+                f"{v:g}", ha="center", va="bottom", color="#1e293b", fontsize=30)
+    ax.tick_params(colors="#1e293b", labelsize=26)
     for spine in ax.spines.values():
         spine.set_color("#64748b")
     ax.yaxis.grid(True, color="#e2e8f0", linewidth=0.8)
@@ -1550,12 +1610,14 @@ def draw_chart_light(img, scene, box, workdir):
 def draw_statement_light(draw, scene, box):
     x0, y0, x1, y1 = box
     text = str(scene.get("statement") or scene.get("heading") or "")
-    font, lines, size = fit_text(draw, text, x1 - x0 - 56, 4, 80, 34, "black")
+    font, lines, size = fit_text(draw, text, x1 - x0 - 56, 3, 92,
+                                 HEADING_MIN_SIZE, "black")
     total_h = len(lines) * int(size * 1.3)
     ty = y0 + (y1 - y0 - total_h) // 2
     for line in lines:
         w = text_w(draw, line, font)
-        draw.text((x0 + (x1 - x0 - w) / 2, ty), line, font=font, fill=INK)
+        draw_label(draw, (x0 + (x1 - x0 - w) / 2, ty), line, size, INK,
+                   weight="black", kind="heading")
         ty += int(size * 1.3)
     draw.rectangle([x0 + (x1 - x0) // 2 - 90, ty + 14,
                     x0 + (x1 - x0) // 2 + 90, ty + 22], fill=GOLD)
@@ -1583,13 +1645,13 @@ def draw_iso(draw, scene, box):
     labels, values = labels[:n], values[:n]
     shown = _reveal(scene, n)
     vmax = max(values) or 1.0
-    base_y = y1 - 90
+    base_y = y1 - 130  # 下に40pxラベル2行分の帯を確保
     max_h = (base_y - y0) - 70
     slot = (x1 - x0) / n
     bw = slot * 0.52
     depth = 30
-    f_val = get_font(36, "black")
-    f_lab = get_font(32, "bold")
+    f_val = get_font(46, "black")
+    f_lab = get_font(LABEL_MIN_SIZE, "bold")
     base_cols = [BLUE, GOLD, RED, (16, 185, 129), (139, 92, 246), (249, 115, 22)]
     for i in range(shown):
         v = values[i]
@@ -1611,15 +1673,18 @@ def draw_iso(draw, scene, box):
             draw.rectangle([bx, shade_top, bx + bw, base_y], fill=col)
         txt = f"{v:g}"
         w = text_w(draw, txt, f_val)
-        tx = max(SAFE_MARGIN, min(bx + (bw - w) / 2 + depth / 2,
-                                  WIDTH - SAFE_MARGIN - w))
-        draw.text((tx, max(SAFE_MARGIN, by - 52)), txt, font=f_val, fill=INK)
-        lfont, llines, _ = fit_text(draw, labels[i], slot * 1.4, 1, 32, 20,
-                                     "bold")
-        lab = llines[0] if llines else labels[i]
-        w = text_w(draw, lab, lfont)
-        tx = max(SAFE_MARGIN, min(bx + (bw - w) / 2, WIDTH - SAFE_MARGIN - w))
-        draw.text((tx, base_y + 18), lab, font=lfont, fill=INK)
+        tx = max(x0, min(bx + (bw - w) / 2 + depth / 2, x1 - w))
+        draw_label(draw, (tx, max(y0, by - 60)), txt, 46, INK,
+                   weight="black", kind="label")
+        lfont, llines, _lsz = fit_text(draw, labels[i], slot * 1.6, 2, 44,
+                                       LABEL_MIN_SIZE, "bold")
+        ly = base_y + 14
+        for lab in llines:
+            w = text_w(draw, lab, lfont)
+            tx = max(x0, min(bx + (bw - w) / 2, x1 - w))
+            draw_label(draw, (tx, ly), lab, _lsz, INK, weight="bold",
+                       kind="label")
+            ly += int(_lsz * 1.25)
     draw.line([x0 + 10, base_y, x1 - 10, base_y], fill=INK, width=4)
 
 
@@ -1630,12 +1695,12 @@ def draw_section(draw, scene, box):
     if not layers:
         layers = [{"label": "表面", "note": ""}, {"label": "内部", "note": ""}]
     shown = _reveal(scene, len(layers))
-    gx1 = x1 - 330  # 図本体の右端（右側はラベル領域）
+    gx1 = x1 - 430  # 図本体の右端（右側はラベル領域）
     lh = (y1 - y0) / len(layers)
     cols = [(147, 197, 253), (252, 211, 77), (134, 239, 172),
             (203, 213, 225), (252, 165, 165)]
-    f_lab = get_font(36, "bold")
-    f_note = get_font(30, "bold")
+    f_lab = get_font(POINT_MIN_SIZE, "bold")
+    f_note = get_font(LABEL_MIN_SIZE, "bold")
     for i, layer in enumerate(layers[:shown]):
         ly = y0 + i * lh
         col = cols[i % len(cols)]
@@ -1652,14 +1717,18 @@ def draw_section(draw, scene, box):
                       (gx1 + 68, mid_y)], fill=RED)
         label = str(layer.get("label", ""))
         lab_w = max(60, x1 - (gx1 + 80))
-        lfont, llines, _ = fit_text(draw, label, lab_w, 1, 36, 22, "bold")
-        draw.text((gx1 + 80, mid_y - 40), llines[0] if llines else label,
-                  font=lfont, fill=INK)
+        lfont, llines, _lsz = fit_text(draw, label, lab_w, 1, 54,
+                                       POINT_MIN_SIZE, "bold")
+        draw_label(draw, (gx1 + 80, mid_y - 56),
+                   llines[0] if llines else label, _lsz, INK,
+                   weight="bold", kind="point")
         note = str(layer.get("note", ""))
         if note:
-            nfont, nlines, _ = fit_text(draw, note, lab_w, 1, 30, 20, "bold")
-            draw.text((gx1 + 80, mid_y + 4), nlines[0] if nlines else note,
-                      font=nfont, fill=SUBINK)
+            nfont, nlines, _nsz = fit_text(draw, note, lab_w, 1, 44,
+                                           LABEL_MIN_SIZE, "bold")
+            draw_label(draw, (gx1 + 80, mid_y + 4),
+                       nlines[0] if nlines else note, _nsz, SUBINK,
+                       weight="bold", kind="label")
     draw.rectangle([x0, y0, gx1, y1], outline=INK, width=4)
 
 
@@ -1674,8 +1743,8 @@ def draw_timeline(draw, scene, box):
     cy = (y0 + y1) // 2
     draw.line([x0 + 10, cy, x1 - 40, cy], fill=INK, width=6)
     draw.polygon([(x1 - 40, cy - 16), (x1 - 40, cy + 16), (x1 - 6, cy)], fill=INK)
-    f_year = get_font(40, "black")
-    f_lab = get_font(34, "bold")
+    f_year = get_font(46, "black")
+    f_lab = get_font(LABEL_MIN_SIZE, "bold")
     span = (x1 - x0 - 120) / max(len(miles) - 1, 1)
     for i, ms in enumerate(miles[:shown]):
         mx = x0 + 60 + i * span
@@ -1684,22 +1753,27 @@ def draw_timeline(draw, scene, box):
         draw.ellipse([mx - r, cy - r, mx + r, cy + r],
                      fill=GOLD if latest else BLUE, outline=INK, width=3)
         year = str(ms.get("year", ""))
-        yfont, ylines, _ = fit_text(draw, year, 300, 1, 40, 22, "black")
+        yfont, ylines, _ysz = fit_text(draw, year, 320, 1, 48,
+                                       LABEL_MIN_SIZE, "black")
         year = ylines[0] if ylines else year
         w = text_w(draw, year, yfont)
         above = (i % 2 == 0)
-        yy = cy - 128 if above else cy + 62
+        yy = cy - 176 if above else cy + 62
         draw.line([mx, cy - r if above else cy + r, mx,
                    yy + 44 if above else yy - 6], fill=SUBINK, width=3)
-        draw.text((max(SAFE_MARGIN, min(mx - w / 2, WIDTH - SAFE_MARGIN - w)), yy), year, font=yfont, fill=RED if latest else INK)
+        draw_label(draw, (max(x0, min(mx - w / 2, x1 - w)), yy), year,
+                   _ysz, RED if latest else INK, weight="black",
+                   kind="label")
         lab = str(ms.get("label", ""))
-        font, lines, size = fit_text(draw, lab, 300, 2, 34, 24, "bold")
-        ly = yy + 52
+        font, lines, size = fit_text(draw, lab, 320, 2, 46,
+                                     LABEL_MIN_SIZE, "bold")
+        ly = yy + 60
         for line in lines:
             w2 = text_w(draw, line, font)
-            tx = max(SAFE_MARGIN, min(mx - w2 / 2, WIDTH - SAFE_MARGIN - w2))
-            draw.text((tx, ly), line, font=font, fill=INK)
-            ly += 44
+            tx = max(x0, min(mx - w2 / 2, x1 - w2))
+            draw_label(draw, (tx, ly), line, size, INK, weight="bold",
+                       kind="label")
+            ly += 54
 
 
 # ---------------------------------------------------------------- 動くグラフ
@@ -1722,11 +1796,11 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
     ease = 1 - (1 - p) ** 3
     cols = [BLUE, GOLD, RED, (16, 185, 129), (139, 92, 246),
             (249, 115, 22), (14, 165, 233)]
-    f_val = get_font(38, "black")
-    f_lab = get_font(34, "bold")
+    f_val = get_font(46, "black")
+    f_lab = get_font(LABEL_MIN_SIZE, "bold")
     if kind == "pie":
         total = sum(values) or 1.0
-        cx, cy = (x0 + x1) // 2 - 120, (y0 + y1) // 2
+        cx, cy = (x0 + x1) // 2 - 170, (y0 + y1) // 2
         r = min(x1 - x0, y1 - y0) // 2 - 30
         start = -90.0
         for i, v in enumerate(values):
@@ -1742,12 +1816,15 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
             draw.rectangle([x1 - 300, ly + 6, x1 - 268, ly + 38],
                            fill=cols[i % len(cols)])
             pie_txt = f"{lab} {values[i]:g}"
-            pfont, plines, _ = fit_text(draw, pie_txt, 240, 1, 34, 20, "bold")
-            draw.text((x1 - 254, ly), plines[0] if plines else pie_txt,
-                      font=pfont, fill=INK)
-            ly += 56
+            pfont, plines, _psz = fit_text(draw, pie_txt, 246, 2, 44,
+                                           LABEL_MIN_SIZE, "bold")
+            for _pl in plines:
+                draw_label(draw, (x1 - 254, ly), _pl, _psz, INK,
+                           weight="bold", kind="label")
+                ly += 52
+            ly += 10
     elif kind == "line":
-        gx0, gy0, gx1, gy1 = x0 + 30, y0 + 30, x1 - 30, y1 - 80
+        gx0, gy0, gx1, gy1 = x0 + 30, y0 + 30, x1 - 30, y1 - 130
         vmax = max(values) or 1.0
         draw.line([gx0, gy0, gx0, gy1], fill=SUBINK, width=4)
         draw.line([gx0, gy1, gx1, gy1], fill=SUBINK, width=4)
@@ -1776,33 +1853,38 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
                          fill=GOLD, outline=INK, width=3)
         for i, lab in enumerate(labels):
             px = gx0 + (gx1 - gx0) * i / total_seg
-            lfont, llines, _ = fit_text(draw, lab, 260, 1, 34, 20, "bold")
-            lab2 = llines[0] if llines else lab
-            w = text_w(draw, lab2, lfont)
-            tx = max(SAFE_MARGIN, min(px - w / 2, WIDTH - SAFE_MARGIN - w))
-            draw.text((tx, gy1 + 16), lab2, font=lfont, fill=INK)
+            lfont, llines, _lsz = fit_text(draw, lab, 280, 2, 44,
+                                           LABEL_MIN_SIZE, "bold")
+            ly = gy1 + 14
+            for lab2 in llines:
+                w = text_w(draw, lab2, lfont)
+                tx = max(x0, min(px - w / 2, x1 - w))
+                draw_label(draw, (tx, ly), lab2, _lsz, INK, weight="bold",
+                           kind="label")
+                ly += 52
     else:  # bar
-        gx0, gy1 = x0 + 30, y1 - 80
+        gx0, gy1 = x0 + 30, y1 - 130
         vmax = max(values) or 1.0
         slot = (x1 - x0 - 60) / n
         for i, v in enumerate(values):
-            bh = (y1 - y0 - 160) * (v / vmax) * ease
+            bh = (y1 - y0 - 230) * (v / vmax) * ease  # 値ラベル帯を上に確保
             bx = gx0 + slot * i + slot * 0.18
             draw.rectangle([bx, gy1 - bh, bx + slot * 0.64, gy1],
                            fill=cols[i % len(cols)])
             txt = f"{v:g}"
             w = text_w(draw, txt, f_val)
-            tx = max(SAFE_MARGIN, min(bx + (slot * 0.64 - w) / 2,
-                                      WIDTH - SAFE_MARGIN - w))
-            draw.text((tx, max(SAFE_MARGIN, gy1 - bh - 54)), txt,
-                      font=f_val, fill=INK)
-            lfont, llines, _ = fit_text(draw, labels[i], slot * 1.5, 1, 34,
-                                         20, "bold")
-            lab = llines[0] if llines else labels[i]
-            w = text_w(draw, lab, lfont)
-            tx = max(SAFE_MARGIN, min(bx + (slot * 0.64 - w) / 2,
-                                      WIDTH - SAFE_MARGIN - w))
-            draw.text((tx, gy1 + 16), lab, font=lfont, fill=INK)
+            tx = max(x0, min(bx + (slot * 0.64 - w) / 2, x1 - w))
+            draw_label(draw, (tx, max(y0, gy1 - bh - 62)), txt, 46, INK,
+                       weight="black", kind="label")
+            lfont, llines, _lsz = fit_text(draw, labels[i], slot * 1.7, 2,
+                                           44, LABEL_MIN_SIZE, "bold")
+            ly = gy1 + 14
+            for lab in llines:
+                w = text_w(draw, lab, lfont)
+                tx = max(x0, min(bx + (slot * 0.64 - w) / 2, x1 - w))
+                draw_label(draw, (tx, ly), lab, _lsz, INK, weight="bold",
+                           kind="label")
+                ly += 52
         draw.line([gx0 - 10, gy1, x1 - 20, gy1], fill=INK, width=4)
 
 
@@ -1819,21 +1901,24 @@ def draw_scene_reenact(draw, scene, box):
     # 表面上のセリフ（実線吹き出し）
     surface = str(scene.get("surface_text") or "")
     if surface:
-        font, lines, size = fit_text(draw, surface, (x1 - x0) * 0.52, 2, 40, 26, "bold")
+        font, lines, size = fit_text(draw, surface, (x1 - x0) * 0.52, 2, 54,
+                                     POINT_MIN_SIZE, "bold")
         bh = len(lines) * int(size * 1.3) + 24
         bx0, by0 = x0 + 26, y0 + 16
         draw.rounded_rectangle([bx0, by0, bx0 + (x1 - x0) * 0.56, by0 + bh],
                                radius=16, fill=WHITE, outline=INK, width=4)
         ty = by0 + 12
         for line in lines:
-            draw.text((bx0 + 20, ty), line, font=font, fill=INK)
+            draw_label(draw, (bx0 + 20, ty), line, size, INK,
+                       weight="bold", kind="point")
             ty += int(size * 1.3)
-        draw.text((bx0 + (x1 - x0) * 0.56 + 14, by0 + 6), "表面",
-                  font=get_font(30, "bold"), fill=SUBINK)
+        draw_label(draw, (bx0 + (x1 - x0) * 0.56 + 14, by0 + 6), "表面",
+                   LABEL_MIN_SIZE, SUBINK, weight="bold", kind="label")
     # 心の声（点線風吹き出し）
     inner = str(scene.get("inner_text") or "")
     if inner:
-        font, lines, size = fit_text(draw, inner, (x1 - x0) * 0.6, 2, 42, 26, "bold")
+        font, lines, size = fit_text(draw, inner, (x1 - x0) * 0.6, 2, 54,
+                                     POINT_MIN_SIZE, "bold")
         bh = len(lines) * int(size * 1.3) + 24
         bx0, by0 = x0 + (x1 - x0) * 0.34, y1 - bh - 14
         bw = (x1 - x0) * 0.64
@@ -1841,10 +1926,11 @@ def draw_scene_reenact(draw, scene, box):
                                radius=16, fill=CREAM, outline=RED, width=4)
         ty = by0 + 12
         for line in lines:
-            draw.text((bx0 + 20, ty), line, font=font, fill=RED)
+            draw_label(draw, (bx0 + 20, ty), line, size, RED,
+                       weight="bold", kind="point")
             ty += int(size * 1.3)
-        draw.text((bx0 - 118, by0 + 6), "心の声",
-                  font=get_font(30, "black"), fill=RED)
+        draw_label(draw, (bx0 - 132, by0 + 6), "心の声",
+                   LABEL_MIN_SIZE, RED, weight="black", kind="label")
 
 def draw_diagram(img, draw, scene, box, workdir, theme_seed=""):
     dtype = (scene.get("diagram_type") or "flow").lower()
@@ -1872,13 +1958,42 @@ def draw_diagram(img, draw, scene, box, workdir, theme_seed=""):
 
 # ---------------------------------------------------------------- 安全テキスト
 FRAME_TEXT_BOXES = []  # 検証用: 直近フレームの文字インク範囲
+FRAME_TEXT_META = []   # 検証用: {box, size, kind, text}（字幕は kind=subtitle）
+FRAME_FIGURE_BOXES = []  # 検証用: {box, kind} 棒人間/モチーフ/図解の占有範囲
+
+
+def _record_text_ink(box, size, kind, text):
+    FRAME_TEXT_BOXES.append(tuple(box))
+    FRAME_TEXT_META.append({"box": tuple(box), "size": int(size),
+                            "kind": kind, "text": str(text)[:40]})
+
+
+def _record_figure(box, kind):
+    FRAME_FIGURE_BOXES.append({"box": tuple(box), "kind": kind})
+
+
+def draw_label(draw, xy, text, size, fill, weight="bold", stroke=0,
+               stroke_fill=None, kind="label"):
+    """図解内ラベル等を描き、インク範囲とフォントサイズを記録する。"""
+    text = str(text or "")
+    if not text:
+        return 0
+    size = max(int(size), LABEL_MIN_SIZE)
+    font = get_font(size, weight)
+    bbox = draw.textbbox(xy, text, font=font, stroke_width=stroke)
+    draw.text(xy, text, font=font, fill=fill, stroke_width=stroke,
+              stroke_fill=stroke_fill)
+    _record_text_ink(bbox, size, kind, text)
+    return size
 
 
 def draw_text_safe(draw, text, box, fill, max_size, weight="black",
-                   align="center", stroke=0, stroke_fill=None, max_lines=1):
+                   align="center", stroke=0, stroke_fill=None, max_lines=1,
+                   min_size=LABEL_MIN_SIZE, kind="label"):
     """box を画面安全域（端から80px）にクランプし、実測で収まる文字を描く。
 
-    折り返し・自動縮小で枠内100%を保証し、インク範囲を記録する。
+    フォントは min_size 未満に縮めず、折り返し・短縮で枠内に収める。
+    インク範囲と実使用サイズを記録する（重なり・下限の検証用）。
     """
     text = str(text or "").strip()
     if not text:
@@ -1889,7 +2004,12 @@ def draw_text_safe(draw, text, box, fill, max_size, weight="black",
     y0 = max(SAFE_MARGIN, min(y0, HEIGHT - SAFE_MARGIN - 30))
     y1 = min(HEIGHT - SAFE_MARGIN, max(y1, y0 + 30))
     font, lines, size = fit_text(draw, text, x1 - x0 - stroke * 2,
-                                 max_lines, max_size, 20, weight)
+                                 max_lines, max_size, min_size, weight)
+    # 高さ方向も収める（下限未満には縮めない）
+    while size > min_size and int(size * 1.28) * len(lines) > (y1 - y0):
+        size = max(min_size, size - 4)
+        font, lines, size = fit_text(draw, text, x1 - x0 - stroke * 2,
+                                     max_lines, size, min_size, weight)
     line_h = int(size * 1.28)
     total_h = line_h * len(lines)
     ty = y0 + max(0, (y1 - y0 - total_h) / 2)
@@ -1905,8 +2025,8 @@ def draw_text_safe(draw, text, box, fill, max_size, weight="black",
         y = ty - bbox[1]
         draw.text((x, y), line, font=font, fill=fill,
                   stroke_width=stroke, stroke_fill=stroke_fill)
-        FRAME_TEXT_BOXES.append((x + bbox[0], y + bbox[1],
-                                 x + bbox[2], y + bbox[3]))
+        _record_text_ink((x + bbox[0], y + bbox[1],
+                          x + bbox[2], y + bbox[3]), size, kind, line)
         ty += line_h
     return size
 
@@ -1974,6 +2094,9 @@ def draw_motif(draw, motif, cx, cy, size, t=0.0):
     ol = max(6, int(size * 0.022))  # 太い輪郭
     ink = (17, 24, 39)
     _sparkles(draw, cx, cy, size, t)
+    # 占有範囲（本体＋きらめき）を記録。テキストゾーンと分離する前提。
+    _record_figure((cx - size * 0.60, cy - size * 0.56,
+                    cx + size * 0.60, cy + size * 0.56), "motif")
 
     if motif == "cake":  # イチゴのショートケーキ
         # 皿
@@ -2366,89 +2489,115 @@ def scene_composition(scene, index):
 
 
 def _draw_heading(draw, scene, fill=None, stroke_fill=None):
+    """見出しは上部専用ゾーン（y80〜196）に置き、人物ゾーンと分離する。"""
     heading = str(scene.get("heading") or "")
     if not heading:
         return
     draw.rectangle([0, 0, WIDTH, 10], fill=(226, 232, 240))
-    draw_text_safe(draw, heading, (SAFE_MARGIN, 80, WIDTH - SAFE_MARGIN, 190),
-                   fill or INK, 78, align="left",
-                   stroke=6 if stroke_fill else 0, stroke_fill=stroke_fill)
+    draw_text_safe(draw, heading, (SAFE_MARGIN, 80, WIDTH - SAFE_MARGIN, 196),
+                   fill or INK, 84, align="left",
+                   stroke=6 if stroke_fill else 0, stroke_fill=stroke_fill,
+                   min_size=HEADING_MIN_SIZE, kind="heading")
 
 
 def _emphasis_stamp(img, draw, scene, cx, cy, t):
-    """強調語を斜めスタンプ風に大きく出す。"""
+    """強調語を下部専用帯（y850〜922）にスタンプ風に大きく出す。
+
+    人物ゾーン（地面838まで）とも字幕（y930付近〜）とも重ならない帯に
+    固定し、回転による占有範囲の膨張も避ける。cx/cy は互換用で、
+    横位置の目安としてのみ使う。
+    """
     text = str(scene.get("emphasis") or "")
     if not text:
         return
     pop = _ease_out(min(t / 0.4, 1.0))
-    if pop <= 0:
+    if pop <= 0.5:
         return
-    from PIL import Image, ImageDraw
-    layer = Image.new("RGBA", (760, 220), (0, 0, 0, 0))
-    ld = ImageDraw.Draw(layer, "RGBA")
-    font, lines, size = fit_text(ld, text, 660, 1, int(80 * pop), 30, "black")
+    size_req = max(POINT_MIN_SIZE, int(64 * pop))
+    font, lines, size = fit_text(draw, text, 820, 1, size_req,
+                                 POINT_MIN_SIZE, "black")
     line = lines[0] if lines else text
-    tw = text_w(ld, line, font)
-    ld.rounded_rectangle([(760 - tw) / 2 - 34, 54, (760 + tw) / 2 + 34, 166],
-                         radius=24, fill=(220, 38, 38), outline=(255, 255, 255),
-                         width=7)
-    ld.text(((760 - tw) / 2, 110 - size * 0.62), line, font=font,
-            fill=(255, 255, 255), stroke_width=4, stroke_fill=(127, 29, 29))
-    layer = layer.rotate(5, resample=Image.BICUBIC, center=(380, 110))
-    # スタンプ全体が安全域に収まるよう中心をクランプ
-    cx = max(SAFE_MARGIN + 360, min(cx, WIDTH - SAFE_MARGIN - 360))
-    cy = max(SAFE_MARGIN + 100, min(cy, 850))
-    img.alpha_composite(layer, (int(cx - 380), int(cy - 110)))
+    tw = text_w(draw, line, font)
+    bw = min(940, tw + 88)
+    bx0 = max(SAFE_MARGIN, min(cx - bw / 2, WIDTH - SAFE_MARGIN - bw))
+    by0, by1 = 850, 922
+    draw.rounded_rectangle([bx0 + 6, by0 + 6, bx0 + bw + 6, by1 + 6],
+                           radius=22, fill=(127, 29, 29))
+    draw.rounded_rectangle([bx0, by0, bx0 + bw, by1], radius=22,
+                           fill=(220, 38, 38), outline=(255, 255, 255),
+                           width=7)
+    bbox = draw.textbbox((0, 0), line, font=font, stroke_width=4)
+    tx = bx0 + (bw - (bbox[2] - bbox[0])) / 2 - bbox[0]
+    ty = by0 + (by1 - by0 - (bbox[3] - bbox[1])) / 2 - bbox[1]
+    draw.text((tx, ty), line, font=font, fill=(255, 255, 255),
+              stroke_width=4, stroke_fill=(127, 29, 29))
+    _record_text_ink((tx + bbox[0], ty + bbox[1], tx + bbox[2],
+                      ty + bbox[3]), size, "point", line)
 
 
 def _comp_comic(img, draw, scene, index, t):
-    """構図A: 全画面コミック・シチュエーション（白枠なし）。"""
+    """構図A: 全画面コミック。ゾーン分離レイアウト。
+
+    見出し y80〜196 / 吹き出し y205〜340（モチーフの上）/
+    棒人間とモチーフは y349〜838 の左右ゾーン / 強調帯 y850〜922 /
+    字幕 y930〜。テキストと人物・モチーフの占有範囲は交差しない。
+    吹き出しの尻尾だけが意図的な接続部として人物側へ伸びる。
+    """
     motif = infer_motif(scene)
     mirror = (index % 2 == 1)
-    stick_cx = 1420 if mirror else 500
-    motif_cx = 560 if mirror else 1330
-    # 地面ライン
-    draw.line([SAFE_MARGIN, 878, WIDTH - SAFE_MARGIN, 878],
-              fill=SUBINK, width=7)
-    # 巨大モチーフ
-    draw_motif(draw, motif, motif_cx, 615, 530, t)
-    # 棒人間（大きく）
+    stick_cx = 1490 if mirror else 430
+    motif_cx = 520 if mirror else 1400
+    ground = 838
+    # 地面ライン（人物・モチーフの足元だけ）
+    for cx_z in (stick_cx, motif_cx):
+        draw.line([cx_z - 300, ground + 4, cx_z + 300, ground + 4],
+                  fill=SUBINK, width=7)
+    # 巨大モチーフ（占有 x: motif_cx±258, y: 349〜831）
+    draw_motif(draw, motif, motif_cx, 590, 430, t)
+    # 棒人間（占有は最大でも吹き出し下端340より下・反対側ゾーン内）
     action = infer_action(scene)
     face = _POSE_TO_FACE.get(scene.get("pose", "explain"), "normal")
     if action in ("celebrate", "surprise", "tired", "question"):
         face = None
-    draw_stick_anim(draw, stick_cx, 872, 580, action, t,
+    draw_stick_anim(draw, stick_cx, ground, 470, action, t,
                     flip=-1 if mirror else 1, face=face)
-    # 吹き出し（心の声／要点を漫画風に。枠は吹き出しのみ）
+    # 吹き出し（モチーフ上部のテキスト専用ゾーン）
     bubble = str(scene.get("inner_text") or scene.get("surface_text") or "")
     if not bubble and scene.get("points"):
         bubble = str(scene["points"][0])
     if bubble:
-        bx0 = 980 if not mirror else 180
-        bx1 = bx0 + 760
-        by0, by1 = 205, 375
+        bx0, bx1 = (160, 1160) if mirror else (760, 1760)
+        by0, by1 = 205, 340
         p = _ease_out(min(max(t - 0.25, 0) / 0.4, 1.0))
         if p > 0:
             draw.rounded_rectangle([bx0, by0, bx1, by1], radius=44,
                                    fill=(255, 255, 255), outline=(17, 24, 39),
                                    width=8)
-            tail_x = stick_cx + (150 if not mirror else -150)
-            tail_base = bx0 + 60 if not mirror else bx1 - 190
+            # 尻尾（意図的な接続部。テキスト自体は吹き出し内に収まる）
+            tail_x = stick_cx + (-120 if mirror else 120)
+            tail_base = bx1 - 190 if mirror else bx0 + 60
             draw.polygon([(tail_base, by1 - 6), (tail_base + 130, by1 - 6),
-                          (tail_x, by1 + 92)], fill=(255, 255, 255))
-            draw.line([(tail_base, by1 - 6), (tail_x, by1 + 92)],
+                          (tail_x, by1 + 84)], fill=(255, 255, 255))
+            draw.line([(tail_base, by1 - 6), (tail_x, by1 + 84)],
                       fill=(17, 24, 39), width=8)
-            draw.line([(tail_base + 130, by1 - 6), (tail_x, by1 + 92)],
+            draw.line([(tail_base + 130, by1 - 6), (tail_x, by1 + 84)],
                       fill=(17, 24, 39), width=8)
             draw.rectangle([tail_base + 4, by1 - 14, tail_base + 126, by1 - 2],
                            fill=(255, 255, 255))
-            draw_text_safe(draw, bubble, (bx0 + 36, by0 + 18, bx1 - 36, by1 - 18),
-                           (17, 24, 39), 56, weight="xbold", max_lines=2)
-    _emphasis_stamp(img, draw, scene, motif_cx, 818, t)
+            draw_text_safe(draw, bubble,
+                           (bx0 + 40, by0 + 6, bx1 - 40, by1 - 6),
+                           (17, 24, 39), 56, weight="xbold", max_lines=2,
+                           min_size=POINT_MIN_SIZE, kind="point")
+    _emphasis_stamp(img, draw, scene, WIDTH // 2, 886, t)
 
 
 def _comp_split(img, draw, scene, index, t):
-    """構図B: 左右フルスプリット対比。"""
+    """構図B: 左右フルスプリット対比。ゾーン分離レイアウト。
+
+    見出し y80〜196 / ラベル y205〜275 / 棒人間 y280〜575 /
+    比較ポイント y595〜838 / 字幕 y930〜。各テキストは人物の
+    占有範囲と交差しない。
+    """
     col_a, col_b = SPLIT_PALETTES[index % len(SPLIT_PALETTES)]
     draw.rectangle([0, 0, WIDTH // 2, HEIGHT], fill=col_a)
     draw.rectangle([WIDTH // 2, 0, WIDTH, HEIGHT], fill=col_b)
@@ -2462,47 +2611,59 @@ def _comp_split(img, draw, scene, index, t):
          scene.get("b_pose", "idea"), scene.get("b_action")),
     ]
     for x_off, label, key, pose, act in sides:
-        # ラベル（大きな帯文字・枠なし）
-        draw_text_safe(draw, label, (x_off + 100, 200, x_off + WIDTH // 2 - 100, 292),
+        # ラベル（見出し級・64px下限）
+        draw_text_safe(draw, label,
+                       (x_off + 100, 205, x_off + WIDTH // 2 - 100, 275),
                        (255, 255, 255), 68, stroke=8,
-                       stroke_fill=(17, 24, 39))
+                       stroke_fill=(17, 24, 39),
+                       min_size=HEADING_MIN_SIZE, kind="heading")
         action = act if act in ACTIONS else _POSE_TO_ACTION.get(pose, "idle")
         sface = None if action in ("celebrate", "surprise", "tired",
                                    "question") else \
             _POSE_TO_FACE.get(pose, "normal")
-        draw_stick_anim(draw, x_off + WIDTH // 4, 622, 305, action, t,
+        draw_stick_anim(draw, x_off + WIDTH // 4, 575, 220, action, t,
                         flip=1 if key == "a" else -1,
                         ink=(255, 255, 255), head=(255, 255, 255),
                         face=sface)
-        y = 642
+        y = 595
         for j, pt in enumerate(points):
             p = _ease_out(min(max(t - 0.4 - j * 0.55, 0) / 0.45, 1.0))
             if p > 0:
                 lab = str(pt.get("label", ""))
                 if lab:
-                    draw_text_safe(draw, lab,
-                                   (x_off + 100, y, x_off + WIDTH // 2 - 100, y + 44),
-                                   (255, 255, 255), 34, weight="bold",
-                                   stroke=4, stroke_fill=(17, 24, 39))
-                draw_text_safe(draw, str(pt.get(key, "")),
-                               (x_off + 100, y + 42, x_off + WIDTH // 2 - 100, y + 106),
-                               (255, 255, 255), 52, stroke=6,
-                               stroke_fill=(17, 24, 39), max_lines=1)
-            y += 112
-    # VSバッジ（脈動）
-    cx, cy = WIDTH // 2, 470
-    rr = 78 * (1 + 0.07 * math.sin(t * 4.2)) * _ease_out(min(t / 0.4, 1.0))
-    if rr > 6:
+                    draw_text_safe(
+                        draw, lab,
+                        (x_off + 100, y, x_off + WIDTH // 2 - 100, y + 46),
+                        (255, 255, 255), 42, weight="bold",
+                        stroke=4, stroke_fill=(17, 24, 39),
+                        min_size=LABEL_MIN_SIZE, kind="label")
+                draw_text_safe(
+                    draw, str(pt.get(key, "")),
+                    (x_off + 100, y + 48, x_off + WIDTH // 2 - 100, y + 118),
+                    (255, 255, 255), 54, stroke=6,
+                    stroke_fill=(17, 24, 39), max_lines=1,
+                    min_size=POINT_MIN_SIZE, kind="point")
+            y += 122
+    # VSバッジ（左右の人物ゾーンの間）
+    cx, cy = WIDTH // 2, 430
+    rr = 74 * (1 + 0.07 * math.sin(t * 4.2)) * _ease_out(min(t / 0.4, 1.0))
+    if rr >= 62:  # VS文字が64px下限で収まる大きさになってから出す
         draw.ellipse([cx - rr, cy - rr, cx + rr, cy + rr],
                      fill=(220, 38, 38), outline=(255, 255, 255), width=9)
-        draw_text_safe(draw, "VS", (cx - rr + 8, cy - rr + 8, cx + rr - 8,
-                                     cy + rr - 8),
-                       (255, 255, 255), int(76 * rr / 78), stroke=4,
-                       stroke_fill=(127, 29, 29))
+        draw_text_safe(draw, "VS", (cx - rr + 10, cy - rr + 10,
+                                    cx + rr - 10, cy + rr - 10),
+                       (255, 255, 255), 72, stroke=4,
+                       stroke_fill=(127, 29, 29),
+                       min_size=HEADING_MIN_SIZE, kind="heading")
 
 
 def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
-    """構図C: 巨大ビジュアル特化＋棒人間ツッコミ。"""
+    """構図C: 巨大ビジュアル＋棒人間ツッコミ。ゾーン分離レイアウト。
+
+    見出し y80〜196 / 中央ビジュアル x430〜1490・y215〜800 /
+    棒人間は左右どちらかの端ゾーン（占有は中央ゾーンと交差しない）/
+    強調帯 y850〜922 / 字幕 y930〜。
+    """
     vtype = (scene.get("visual_type") or "mystery_reveal").lower()
     dtype = (scene.get("diagram_type") or "").lower()
     if vtype == "isometric_3d":
@@ -2515,93 +2676,98 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
         scene = dict(scene, diagram_type="timeline")
         dtype = "timeline"
     mirror = (index % 2 == 1)
-    stick_cx = WIDTH - 235 if mirror else 235
+    stick_cx = WIDTH - 250 if mirror else 250
     box = (430, 215, WIDTH - 430, 800)
     # 中央ビジュアル（白枠なし・直接描画）
     if vtype == "animated_chart" or dtype == "chart":
         prog = _ease_out(min(max(t - 0.2, 0) / max(duration * 0.55, 1.2), 1.0))
         draw_chart_pillow(draw, scene, box, prog)
     elif dtype == "section":
-        # 巨大な脳＋層ラベル
-        draw_motif(draw, "brain", 720, 520, 600, t)
+        # 巨大な脳（占有 x426〜954）＋層ラベル（x1026〜1490）
+        draw_motif(draw, "brain", 690, 520, 440, t)
         layers = (scene.get("layers") or [])[:5] or \
             [{"label": "表面", "note": ""}, {"label": "内部", "note": ""}]
-        ly = 300
+        n = len(layers)
+        row_h = min(124, 540 // n)
+        ly = 520 - row_h * n // 2
         for i, layer in enumerate(layers):
             p = _ease_out(min(max(t - 0.3 - i * 0.4, 0) / 0.45, 1.0))
             if p > 0:
-                draw.line([1080, ly + 40, 1160, ly + 40], fill=(220, 38, 38),
+                mid_y = ly + row_h // 2
+                draw.line([968, mid_y, 996, mid_y], fill=(220, 38, 38),
                            width=8)
-                draw.polygon([(1160, ly + 26), (1160, ly + 54), (1188, ly + 40)],
-                             fill=(220, 38, 38))
+                draw.polygon([(996, mid_y - 13), (996, mid_y + 13),
+                              (1020, mid_y)], fill=(220, 38, 38))
                 draw_text_safe(draw, str(layer.get("label", "")),
-                               (1200, ly, WIDTH - SAFE_MARGIN, ly + 58),
-                               INK, 52, align="left")
+                               (1026, ly, 1490, ly + 58),
+                               INK, 54, align="left",
+                               min_size=POINT_MIN_SIZE, kind="point")
                 note = str(layer.get("note", ""))
                 if note:
                     draw_text_safe(draw, note,
-                                   (1200, ly + 56, WIDTH - SAFE_MARGIN, ly + 104),
-                                   SUBINK, 38, weight="bold", align="left")
-            ly += 118
+                                   (1026, ly + 58, 1490, ly + row_h),
+                                   SUBINK, 44, weight="bold", align="left",
+                                   min_size=LABEL_MIN_SIZE, kind="label")
+            ly += row_h
     elif dtype in ("flow", "steps"):
         items = [str(v) for v in (scene.get("items") or [])][:5] or \
             ["要素1", "要素2", "要素3"]
         n = len(items)
         shown = max(1, min(n, int(t / 0.55) + 1))
-        draw_motif(draw, infer_motif(scene), 300, 520, 330, t)
-        row_h = min(132, 600 // n)
+        # モチーフは中央ゾーン左（占有 x430〜790）、ステップは右
+        draw_motif(draw, infer_motif(scene), 610, 520, 300, t)
+        row_h = min(124, 580 // n)
         y = 520 - row_h * n // 2
         for i, label in enumerate(items[:shown]):
             latest = i == shown - 1
-            cx_n, cy_n = 560, y + row_h // 2
-            draw.ellipse([cx_n - 46, cy_n - 46, cx_n + 46, cy_n + 46],
+            cx_n, cy_n = 862, y + row_h // 2
+            draw.ellipse([cx_n - 42, cy_n - 42, cx_n + 42, cy_n + 42],
                          fill=GOLD if latest else BLUE, outline=(17, 24, 39),
                          width=6)
-            draw_text_safe(draw, str(i + 1), (cx_n - 44, cy_n - 44,
-                                              cx_n + 44, cy_n + 44),
+            draw_text_safe(draw, str(i + 1), (cx_n - 40, cy_n - 40,
+                                              cx_n + 40, cy_n + 40),
                            (255, 255, 255), 54, stroke=3,
-                           stroke_fill=(17, 24, 39))
-            draw_text_safe(draw, label, (650, y + 8, WIDTH - 470, y + row_h - 8),
-                           INK, 62, align="left", max_lines=2,
-                           stroke=5, stroke_fill=BG_TOP)
+                           stroke_fill=(17, 24, 39),
+                           min_size=POINT_MIN_SIZE, kind="point")
+            draw_text_safe(draw, label, (930, y + 6, 1490, y + row_h - 6),
+                           INK, 58, align="left", max_lines=2,
+                           stroke=5, stroke_fill=BG_TOP,
+                           min_size=POINT_MIN_SIZE, kind="point")
             if i < shown - 1:
-                draw.line([cx_n, y + row_h - 6, cx_n, y + row_h + 14],
+                draw.line([cx_n, y + row_h - 4, cx_n, y + row_h + 10],
                           fill=GOLD, width=10)
             y += row_h
     elif dtype == "number":
         nums = (scene.get("numbers") or [])[:3] or [{"value": "――", "label": ""}]
-        draw_motif(draw, infer_motif(scene), 300, 520, 330, t)
+        draw_motif(draw, infer_motif(scene), 610, 520, 300, t)
         block_h = 560 // len(nums)
         for i, item in enumerate(nums):
-            by = 225 + i * block_h
+            by = 240 + i * block_h
             draw_text_safe(draw, str(item.get("value", "")),
-                           (460, by, WIDTH - 460, by + block_h - 70),
-                           RED, 230, stroke=8, stroke_fill=BG_TOP)
+                           (820, by, 1490, by + block_h - 66),
+                           RED, 200, stroke=8, stroke_fill=BG_TOP,
+                           min_size=HEADING_MIN_SIZE, kind="heading")
             label = str(item.get("label", ""))
             if label:
                 draw_text_safe(draw, label,
-                               (460, by + block_h - 72, WIDTH - 460, by + block_h),
-                               INK, 48, weight="xbold")
+                               (820, by + block_h - 64, 1490, by + block_h),
+                               INK, 50, weight="xbold",
+                               min_size=POINT_MIN_SIZE, kind="point")
     elif dtype == "text":
         text = str(scene.get("statement") or scene.get("heading") or "")
-        draw_motif(draw, infer_motif(scene), 300, 520, 330, t)
-        draw_text_safe(draw, text, (500, 300, WIDTH - 470, 720), INK, 118,
-                       max_lines=3, stroke=7, stroke_fill=BG_TOP)
-        draw.rectangle([WIDTH // 2 - 130, 800, WIDTH // 2 + 130, 814],
-                       fill=GOLD)
+        draw_motif(draw, infer_motif(scene), 610, 520, 300, t)
+        draw_text_safe(draw, text, (820, 290, 1490, 730), INK, 104,
+                       max_lines=3, stroke=7, stroke_fill=BG_TOP,
+                       min_size=HEADING_MIN_SIZE, kind="heading")
+        draw.rectangle([1015, 772, 1295, 786], fill=GOLD)
     else:
-        # iso / timeline / map 等は既存図解を巨大ボックスで（白枠なし）
+        # iso / timeline / map 等は既存図解を中央ゾーンで（白枠なし）
         draw_diagram(img, draw, scene, box, workdir, theme)
-    # 棒人間ツッコミ（横から指差し）
-    draw_stick_anim(draw, stick_cx, 872, 400, "point", t,
+    # 棒人間ツッコミ（端ゾーンから指差し。占有は中央ゾーンと交差しない）
+    draw_stick_anim(draw, stick_cx, 838, 340, "point", t,
                     flip=-1 if mirror else 1,
                     face=_POSE_TO_FACE.get(scene.get("pose", "point"), "normal"))
-    _emphasis_stamp(img, draw, scene, WIDTH // 2, 848, t)
-
-
-# ---------------------------------------------------------------- スライド
-SECTION_POSES = ["question", "think", "idea", "happy"]
-
+    _emphasis_stamp(img, draw, scene, WIDTH // 2, 886, t)
 
 def draw_header(draw, scene, section_title, index, total, dx=0):
     """大見出しのみ（章バッジは廃止）。dx は互換用に残すが使わない。"""
@@ -2628,11 +2794,13 @@ def render_chapter_card(section_no, section_title, out_path, anim_base=False):
     from PIL import ImageDraw
     img = bg_image()
     draw = ImageDraw.Draw(img, "RGBA")
-    font, lines, size = fit_text(draw, section_title, 1500, 2, 118, 46, "black")
+    font, lines, size = fit_text(draw, section_title, 1500, 2, 118,
+                                 HEADING_MIN_SIZE, "black")
     y = 380
     for line in lines:
         w = text_w(draw, line, font)
-        draw.text(((WIDTH - w) / 2, y), line, font=font, fill=INK)
+        draw_label(draw, ((WIDTH - w) / 2, y), line, size, INK,
+                   weight="black", kind="heading")
         y += int(size * 1.3)
     draw.rectangle([WIDTH // 2 - 110, y + 8, WIDTH // 2 + 110, y + 18], fill=GOLD)
     pose = SECTION_POSES[(section_no - 1) % len(SECTION_POSES)]
@@ -2696,7 +2864,7 @@ def _thumb_gradient(top, bottom):
     return img
 
 
-def _thumb_fit(draw, text, max_w, max_h, start_size, min_size=34):
+def _thumb_fit(draw, text, max_w, max_h, start_size, min_size=56):
     """枠（幅・高さ両方）に収まる最大フォントを実測で選ぶ。"""
     size = start_size
     while size > min_size:
@@ -2719,7 +2887,19 @@ def _thumb_text_box(draw, box, text, fill, stroke_fill=(0, 0, 0),
     if not text:
         return 0
     x0, y0, x1, y1 = box
-    font, size = _thumb_fit(draw, text, x1 - x0, y1 - y0, max_size)
+    # 下限（56px）でも収まらない長文は縮めず短縮する。
+    # max_size が56未満の小ラベルは従来どおり収まるサイズまで縮める。
+    eff_min = min(56, max_size)
+    while len(text) > 4 and max_size >= 56:
+        font, size = _thumb_fit(draw, text, x1 - x0, y1 - y0, max_size,
+                                min_size=eff_min)
+        bbox = draw.textbbox((0, 0), text, font=font,
+                             stroke_width=max(4, size // 10))
+        if bbox[2] - bbox[0] <= x1 - x0 and bbox[3] - bbox[1] <= y1 - y0:
+            break
+        text = text[:-2].rstrip() + "…"
+    font, size = _thumb_fit(draw, text, x1 - x0, y1 - y0, max_size,
+                            min_size=eff_min)
     stroke = max(4, size // 10)
     bbox = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
@@ -2790,21 +2970,21 @@ def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
         draw = ImageDraw.Draw(img, "RGBA")
         _thumb_burst(draw, W // 2, 360, pal["burst"])
         # 中央のテーマモチーフ（大きくカラフルに）
-        draw_motif(draw, motif, W // 2, 388, 320, 0.8)
+        draw_motif(draw, motif, W // 2, 382, 290, 0.8)
         # 左右ラベル＋極太棒人間（思い込み vs 心理の真実）
         draw.rounded_rectangle([56, 188, 356, 258], radius=18,
                                fill=(75, 85, 99), outline=(255, 255, 255),
                                width=5)
         _thumb_text_box(draw, (66, 194, 346, 252), "思い込み", WHITE_C,
                         max_size=52, shadow=False)
-        draw_stick_anim(draw, 240, 548, 272, "tired", 0.6,
+        draw_stick_anim(draw, 240, 548, 240, "tired", 0.6,
                         ink=(17, 24, 39), head=WHITE_C)
         draw.rounded_rectangle([924, 188, 1224, 258], radius=18, fill=RED_C,
                                outline=(255, 255, 255), width=5)
         _thumb_text_box(draw, (934, 194, 1214, 252), "心理の真実", WHITE_C,
                         max_size=52, shadow=False)
         draw.ellipse([900, 264, 1172, 536], outline=RED_C, width=12)
-        draw_stick_anim(draw, 1036, 548, 272, "point", 0.4, flip=-1,
+        draw_stick_anim(draw, 1036, 548, 240, "point", 0.4, flip=-1,
                         ink=(17, 24, 39), head=WHITE_C)
         # VSバッジ（モチーフ上部に重ねる）
         draw.ellipse([W // 2 - 62, 196, W // 2 + 62, 320], fill=RED_C,
@@ -3013,20 +3193,34 @@ OUTLINE_PROMPT = """あなたはYouTube「人の心理」解説チャンネル�
 
 # 要件
 - テーマは過去と重ならない新しいものを自分で選ぶこと
-- title: 自然でクリックしたくなる日本語タイトル（全角26〜30文字以内を厳守。
-  スマホで途切れない長さにすること）。
-のような分類タグや、「｜満率3%」のような意味不明な造語・
-数値タグは絶対に入れないこと。
-例:「なぜ好かれる人は聞き上手なのか？無意識の仕草の正体」
-- thumb_top: サムネイル上部帯の極太キャッチ（8〜12文字）。衝撃の対比・疑問を短く。
-- thumb_bottom: サムネイル下部帯の結論フック（8〜12文字）。思わずクリックしたくなる一言。
+- core_message: まず「この動画で1番伝えたい結論」を平易な1文（30文字以内）で
+  決めること。タイトルとサムネは必ずこの結論から作ること。
+  例:「ご褒美を先に約束すると、やる気と集中力が半分に減る」
+- title: 「具体的な題材・状況＋結果／主張」がタイトル単体で分かる文にすること。
+  全角26〜30文字を目安とするが、分かりやすさのため多少の逸脱（22〜34文字）は
+  許容する。分類タグや「｜満率3%」のような意味不明な造語・数値タグは禁止。
+  良い例:「ご褒美を用意すると集中力が消える理由と対策法」
+  良い例:「スマホを机に置くだけで集中力が下がる実験結果」
+  悪い例:「自分へのご褒美が逆効果？やる気が出ない本当の理由と対策法」
+  （何がどうなるのか結論が見えない）
+- thumb_top: サムネイル上部帯（6〜12文字）。具体的な題材・状況をそのまま書く。
+  例:「終わったらケーキ」「通知が鳴るたび」「二度寝の朝」
+- thumb_bottom: サムネイル下部帯（6〜12文字）。core_message の核心である
+  結論・結果を平易に言い切る。例:「集中力が半分に」「やる気が消える」
+  thumb_top と thumb_bottom を並べて読むと動画の要約になること。
+- 【抽象語の禁止】「真実」「罠」「カラクリ」「衝撃」「正体」「秘密」等の抽象語
+  だけで題材や結論が分からないタイトル／サムネ文は禁止。使う場合も必ず
+  具体的な題材と結果を併記すること。
+  悪い例: thumb_top「「終わったらケーキ」の罠」だけでは何の話か分からない
+  良い例: title「ご褒美を用意すると集中力が消える理由」／
+  thumb_top「終わったらケーキ」／thumb_bottom「集中力が半分に」
 - motif: サムネイル中央と動画画面に大きく描くテーマ固有イラストを次から1つ選ぶこと
 cake（ケーキ・ご褒美）/ smartphone（スマホ）/ clock（目覚まし時計）/
 brain（脳）/ money（お金）/ bed（ベッド・睡眠）/ coffee（コーヒー）/
 game（ゲーム）/ book（本・勉強）/ timer（タイマー）/ mirror（鏡）/ scale（天秤）
-- 【最重要】title と thumb_top / thumb_bottom は、同じフレーズや単語を
-  絶対に重複させないこと。タイトルは「疑問や対象」を示し、サムネイルは
-  「衝撃の対比や裏の心理」を見せる役割分担にすること。
+- 【最重要】分かりやすさを最優先すること。title と thumb_top / thumb_bottom で
+  題材のキーワード（名詞）が重なるのは構わない。ただし、ほぼ同一の文句を
+  そのまま繰り返すのは避けること。
 - design: 動画全体のカラーテーマを1つ選ぶこと
 clean_white（クリーン白図解）/ blackboard（黒板講義風）/
 dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエロー＆ブラック）
@@ -3039,11 +3233,12 @@ dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエ�
 # 出力形式（JSONのみ。前置き不要）
 {{
 "theme": "テーマ（短い題名）",
+"core_message": "1番伝えたい結論を平易な1文で（30文字以内）",
 "sub_topic": "{sub_topic}",
 "intro_type": "relatable_struggle",
 "title": "動画タイトル",
-"thumb_top": "サムネ上部キャッチ（8〜12文字）",
-"thumb_bottom": "サムネ下部フック（8〜12文字）",
+"thumb_top": "サムネ上部：具体的な題材・状況（6〜12文字）",
+"thumb_bottom": "サムネ下部：核心の結論・結果（6〜12文字）",
 "motif": "cake",
 "design": "clean_white",
 "description": "概要欄の文章（300文字程度）",
@@ -3101,8 +3296,14 @@ chart_labels / chart_values を必ず入れること（心理実験の割合な�
 - isometric_3d: 立体棒グラフ（chart_labels / chart_values を使用）
 - cross_section: 断面図。layers（label と note の配列、3〜5層）を必ず入れること
 - timeline_ba: 年表・分岐図。milestones（year と label の配列、3〜6個）を必ず入れること
-画面の文字（heading / points / compare_points 等）はナレーションと別の情報
+- 画面の文字（heading / points / compare_points 等）はナレーションと別の情報
 （核心の数値・短いツッコミ・心の声・補足データ）にすること。
+- 画面の文字は大きく表示するため、文字数上限を厳守すること（ナレーション文とは別）:
+  heading 14文字以内 / points・inner_text・surface_text 18文字以内 /
+  a_label・b_label 10文字以内 / compare_points の label 8文字以内・a/b 各12文字以内 /
+  emphasis 10文字以内 / items 各14文字以内 / layers の label 8文字以内・note 10文字以内 /
+  chart_labels 各8文字以内 / milestones の year 8文字以内・label 10文字以内 /
+  numbers の label 12文字以内 / statement 24文字以内 / visual_title 14文字以内
 prop には heart（好意）/ scale（心の天秤）/ brain（脳）も使える。
 pose の sly はニヤリ（本音を見抜いた表情）。"""
 
@@ -3127,6 +3328,8 @@ steps 図解シーン＋ナレーションで必ず提示すること。
 
 SECTION_PROMPT = """あなたはYouTube解説チャンネルの脚本担当です。
 テーマ『{theme}』（動画タイトル: {title}）の台本のうち、
+この動画で1番伝えたい結論は「{core_message}」です。全シーンはこの結論に
+向けて組み立て、見出しや画面の文字もこの結論が伝わる言葉にすること。
 第{no}部「{section_title}」のシーンを作成してください。
 
 # この部の内容
@@ -3140,7 +3343,18 @@ SECTION_PROMPT = """あなたはYouTube解説チャンネルの脚本担当で�
 
 # 共通ルール
 - シーン数は {count} シーン（1シーン = ナレーション1〜2文、約4〜6秒）
-- heading: そのシーンの大見出し（18文字以内）
+- heading: そのシーンの大見出し（14文字以内。大きく表示するため短く）
+- 画面表示テキストの文字数上限（大きく読みやすく表示するため厳守。
+  ナレーションの chunks とは別に短くすること）:
+  points・inner_text・surface_text は18文字以内 /
+  a_label・b_label は10文字以内 /
+  compare_points は label 8文字以内・a/b 各12文字以内 /
+  emphasis は10文字以内 / items は各14文字以内 /
+  layers は label 8文字以内・note 10文字以内 /
+  chart_labels は各8文字以内 /
+  milestones は year 8文字以内・label 10文字以内 /
+  numbers の label は12文字以内 / statement は24文字以内 /
+  visual_title は14文字以内
 - chunks: ナレーションを「意味の切れ目（文節）」ごとに分割した配列。
   1シーン = 2〜4チャンク。各チャンクは display_text と tts_text のペア。
   - display_text: 字幕表示用の自然な漢字まじり日本語。1チャンク全角12〜18文字前後。
@@ -3189,7 +3403,7 @@ question_mark（？）/ exclamation（！）/ sweat（汗）
 
 # シーンの形式
 {{
-"heading": "大見出し（18文字以内）",
+"heading": "大見出し（14文字以内）",
 "visual_type": "ab_comparison | mystery_reveal | animated_chart | isometric_3d | cross_section | timeline_ba",
 "chart_kind": "bar",
 "layers": [{{"label": "層の名前", "note": "短い補足"}}],
@@ -3203,7 +3417,7 @@ question_mark（？）/ exclamation（！）/ sweat（汗）
 "compare_points": [{{"label": "項目", "a": "Aの内容", "b": "Bの内容"}}],
 "pose": "think", "prop": "none", "action": "sit_think",
 "a_action": "tired", "b_action": "celebrate", "motif": "cake",
-"points": ["要点カード（25文字以内）"],
+"points": ["要点（18文字以内）"],
 "emphasis": "強調する数字・語（10文字以内）",
 "diagram_type": "flow", "visual_title": "図解タイトル",
 "items": [], "numbers": [{{"value": "数値", "label": "説明"}}],
@@ -3371,14 +3585,32 @@ def refresh_view_counts(youtube, history):
         log(f"再生数の更新をスキップ（続行）: {str(e)[:120]}")
 
 
+def _longest_common_substring_len(a, b):
+    """a と b の最長共通部分文字列の長さ（短い方を基準に総当たり）。"""
+    if len(a) > len(b):
+        a, b = b, a
+    best = 0
+    for i in range(len(a)):
+        for j in range(i + best + 1, len(a) + 1):
+            if a[i:j] in b:
+                best = j - i
+            else:
+                break
+    return best
+
+
 def _text_overlap(a, b, n=3):
-    """a と b に共通する n 文字以上の部分文字列があるか（サムネ重複チェック）。"""
+    """ほぼ同一文句の重複だけを弾く（サムネ重複チェック）。
+
+    題材キーワード（名詞）の重なりは分かりやすさのため許容する。
+    共通部分が8文字以上かつ短い方の半分以上を占める場合のみ重複とみなす。
+    """
     a = (a or "").replace(" ", "").replace("　", "")
     b = (b or "").replace(" ", "").replace("　", "")
-    if len(a) < n or len(b) < n:
+    if not a or not b:
         return False
-    grams = {a[i:i + n] for i in range(len(a) - n + 1)}
-    return any(b[i:i + n] in grams for i in range(len(b) - n + 1))
+    common = _longest_common_substring_len(a, b)
+    return common >= 8 and common >= min(len(a), len(b)) * 0.5
 
 
 INTRO_TYPES = ["relatable_struggle", "daily_mystery", "counter_quiz",
@@ -3472,8 +3704,11 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros):
                    or _text_overlap(top, bottom))
         topic_ng = bool(cand.get("sub_topic")) and cand["sub_topic"] in avoid_topics
         intro_ng = cand.get("intro_type") in avoid_intros
+        # タイトルは26〜30文字が目安。分かりやすさ優先で22〜34文字を許容し、
+        # core_message（1番伝えたい結論）が無い企画はリトライ対象にする。
         ok = (cand.get("title") and len(cand.get("sections") or []) >= 4
-              and 26 <= title_len <= 30 and top and bottom and not overlap
+              and 22 <= title_len <= 34 and top and bottom and not overlap
+              and bool(str(cand.get("core_message") or "").strip())
               and not topic_ng and not intro_ng)
         if ok:
             data = cand
@@ -3484,8 +3719,13 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros):
     sections = data.get("sections") or []
     if not data.get("title") or len(sections) < 4:
         fail("Gemini の企画出力に title / sections が不足しています")
-    if not (26 <= len(data["title"]) <= 30):
-        log(f"警告: タイトルが {len(data['title'])} 文字で 26〜30 文字に収まりませんでした")
+    if not (22 <= len(data["title"]) <= 34):
+        log(f"警告: タイトルが {len(data['title'])} 文字で目安（22〜34文字）から外れています")
+    if not str(data.get("core_message") or "").strip():
+        # 旧形式・生成漏れでも止まらないようテーマで補う
+        data["core_message"] = str(data.get("theme") or data.get("title") or "")
+        log("警告: core_message が無いためテーマで補いました")
+    log(f"核心メッセージ: {data.get('core_message')}")
     log(f"企画完了: テーマ『{data.get('theme')}』 部 {len(sections)}")
 
     scenes = []
@@ -3493,6 +3733,7 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros):
         prompt = SECTION_PROMPT.format(
             edit_rules=edit_rules_text,
             theme=data.get("theme", ""), title=data.get("title", ""),
+            core_message=data.get("core_message", ""),
             no=i + 1, section_title=sec.get("title", ""),
             section_summary=sec.get("summary", ""),
             guide=(ANGLE_GUIDES.get(angle, "") + "\n\n"
@@ -3743,6 +3984,8 @@ def render_scene_frame(base_img, scene, index, total, section_title, t,
     """構図A/B/Cの全画面フレーム＋1行字幕を返す（パワポ風レイアウト廃止）。"""
     from PIL import Image, ImageDraw
     FRAME_TEXT_BOXES.clear()
+    FRAME_TEXT_META.clear()
+    FRAME_FIGURE_BOXES.clear()
     img = bg_image().convert("RGBA")
     draw = ImageDraw.Draw(img, "RGBA")
     comp = scene_composition(scene, index)
