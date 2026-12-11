@@ -97,7 +97,7 @@ BRAND_ENDING_PHRASE = "気合や根性は不要。脳の仕組みを味方につ
 # 構成ローテーション（動画ごとに必ず切り替える）
 ANGLES = ["quiz_mystery", "what_if_sim", "myth_buster"]
 # 構成ローテーションは維持。話者は構成によらず2人掛け合い固定。
-ANIM_FPS = 12            # フレーム単位レンダリングのfps（出力は24fpsへ複製）
+ANIM_FPS = 24            # 24fps連続フレームアニメーション（連番描画→FFmpeg結合）
 SUBTITLE_BASE_SIZE = 68  # 字幕の基準サイズ（現行SRT相当）。幅に合わせ自動縮小
 SUBTITLE_MAX_W = WIDTH - 160
 CUR_SPEAKER_ID = 13  # 互換用（通常は DIALOGUE_SPEAKER_IDS を使う）
@@ -106,6 +106,8 @@ VOICEVOX_FALLBACK_USED = False  # 互換用フラグ（現在は常にVOICEVOX�
 
 HISTORY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "history.json")
+TOPICS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "topics_queue.json")
 
 # 配色テーマ（動画ごとにジャンルで自動選択される）
 THEMES = {
@@ -399,6 +401,80 @@ def load_history():
 def save_history(history):
     with open(HISTORY_PATH, "w", encoding="utf-8") as f:
         json.dump(history, f, ensure_ascii=False, indent=2)
+
+
+# ---------------------------------------------------------------- 企画キュー
+def load_topics_queue():
+    """topics_queue.json（企画100本選定フロー）を読み込む。無ければ空。"""
+    try:
+        with open(TOPICS_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {"topics": []}
+    except (OSError, ValueError):
+        return {"topics": []}
+
+
+def save_topics_queue(queue):
+    try:
+        with open(TOPICS_PATH, "w", encoding="utf-8") as f:
+            json.dump(queue, f, ensure_ascii=False, indent=2)
+    except OSError as e:
+        log(f"topics_queue.json 保存をスキップ: {str(e)[:120]}")
+
+
+def pick_topic(history):
+    """新規台本生成に使う企画を1本選ぶ。
+
+    status=approved を番号順に優先し、0件のときだけ pending から自動で
+    1本選ぶ（安全フォールバック）。ワークフローは history.json しか
+    コミットしないため、使用済み企画IDは history 側
+    （topics_used / topics_done）でも管理し、キュー側の status が
+    古くても二重使用しない二重管理にする。
+    """
+    queue = load_topics_queue()
+    topics = sorted(queue.get("topics") or [],
+                    key=lambda t: int(t.get("id") or 0))
+    used = set(history.get("topics_used") or [])
+    used |= set(history.get("topics_done") or [])
+    for wanted in ("approved", "pending"):
+        for topic in topics:
+            if topic.get("status") == wanted \
+                    and int(topic.get("id") or 0) not in used:
+                if wanted == "pending":
+                    log("approved企画が0件のため pending から自動選択: "
+                        f"{topic.get('label', topic.get('id'))} "
+                        f"{topic.get('title', '')}")
+                return topic
+    return None
+
+
+def mark_topic_used(history, topic):
+    """台本生成に使った企画を history に記録する（再使用防止）。"""
+    if not topic:
+        return
+    tid = int(topic.get("id") or 0)
+    used = history.setdefault("topics_used", [])
+    if tid and tid not in used:
+        used.append(tid)
+
+
+def mark_topic_done(history, topic_id):
+    """投稿完了した企画を done にする（history＋キュー両方）。"""
+    if not topic_id:
+        return
+    tid = int(topic_id)
+    done = history.setdefault("topics_done", [])
+    if tid not in done:
+        done.append(tid)
+    queue = load_topics_queue()
+    changed = False
+    for topic in queue.get("topics") or []:
+        if int(topic.get("id") or 0) == tid and topic.get("status") != "done":
+            topic["status"] = "done"
+            changed = True
+    if changed:
+        save_topics_queue(queue)
+    log(f"企画 #{tid:03d} を done に更新しました")
 
 
 # ---------------------------------------------------------------- 棒人間エンジン
@@ -1302,9 +1378,10 @@ def infer_action(scene):
     if pose in _POSE_TO_ACTION:
         return _POSE_TO_ACTION[pose]
     vtype = str(scene.get("visual_type") or "").lower()
-    if vtype in ("ab_comparison", "animated_chart", "isometric_3d"):
+    if vtype in ("ab_comparison", "animated_chart", "isometric_3d",
+                 "crowd_sim", "dynamic_chart"):
         return "point"
-    if vtype == "timeline_ba":
+    if vtype in ("timeline_ba", "camera_pan"):
         return "walk"
     return "idle"
 
@@ -2414,6 +2491,166 @@ def draw_timeline(draw, scene, box):
 
 
 # ---------------------------------------------------------------- 動くグラフ
+def _bounce_ease(p):
+    """勢いよく伸びてバウンドして止まるイージング（0→1、少し overshoot）。"""
+    p = max(0.0, min(1.0, p))
+    if p < 0.55:
+        return 1.12 * (1 - (1 - p / 0.55) ** 3)
+    q = (p - 0.55) / 0.45
+    return 1.12 - 0.12 * (1 - (1 - q) ** 2) \
+        + 0.03 * math.sin(q * math.pi * 2) * (1 - q)
+
+
+def _mini_stick(draw, cx, ground, h, color, bounce=0.0):
+    """群衆用のミニ棒人間（頭＋胴＋腕＋脚の簡易版）。"""
+    cy = ground - h + bounce
+    r = h * 0.16
+    lw = max(4, int(h * 0.07))
+    draw.ellipse([cx - r, cy, cx + r, cy + 2 * r], fill=(255, 255, 255),
+                 outline=color, width=lw)
+    sh_y = cy + 2 * r + h * 0.04
+    hip_y = ground - h * 0.34 + bounce
+    draw.line([cx, sh_y, cx, hip_y], fill=color, width=lw)
+    draw.line([cx - h * 0.20, sh_y + h * 0.16, cx + h * 0.20,
+               sh_y + h * 0.16], fill=color, width=lw)
+    draw.line([cx, hip_y, cx - h * 0.16, ground + bounce], fill=color,
+              width=lw)
+    draw.line([cx, hip_y, cx + h * 0.16, ground + bounce], fill=color,
+              width=lw)
+
+
+def draw_crowd_sim(draw, scene, box, t, duration):
+    """群衆シミュレーション: 50人のミニ棒人間が割合に応じて色分けされ、
+    該当グループが跳ねながら分かれていく。"""
+    x0, y0, x1, y1 = box
+    percent = scene.get("crowd_percent")
+    if percent is None:
+        vals = scene.get("chart_values") or []
+        percent = vals[0] if vals else 68
+    try:
+        percent = max(0.0, min(100.0, float(percent)))
+    except (TypeError, ValueError):
+        percent = 68.0
+    total_n = 50
+    hit_n = int(round(total_n * percent / 100.0))
+    prog = _ease_out(min(max(t - 0.2, 0) / max(duration * 0.6, 1.2), 1.0))
+    shown_hit = int(round(hit_n * prog))
+    cols, rows = 10, 5
+    cell_w = (x1 - x0 - 40) / cols
+    cell_h = (y1 - y0 - 150) / rows
+    for i in range(total_n):
+        col, row = i % cols, i // cols
+        cx = x0 + 20 + cell_w * (col + 0.5)
+        ground = y0 + 20 + cell_h * (row + 0.92)
+        is_hit = i < shown_hit
+        # 該当グループは少し左へ寄って跳ねる（グループ分離）
+        shift = -14 * prog if is_hit else 10 * prog
+        bounce = -abs(math.sin(t * 5.0 + i * 0.7)) * 10 if is_hit else 0.0
+        color = RED if is_hit else (148, 163, 184)
+        _mini_stick(draw, cx + shift, ground, cell_h * 0.78, color, bounce)
+    # カウントアップ表示（下部帯）
+    count = int(round(percent * prog))
+    label = str(scene.get("crowd_label") or "当てはまる人")
+    draw_text_safe(draw, f"{label} {count}%",
+                   (x0 + 20, y1 - 118, x1 - 20, y1 - 8),
+                   RED, 84, stroke=6, stroke_fill=BG_TOP,
+                   min_size=HEADING_MIN_SIZE, kind="heading")
+
+
+def draw_dynamic_chart(draw, scene, box, t, duration):
+    """物理イージング付きデータグラフ: 棒がバウンドして止まり、
+    数値がカウントアップする。"""
+    x0, y0, x1, y1 = box
+    labels = [str(v) for v in (scene.get("chart_labels") or [])][:4] \
+        or ["我慢する対策", "仕組みの対策"]
+    values = []
+    for v in (scene.get("chart_values") or [])[:4]:
+        try:
+            values.append(float(v))
+        except (TypeError, ValueError):
+            values.append(0.0)
+    if not values:
+        values = [21.0, 78.0]
+    n = min(len(labels), len(values))
+    labels, values = labels[:n], values[:n]
+    prog = min(max(t - 0.2, 0) / max(duration * 0.6, 1.2), 1.0)
+    cols = [BLUE, GOLD, RED, (16, 185, 129)]
+    gx0, gy1 = x0 + 40, y1 - 130
+    vmax = max(values) or 1.0
+    slot = (x1 - x0 - 80) / n
+    for i, v in enumerate(values):
+        # 棒ごとに少し遅れて伸びる
+        pi = min(max(prog * 1.25 - i * 0.12, 0.0), 1.0)
+        bh = (y1 - y0 - 250) * (v / vmax) * _bounce_ease(pi)
+        bx = gx0 + slot * i + slot * 0.18
+        draw.rectangle([bx, gy1 - bh, bx + slot * 0.64, gy1],
+                       fill=cols[i % len(cols)])
+        count = v * _ease_out(pi)
+        txt = f"{count:.0f}" if abs(v - round(v)) < 0.01 else f"{count:.1f}"
+        draw_text_safe(draw, txt,
+                       (bx - 30, max(y0, gy1 - bh - 96),
+                        bx + slot * 0.64 + 30, max(y0, gy1 - bh - 8)),
+                       INK, 64, stroke=5, stroke_fill=BG_TOP,
+                       min_size=HEADING_MIN_SIZE, kind="heading")
+        draw_text_safe(draw, labels[i],
+                       (bx - slot * 0.1, gy1 + 14, bx + slot * 0.8, gy1 + 118),
+                       INK, 48, weight="xbold", max_lines=2,
+                       min_size=POINT_MIN_SIZE, kind="point")
+    draw.line([gx0 - 10, gy1, x1 - 30, gy1], fill=INK, width=5)
+
+
+def draw_camera_pan(img, draw, scene, box, t, duration, index):
+    """横スクロール・カメラ追従: 広い仮想ステージをカメラがパンし、
+    ダラけ君が進みながら目印（items）を通過していく。"""
+    x0, y0, x1, y1 = box
+    items = [str(v) for v in (scene.get("items") or [])
+             if not _is_placeholder(v)][:5] or _concrete_fallbacks(scene)[:3]
+    prog = _ease_out(min(max(t - 0.1, 0) / max(duration * 0.85, 1.5), 1.0))
+    stage_w = (x1 - x0) * 2.2
+    cam_x = (stage_w - (x1 - x0)) * prog
+    ground = y1 - 90
+    # 地面と背景の山・木（パララックスで半分の速度）
+    draw.rectangle([x0, ground, x1, y1 - 8], fill=(220, 252, 231))
+    draw.line([x0, ground, x1, ground], fill=SUBINK, width=6)
+    for k in range(9):
+        wx = x0 + k * stage_w / 8 - cam_x * 0.5
+        if x0 - 160 < wx < x1 + 160:
+            draw.polygon([(wx - 130, ground), (wx, ground - 240),
+                          (wx + 130, ground)], fill=(191, 219, 254))
+            draw.ellipse([wx - 34, ground - 300, wx + 34, ground - 232],
+                         fill=(254, 240, 138), outline=GOLD, width=5)
+    # 目印の看板（items）
+    n = max(len(items), 1)
+    for i, label in enumerate(items):
+        wx = x0 + stage_w * (i + 0.7) / (n + 0.4) - cam_x
+        if not (x0 - 40 < wx < x1 + 40):
+            continue
+        passed = wx < x0 + (x1 - x0) * 0.42
+        draw.line([wx, ground, wx, ground - 360],
+                  fill=GOLD if passed else SUBINK, width=10)
+        bw = 300
+        bx0 = max(x0 + 8, min(wx - bw / 2, x1 - bw - 8))
+        draw.rounded_rectangle([bx0, ground - 480, bx0 + bw, ground - 360],
+                               radius=20,
+                               fill=(254, 249, 195) if passed else (255, 255, 255),
+                               outline=INK, width=6)
+        draw_text_safe(draw, label, (bx0 + 14, ground - 472, bx0 + bw - 14,
+                                     ground - 368),
+                       INK, 52, max_lines=2,
+                       min_size=POINT_MIN_SIZE, kind="point")
+    # 進むダラけ君（画面内では左寄り固定、脚は歩行アニメ）
+    speaker = infer_speaker(scene, index)
+    draw_stick_anim(draw, x0 + (x1 - x0) * 0.42, ground, 260, "walk", t,
+                    face="happy" if prog > 0.85 else "normal",
+                    character="dara", speaking=(speaker == "darake"))
+    # 進捗バー
+    draw.rounded_rectangle([x0 + 20, y1 - 58, x1 - 20, y1 - 26],
+                           radius=16, fill=(226, 232, 240))
+    draw.rounded_rectangle([x0 + 20, y1 - 58,
+                            x0 + 20 + (x1 - x0 - 40) * prog, y1 - 26],
+                           radius=16, fill=BLUE)
+
+
 def draw_chart_pillow(draw, scene, box, progress=1.0):
     """Pillow製グラフ（bar/line/pie）。progress 0→1 でアニメーション。"""
     x0, y0, x1, y1 = box
@@ -3120,7 +3357,8 @@ def scene_composition(scene, index):
     if vtype == "ab_comparison":
         return "split"
     if vtype in ("animated_chart", "isometric_3d", "cross_section",
-                 "timeline_ba"):
+                 "timeline_ba", "crowd_sim", "dynamic_chart",
+                 "camera_pan"):
         return "giant"
     if dtype in ("section", "iso", "timeline", "number", "map", "chart",
                  "flow", "steps", "text"):
@@ -3362,7 +3600,13 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
     stick_cx = WIDTH - 250 if mirror else 250
     box = (430, 215, WIDTH - 430, 800)
     # 中央ビジュアル（白枠なし・直接描画）
-    if vtype == "animated_chart" or dtype == "chart":
+    if vtype == "crowd_sim":
+        draw_crowd_sim(draw, scene, box, t, duration)
+    elif vtype == "dynamic_chart":
+        draw_dynamic_chart(draw, scene, box, t, duration)
+    elif vtype == "camera_pan":
+        draw_camera_pan(img, draw, scene, box, t, duration, index)
+    elif vtype == "animated_chart" or dtype == "chart":
         prog = _ease_out(min(max(t - 0.2, 0) / max(duration * 0.55, 1.2), 1.0))
         draw_chart_pillow(draw, scene, box, prog)
     elif dtype == "section":
@@ -3947,6 +4191,17 @@ dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエ�
   各部の summary にもどこで感想・独自視点を入れるか分かるようにすること。
   ただし実際に実験・測定したとは言わないこと（感想・解釈として語る）。
 
+# ストーリー構成（必ずこの流れで4部に割り当てること）
+①視聴者の思い込みを提示（あるあるコントで共感させる）
+②衝撃のデータで全否定（ドンデン返し。核データで思い込みを崩す）
+③100人規模のシミュレーションで可視化（群衆・グラフ・換算で見せる）
+④脳の仕組みの種明かし（なぜそうなるかを日常の言葉で）
+⑤今日からできる1つの行動（5分アクション＋処方箋コーナーへ接続）
+第1部=①、第2部=②③、第3部=③④、第4部=⑤ を目安に summary へ書くこと。
+
+# 採用企画（企画キューから選ばれた場合のみ指定される）
+{topic_guide}
+
 # 今回の構成タイプ
 {angle_guide}
 
@@ -4019,6 +4274,14 @@ chart_labels / chart_values を必ず入れること（心理実験の割合な�
 - isometric_3d: 立体棒グラフ（chart_labels / chart_values を使用）
 - cross_section: 断面図。layers（label と note の配列、3〜5層）を必ず入れること
 - timeline_ba: 年表・分岐図。milestones（year と label の配列、3〜6個）を必ず入れること
+- crowd_sim: 群衆シミュレーション。50人のミニ棒人間が割合で色分けされる。
+  crowd_percent（0〜100の数値）と crowd_label（8文字以内、例:「当てはまる人」）を
+  必ず入れること。割合・人数を見せる場面で積極的に使うこと
+- dynamic_chart: バウンドして止まる棒グラフ＋カウントアップ数字。
+  chart_labels（各8文字以内）と chart_values（具体数値）を必ず入れること
+- camera_pan: 横スクロール・カメラ追従。items（通過する目印、3〜5個、
+  各14文字以内）を必ず入れること。時間の経過・人生換算・積み上げの場面で使うこと
+- 上記3演出は動画全体で合計6シーン以上使うこと（紙芝居的な静止画の連続を避ける）
 - 画面の文字（heading / points / compare_points 等）はナレーションと別の情報
 （核心の数値・短いツッコミ・心の声・補足データ）にすること。
 - 画面の文字は大きく表示するため、文字数上限を厳守すること（ナレーション文とは別）:
@@ -4140,7 +4403,10 @@ SECTION_PROMPT = """あなたはYouTube「2人掛け合いエンタメ解説」�
     長くなる場合はチャンクを分けて1チャンク18文字以内に収めること
   - tts_text: そのチャンクの読み上げ専用テキスト。誤読されやすい熟語・専門用語・
     固有名詞・単位はすべてひらがな・カタカナに開くこと
-    （例:「老朽化した配水管」→「ろうきゅうかした はいすいかん」）
+    （例:「老朽化した配水管」→「ろうきゅうかした はいすいかん」、
+    「昨日」→「きのう」、「今日」→「きょう」、「明日」→「あした」、
+    「一日」→「いちにち」、「大人」→「おとな」のように読みが割れる語は
+    必ずひらがなに開くこと）
     ただし発音を整える目的で不自然な読点やスペースは絶対に入れないこと
     （ひらがなに開く処理のみ行う）
     同音異義語に注意し、display_text の意味通りの読みになるよう書くこと
@@ -4192,7 +4458,7 @@ question_mark（？）/ exclamation（！）/ sweat（汗）
 "speaker": "darake | hack",
 "emotion": "sad | shock | happy | idea | angry | neutral",
 "heading": "大見出し（14文字以内）",
-"visual_type": "ab_comparison | mystery_reveal | animated_chart | isometric_3d | cross_section | timeline_ba",
+"visual_type": "ab_comparison | mystery_reveal | animated_chart | isometric_3d | cross_section | timeline_ba | crowd_sim | dynamic_chart | camera_pan",
 "chart_kind": "bar",
 "layers": [{{"label": "層の名前", "note": "短い補足"}}],
 "milestones": [{{"year": "年代", "label": "出来事"}}],
@@ -4462,7 +4728,8 @@ def normalize_chunks(scene):
     return scene
 
 
-def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros):
+def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
+                    topic=None):
     """企画（アウトライン）＋部ごとのシーン生成で台本を組み立てる。"""
     from google import genai
 
@@ -4481,8 +4748,21 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros):
     past = "\n".join(f"- {t}" for t in past_themes) if past_themes else "（まだありません）"
     data = None
     for attempt in range(3):
+        if topic:
+            topic_guide = (
+                f"企画#{int(topic.get('id') or 0):03d}「{topic.get('title', '')}」"
+                f"（切り口: {topic.get('category', '')}）を採用企画として"
+                "必ず台本化すること。\n"
+                f"- 核データ: {topic.get('hook_data', '')}\n"
+                f"- 演出案: {topic.get('visual_idea', '')}\n"
+                "タイトルは採用企画の題材を活かしつつ26〜34文字に整えること。"
+                "核データは捏造した統計として断定せず、換算・比較・"
+                "シミュレーションとして見せること。")
+        else:
+            topic_guide = "（指定なし。テーマは自分で選ぶこと）"
         cand = _gemini_json(client, OUTLINE_PROMPT.format(
             past_themes=past, angle_guide=ANGLE_GUIDES.get(angle, ""),
+            topic_guide=topic_guide,
             edit_rules=edit_rules_text,
             sub_topic=sub_topic,
             avoid_topics="、".join(avoid_topics) if avoid_topics else "なし",
@@ -4564,6 +4844,9 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros):
             scenes.append(sc)
         log(f"第{i + 1}部『{sec.get('title', '')}』: {len(got)} シーン")
 
+    if topic:
+        data["topic_id"] = int(topic.get("id") or 0)
+        data["topic_title"] = topic.get("title", "")
     data["scenes"] = scenes
     total_chars = sum(len(s.get("display_text", "")) for s in scenes)
     log(f"台本生成完了: シーン {len(scenes)} / 表示テキスト合計 {total_chars} 文字")
@@ -5076,9 +5359,9 @@ def _pipe_frames_to_ffmpeg(frame_iter, n_frames, audio_path, se_path,
         vchain = (f"[0:v]fps=24,scale=2016:1134:flags=bicubic,"
                   f"zoompan=z='{zexpr}':x='iw/2-(iw/zoom/2)':"
                   f"y='ih/2-(ih/zoom/2)':d=1:s={WIDTH}x{HEIGHT}:fps=24,"
-                  "format=yuv420p[v];")
+                  "format=yuv420p,settb=AVTB[v];")
     else:
-        vchain = "[0:v]fps=24,format=yuv420p[v];"
+        vchain = "[0:v]fps=24,format=yuv420p,settb=AVTB[v];"
     if se_path:
         cmd += ["-i", se_path]
         filt = (vchain +
@@ -5088,7 +5371,8 @@ def _pipe_frames_to_ffmpeg(frame_iter, n_frames, audio_path, se_path,
     else:
         filt = (vchain + f"[1:a]apad=pad_dur={SCENE_PAD}[a]")
     cmd += ["-filter_complex", filt, "-map", "[v]", "-map", "[a]",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+            "-r", "24", "-c:v", "libx264", "-preset", "veryfast",
+            "-crf", "20",
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
             "-t", f"{total_dur:.3f}", out_path]
     err_path = out_path + ".ffmpeg.log"
@@ -5465,10 +5749,17 @@ def main():
                 cand = [t for t in SUB_TOPICS if t not in avoid_topics]
                 if cand:
                     sub_topic = cand[0]
+            topic = pick_topic(history)
+            if topic and topic.get("sub_topic") in SUB_TOPICS:
+                sub_topic = topic["sub_topic"]
             log(f"ストック生成 {i + 1}/{stock_request}: {angle} / "
-                f"悩みテーマ: {sub_topic}")
+                f"悩みテーマ: {sub_topic} / 企画: "
+                f"{topic.get('label', '') if topic else 'なし'} "
+                f"{topic.get('title', '') if topic else ''}")
             new_data = generate_script(all_themes, angle, sub_topic,
-                                       avoid_topics, avoid_intros)
+                                       avoid_topics, avoid_intros,
+                                       topic=topic)
+            mark_topic_used(history, topic)
             stock.append({
                 "id": f"stock-{len(stock) + 1:03d}",
                 "status": "draft",
@@ -5478,6 +5769,7 @@ def main():
                 "intro_type": new_data.get("intro_type", ""),
                 "theme": new_data.get("theme", ""),
                 "title": new_data.get("title", ""),
+                "topic_id": new_data.get("topic_id"),
                 "data": new_data,
             })
             save_history(history)
@@ -5504,10 +5796,16 @@ def main():
             save_history(history)
             return
         angle, sub_topic = choose_angle_topic(history)
+        topic = pick_topic(history)
+        if topic and topic.get("sub_topic") in SUB_TOPICS:
+            sub_topic = topic["sub_topic"]
         log(f"台本ストック生成: {angle} / 悩みテーマ: {sub_topic} / "
+            f"企画: {topic.get('label', '') if topic else 'なし'} "
+            f"{topic.get('title', '') if topic else ''} / "
             "音声: Gemini TTS Algieba/Puck 掛け合い")
         new_data = generate_script(all_themes, angle, sub_topic,
-                                   avoid_topics, avoid_intros)
+                                   avoid_topics, avoid_intros, topic=topic)
+        mark_topic_used(history, topic)
         stock.append({
             "id": f"stock-{len(stock) + 1:03d}",
             "status": "draft",
@@ -5517,6 +5815,7 @@ def main():
             "intro_type": new_data.get("intro_type", ""),
             "theme": new_data.get("theme", ""),
             "title": new_data.get("title", ""),
+            "topic_id": new_data.get("topic_id"),
             "data": new_data,
         })
         save_history(history)
@@ -5662,10 +5961,15 @@ def main():
         "design": CUR_THEME,
         "speaker": current_speaker_label(),
         "thumb_pattern": thumb_pattern,
+        "topic_id": (stock_entry.get("topic_id") if stock_entry else None)
+        or data.get("topic_id"),
     })
     if stock_entry is not None:
         stock_entry["status"] = "used"
         stock_entry["video_id"] = video_id
+    mark_topic_done(history,
+                    (stock_entry.get("topic_id") if stock_entry else None)
+                    or data.get("topic_id"))
     save_history(history)
     log("history.json を更新しました")
     log("=== 完了 ===")
