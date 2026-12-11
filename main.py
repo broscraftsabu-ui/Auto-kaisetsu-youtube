@@ -4228,7 +4228,10 @@ def main():
     log(f"今回の構成: {angle} / 悩みテーマ: {sub_topic} / "
         f"話者: {sp_name} (id={CUR_SPEAKER_ID})")
     apply_theme(data.get("design", "clean_white"))
-    data["description"] = (data.get("description", "")
+    # 概要欄に古い話者クレジットが残っていたら除いてから付け直す
+    desc_lines = [ln for ln in data.get("description", "").splitlines()
+                  if not ln.strip().startswith("音声: VOICEVOX")]
+    data["description"] = ("\n".join(desc_lines).rstrip()
                            + f"\n\n音声: VOICEVOX:{sp_name}")
     scenes = data["scenes"]
     sections = data.get("sections") or []
