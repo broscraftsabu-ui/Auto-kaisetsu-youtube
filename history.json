@@ -3303,7 +3303,7 @@
     },
     {
       "id": "stock-002",
-      "status": "approved",
+      "status": "draft",
       "created_at": "2026-12-11T02:18:01.427206+00:00",
       "angle_type": "quiz_mystery",
       "sub_topic": "集中力",
@@ -6795,7 +6795,7 @@
         ],
         "unique_angle": "集中力は根性ではなく視界の設計で決まる。裏返して耐えるより、最初から視界から消す方が楽で強い、という研究所の主張"
       },
-      "approved_at": "2026-12-11T03:54:00.927Z"
+      "superseded_at": "2026-12-11T16:18:00+09:00"
     }
   ],
   "edit_profile": {
