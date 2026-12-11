@@ -34,6 +34,7 @@ import json
 import math
 import os
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -6021,6 +6022,16 @@ def bulk_draft_capacity(stock, requested):
     return min(max(0, int(requested or 0)), room)
 
 
+def next_stock_id(stock):
+    """新しい台本ID。既存IDの最大番号+1（削除で欠番があっても衝突しない）。"""
+    nums = []
+    for e in stock:
+        m = re.fullmatch(r"stock-(\d+)", str(e.get("id") or ""))
+        if m:
+            nums.append(int(m.group(1)))
+    return f"stock-{(max(nums) + 1) if nums else 1:03d}"
+
+
 # ---------------------------------------------------------------- 音声クレジット
 def strip_voice_credit(description):
     """概要欄から古い音声クレジット行（音声:… / VOICEVOX含む行）を除く。"""
@@ -6116,10 +6127,19 @@ def main():
                 stock_request_id = req["id"]
         except Exception as e:
             log(f"stock_request.json の読み込みをスキップ: {str(e)[:120]}")
-    # 承認済みストックがある回は動画生成を優先し、一括生成は次回に回す
+    # 未処理の stock_request がある回は生成専用モード: 承認済み台本が
+    # あっても動画化・投稿はせず、台本ドラフト生成だけ行って終了する
+    # （2026-12-11 ユーザー指示。今夜19:00の承認済み台本を前倒し投稿
+    # せずに、レビュー待ちストックを14本まで事前生成するため）。
+    # stock_request は手動生成専用。定期実行（07:00/19:00）で未処理の
+    # まま残っていた場合もこの回は生成のみになる点に注意（処理済みIDを
+    # history に記録するので次回以降は通常動作に戻る）。
     has_approved = any(s.get("status") == "approved" for s in stock)
-    if isinstance(stock_request, int) and stock_request > 0 \
-            and not has_approved:
+    if isinstance(stock_request, int) and stock_request > 0:
+        log("=== 台本生成専用モード（stock_request未処理）: "
+            "今回は動画化・投稿しません"
+            + ("。承認済み台本は次回実行用に保持します" if has_approved
+               else "") + " ===")
         capacity = bulk_draft_capacity(stock, stock_request)
         if capacity < stock_request:
             log(f"レビュー待ち上限{DRAFT_STOCK_LIMIT}本のため、一括生成を"
@@ -6164,7 +6184,7 @@ def main():
                                        topic=topic)
             mark_topic_used(history, topic)
             stock.append({
-                "id": f"stock-{len(stock) + 1:03d}",
+                "id": next_stock_id(stock),
                 "status": "draft",
                 "created_at": datetime.now(timezone.utc).isoformat(),
                 "angle_type": angle,
@@ -6213,7 +6233,7 @@ def main():
                                    avoid_topics, avoid_intros, topic=topic)
         mark_topic_used(history, topic)
         stock.append({
-            "id": f"stock-{len(stock) + 1:03d}",
+            "id": next_stock_id(stock),
             "status": "draft",
             "created_at": datetime.now(timezone.utc).isoformat(),
             "angle_type": angle,
