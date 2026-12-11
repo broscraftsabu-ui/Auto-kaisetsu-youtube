@@ -11,7 +11,7 @@
       "visual_idea": "crowd_sim: 100人のうち気合組がスタートで固まる様子を色分け",
       "category": "逆説データ型",
       "sub_topic": "やる気",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 2,
@@ -31,7 +31,7 @@
       "visual_idea": "crowd_sim: 宣言組の棒人間がゴール手前で座り込む",
       "category": "逆説データ型",
       "sub_topic": "三日坊主",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 4,
@@ -61,7 +61,7 @@
       "visual_idea": "crowd_sim: 眠い棒人間が次々に倒れていく",
       "category": "逆説データ型",
       "sub_topic": "朝起きられない",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 7,
@@ -81,7 +81,7 @@
       "visual_idea": "camera_pan: 待つダラけ君の横をカレンダーが流れていく",
       "category": "逆説データ型",
       "sub_topic": "先延ばし",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 9,
@@ -111,7 +111,7 @@
       "visual_idea": "crowd_sim: 褒められ組が易しいドアへ群がる",
       "category": "逆説データ型",
       "sub_topic": "完璧主義",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 12,
@@ -121,7 +121,7 @@
       "visual_idea": "camera_pan: 2つの道を行き来して進まないダラけ君",
       "category": "逆説データ型",
       "sub_topic": "集中力",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 13,
@@ -181,7 +181,7 @@
       "visual_idea": "dynamic_chart: 自信バーとミス発見バーが逆転",
       "category": "逆説データ型",
       "sub_topic": "完璧主義",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 19,
@@ -201,7 +201,7 @@
       "visual_idea": "dynamic_chart: 選択肢バーが時間とともに消えていく",
       "category": "逆説データ型",
       "sub_topic": "決断疲れ",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 21,
@@ -211,7 +211,7 @@
       "visual_idea": "camera_pan: 人生の道の10年分がスマホ色に染まる",
       "category": "人生・時間シミュレーション型",
       "sub_topic": "スマホ依存",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 22,
@@ -241,7 +241,7 @@
       "visual_idea": "camera_pan: 5分の足跡が1年分の道になる",
       "category": "人生・時間シミュレーション型",
       "sub_topic": "三日坊主",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 25,
@@ -281,7 +281,7 @@
       "visual_idea": "crowd_sim: 眠い100人の作業スピードが一斉に落ちる",
       "category": "人生・時間シミュレーション型",
       "sub_topic": "集中力",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 29,
@@ -351,7 +351,7 @@
       "visual_idea": "crowd_sim: 倒れては起きる棒人間が前に進んでいく",
       "category": "人生・時間シミュレーション型",
       "sub_topic": "三日坊主",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 36,
@@ -391,7 +391,7 @@
       "visual_idea": "crowd_sim: 寝室からスマホが消えて眠れる棒人間が増える",
       "category": "人生・時間シミュレーション型",
       "sub_topic": "スマホ依存",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 40,
@@ -411,7 +411,7 @@
       "visual_idea": "camera_pan: 2人の朝の道が分かれていく",
       "category": "上位層vs一般層比較型",
       "sub_topic": "朝起きられない",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 42,
@@ -451,7 +451,7 @@
       "visual_idea": "crowd_sim: タスクを減らした組だけゴールに着く",
       "category": "上位層vs一般層比較型",
       "sub_topic": "決断疲れ",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 46,
@@ -491,7 +491,7 @@
       "visual_idea": "dynamic_chart: 午後のバーで逆転が起きる",
       "category": "上位層vs一般層比較型",
       "sub_topic": "集中力",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 50,
@@ -521,7 +521,7 @@
       "visual_idea": "camera_pan: 清書する机と考える机をパンで比較",
       "category": "上位層vs一般層比較型",
       "sub_topic": "完璧主義",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 53,
@@ -601,7 +601,7 @@
       "visual_idea": "crowd_sim: 環境を整えた組だけ最後まで残る",
       "category": "上位層vs一般層比較型",
       "sub_topic": "集中力",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 61,
@@ -621,7 +621,7 @@
       "visual_idea": "dynamic_chart: 選択肢バーと時間が比例して伸びる",
       "category": "脳のバグ・心理実験型",
       "sub_topic": "決断疲れ",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 63,
@@ -641,7 +641,7 @@
       "visual_idea": "dynamic_chart: 損失バーだけ2倍に伸びる",
       "category": "脳のバグ・心理実験型",
       "sub_topic": "決断疲れ",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 65,
@@ -671,7 +671,7 @@
       "visual_idea": "crowd_sim: 未来の自分と握手する棒人間",
       "category": "脳のバグ・心理実験型",
       "sub_topic": "先延ばし",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 68,
@@ -721,7 +721,7 @@
       "visual_idea": "dynamic_chart: 記憶バーが少しずつ形を変える",
       "category": "脳のバグ・心理実験型",
       "sub_topic": "集中力",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 73,
@@ -791,7 +791,7 @@
       "visual_idea": "dynamic_chart: 開始バーがイメージ組だけ伸びる",
       "category": "脳のバグ・心理実験型",
       "sub_topic": "やる気",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 80,
@@ -801,7 +801,7 @@
       "visual_idea": "crowd_sim: 小さなミスで大きく崩れる棒人間",
       "category": "脳のバグ・心理実験型",
       "sub_topic": "完璧主義",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 81,
@@ -861,7 +861,7 @@
       "visual_idea": "camera_pan: 歩くダラけ君の頭上に電球が増える",
       "category": "即効5分ハック検証型",
       "sub_topic": "集中力",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 87,
@@ -871,7 +871,7 @@
       "visual_idea": "dynamic_chart: 翌朝のスタートバーが前にずれる",
       "category": "即効5分ハック検証型",
       "sub_topic": "三日坊主",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 88,
@@ -881,7 +881,7 @@
       "visual_idea": "crowd_sim: 朝の100人の慌て具合が色分けされる",
       "category": "即効5分ハック検証型",
       "sub_topic": "朝起きられない",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 89,
@@ -911,7 +911,7 @@
       "visual_idea": "camera_pan: 地図を見てから進むダラけ君",
       "category": "即効5分ハック検証型",
       "sub_topic": "完璧主義",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 92,
@@ -921,7 +921,7 @@
       "visual_idea": "dynamic_chart: タスクバーが削れて余白が生まれる",
       "category": "即効5分ハック検証型",
       "sub_topic": "決断疲れ",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 93,
