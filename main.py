@@ -3238,6 +3238,14 @@ clean_white（クリーン白図解）/ blackboard（黒板講義風）/
 dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエロー＆ブラック）
 - sections: 必ず4つの部構成。各部に title（短い章タイトル）と summary（内容要約80文字程度）。
 部の役割は今回の構成タイプの流れに厳密に従うこと
+- 【個人の感想・チャンネル独自の視点】他チャンネルでも言える一般論の解説だけで
+  終わらせないこと。このチャンネル（脳のバグ研究所）ならではの独自の切り口を
+  unique_angle として1つ決めること。例: 独自の比喩や言い換え（「脳のバグ」
+  「研究メモ」等のチャンネル用語）、対策の個人的ランキング、「正直、私は〜だと
+  思います」という一人称の感想・解釈・予想、よくある反論への一言。
+  台本全体で一人称の感想・独自考察のシーンを合計4〜6シーン入れる前提で、
+  各部の summary にもどこで感想・独自視点を入れるか分かるようにすること。
+  ただし実際に実験・測定したとは言わないこと（感想・解釈として語る）。
 
 # 今回の構成タイプ
 {angle_guide}
@@ -3246,6 +3254,7 @@ dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエ�
 {{
 "theme": "テーマ（短い題名）",
 "core_message": "1番伝えたい結論を平易な1文で（30文字以内）",
+"unique_angle": "このチャンネル独自の切り口・個人的な主張を1文で",
 "sub_topic": "{sub_topic}",
 "intro_type": "relatable_struggle",
 "title": "動画タイトル",
@@ -3325,16 +3334,25 @@ SECTION_GUIDES = {
 開始の型は、別途指定される「導入パターン」に厳密に従うこと。いきなり結論や
 ノウハウを押し付けず、共感・疑問・参加で視聴者の脳に「聞く準備」を作り、
 導入の最後のシーンで本題（構成タイプのテーマ）へ滑らかに橋渡しすること。
-animated_chart を最低1シーン含めること。""",
+animated_chart を最低1シーン含めること。
+【個人の感想】冒頭のどこか1シーンで、一人称の実感を入れること
+（例:「正直、私もやりがちなんですが…」）。挨拶・前置きにはしないこと。""",
     1: """検証・推理パート。isometric_3d と cross_section を最低1シーンずつ含めること。
-あるあるシーン再現図（diagram_type: scene）も積極的に使うこと。""",
+あるあるシーン再現図（diagram_type: scene）も積極的に使うこと。
+【個人の感想】中盤で1〜2シーン、「個人的に一番刺さるのはここです」のように
+一人称の感想・解釈を入れること。一般論の言い換えは感想に数えない。""",
     2: """解明パート。図解（flow / iso / section / chart / number）を厚く使うこと。
 【独自性】よくある間違った対策Aと心理学的に正しい対策Bを、具体的な数値や
-メカニズムで比較検証する ab_comparison シーンを必ず1つ入れ、独自の結論・考察を語ること。""",
+メカニズムで比較検証する ab_comparison シーンを必ず1つ入れ、独自の結論・考察を語ること。
+【個人の感想】unique_angle に沿った独自の比喩・言い換えや「私の結論は〜です」
+という一人称の主張を2シーン程度入れること。見出しは「研究メモ」等、
+チャンネルらしい言葉を使ってよい。""",
     3: """結びパート。timeline_ba を最低1シーン含めること。
 【独自性】「今日5分でできる実践アクションプラン」を、具体的な3ステップの
 steps 図解シーン＋ナレーションで必ず提示すること。
-最後は diagram_type が text の結論シーンで締めること。""",
+最後は diagram_type が text の結論シーンで締めること。
+【個人の感想】結びで1シーン、「正直、私なら〜を選びます」のように
+自分ならどうするかという個人的な選び方・感想を入れること。""",
 }
 
 
@@ -3342,6 +3360,13 @@ SECTION_PROMPT = """あなたはYouTube解説チャンネルの脚本担当で�
 テーマ『{theme}』（動画タイトル: {title}）の台本のうち、
 この動画で1番伝えたい結論は「{core_message}」です。全シーンはこの結論に
 向けて組み立て、見出しや画面の文字もこの結論が伝わる言葉にすること。
+このチャンネル独自の切り口（unique_angle）は「{unique_angle}」です。
+台本全体で一人称の感想・独自考察のシーンを合計4〜6シーン入れ、この部でも
+指定された分量を守ること。感想は「正直、私は〜だと思います」「個人的には〜」
+「私なら〜を選びます」のように一人称で語り、独自の比喩・言い換え・
+個人的ランキング・反論への一言など、他チャンネルでは言わない内容にすること。
+ただし実際に実験・測定・検証したとは絶対に言わないこと（感想・解釈・予想として
+語ること）。一般論を言い換えただけの文は感想に数えない。
 第{no}部「{section_title}」のシーンを作成してください。
 
 # この部の内容
@@ -3738,6 +3763,7 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros):
         data["core_message"] = str(data.get("theme") or data.get("title") or "")
         log("警告: core_message が無いためテーマで補いました")
     log(f"核心メッセージ: {data.get('core_message')}")
+    log(f"独自の切り口: {data.get('unique_angle', '')}")
     log(f"企画完了: テーマ『{data.get('theme')}』 部 {len(sections)}")
 
     scenes = []
@@ -3746,6 +3772,7 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros):
             edit_rules=edit_rules_text,
             theme=data.get("theme", ""), title=data.get("title", ""),
             core_message=data.get("core_message", ""),
+            unique_angle=data.get("unique_angle", "一人称の感想と独自の比喩で語る"),
             no=i + 1, section_title=sec.get("title", ""),
             section_summary=sec.get("summary", ""),
             guide=(ANGLE_GUIDES.get(angle, "") + "\n\n"
