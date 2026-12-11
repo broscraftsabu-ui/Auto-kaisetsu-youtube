@@ -43,7 +43,7 @@ import traceback
 import urllib.error
 import urllib.request
 import wave
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 # ---------------------------------------------------------------- 設定
 WIDTH = 1920
@@ -406,6 +406,55 @@ def load_history():
 def save_history(history):
     with open(HISTORY_PATH, "w", encoding="utf-8") as f:
         json.dump(history, f, ensure_ascii=False, indent=2)
+
+
+# ---------------------------------------------------------------- 一回限りスキップ
+# ユーザー指示（2026-12-11 18:29 JST）: 「明日の朝だけ自動投稿なしにして」
+# 2026-12-12（土）朝の定期実行（06:15 JST開始）だけ動画制作・投稿を
+# スキップし、同日夜（18:15 JST開始）からは通常通り再開する。
+# 日時ウィンドウ方式なので、過ぎれば自動で無効になる一回限りの判定。
+# 台本生成専用モード（未処理 stock_request あり）は投稿ではないため
+# スキップ対象外（呼び出し側で判定する）。
+JST = timezone(timedelta(hours=9))
+ONE_OFF_SKIP_START = datetime(2026, 12, 12, 4, 0, tzinfo=JST)
+ONE_OFF_SKIP_END = datetime(2026, 12, 12, 12, 0, tzinfo=JST)
+
+
+def should_skip_one_off_morning(now=None, event_name=None):
+    """2026-12-12朝の定期実行かどうかを判定する。
+
+    GitHub Actions の schedule 実行のみ対象（workflow_dispatch の
+    手動実行はスキップしない）。イベント名が取得できない場合は
+    ユーザー指示を優先して日時だけで判定する。
+    """
+    if event_name is None:
+        event_name = os.environ.get("GITHUB_EVENT_NAME", "")
+    if event_name and event_name != "schedule":
+        return False
+    if now is None:
+        now = datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    now_jst = now.astimezone(JST)
+    return ONE_OFF_SKIP_START <= now_jst < ONE_OFF_SKIP_END
+
+
+def pending_stock_request(history):
+    """未処理の台本一括生成リクエスト (count, id) を返す。無ければ (0, None)。"""
+    count = history.get("stock_request") or 0
+    request_id = None
+    if not count and os.path.exists("stock_request.json"):
+        try:
+            with open("stock_request.json", encoding="utf-8") as f:
+                req = json.load(f)
+            if req.get("id") and req["id"] != history.get("stock_request_done"):
+                count = int(req.get("count") or 0)
+                request_id = req["id"]
+        except Exception as e:
+            log(f"stock_request.json の読み込みをスキップ: {str(e)[:120]}")
+    if not isinstance(count, int) or count < 0:
+        count = 0
+    return count, request_id
 
 
 # ---------------------------------------------------------------- 企画キュー
@@ -6064,12 +6113,36 @@ def main():
         "Algieba（ハック博士）× Puck（ダラけ君）掛け合い"
         "（失敗時 VOICEVOX）")
 
+    history = load_history()
+    # 一回限りスキップ（2026-12-12朝の定期実行のみ。ユーザー指示
+    # 2026-12-11 18:29 JST）。台本生成専用モード（未処理
+    # stock_request あり）は投稿ではないのでスキップしない。
+    pending_count, _pending_id = pending_stock_request(history)
+    if pending_count <= 0 and should_skip_one_off_morning():
+        log("=== ユーザーの指示で明朝のみスキップ: 2026-12-12朝の"
+            "定期実行のため、動画制作・投稿を行わず終了します"
+            "（同日夜の実行から通常通り再開） ===")
+        skips = history.setdefault("scheduled_skips", [])
+        if not any(isinstance(x, dict) and x.get("date") == "2026-12-12"
+                   for x in skips):
+            skips.append({
+                "date": "2026-12-12",
+                "slot": "morning",
+                "reason": "ユーザーの指示で明朝のみ自動投稿なし"
+                          "（2026-12-11 18:29 JST）",
+                "skipped_at": datetime.now(timezone.utc).isoformat(),
+            })
+            try:
+                save_history(history)
+            except Exception as e:  # noqa: BLE001
+                log(f"スキップ記録の保存に失敗（終了は継続）: "
+                    f"{str(e)[:120]}")
+        return
+
     workdir = tempfile.mkdtemp(prefix="kaisetsu_")
     log(f"作業ディレクトリ: {workdir}")
     setup_fonts(workdir)
     se_files = make_se_files(workdir)
-
-    history = load_history()
     # 企画キュー: historyスナップショットとファイルの新しい方を正とし、
     # approved残数が10本以下なら未選定pendingを破棄して新規100本に入れ替える
     # （失敗しても本処理は止めない。結果はhistoryに記録される）
@@ -6116,17 +6189,7 @@ def main():
     # stock_request.json（{"id": ..., "count": N}）がある回は、動画生成を
     # せず台本ドラフトをN本生成してストックに積んで終了する。
     # stock_request.json は処理済みIDを history に記録して二重実行を防ぐ。
-    stock_request = history.get("stock_request") or 0
-    stock_request_id = None
-    if not stock_request and os.path.exists("stock_request.json"):
-        try:
-            with open("stock_request.json", encoding="utf-8") as f:
-                req = json.load(f)
-            if req.get("id") and req["id"] != history.get("stock_request_done"):
-                stock_request = int(req.get("count") or 0)
-                stock_request_id = req["id"]
-        except Exception as e:
-            log(f"stock_request.json の読み込みをスキップ: {str(e)[:120]}")
+    stock_request, stock_request_id = pending_stock_request(history)
     # 未処理の stock_request がある回は生成専用モード: 承認済み台本が
     # あっても動画化・投稿はせず、台本ドラフト生成だけ行って終了する
     # （2026-12-11 ユーザー指示。今夜19:00の承認済み台本を前倒し投稿
