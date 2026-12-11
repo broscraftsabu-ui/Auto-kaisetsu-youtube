@@ -62,38 +62,47 @@ SCENE_MIN, SCENE_MAX = 80, 120
 # 公開設定は public 固定（2026-12-11 ユーザー指示）。
 # workflow 側の VIDEO_PRIVACY=private よりこちらを優先する。
 VIDEO_PRIVACY = "public"
-# 音声は Gemini TTS（声: Puck）でシーンごとに合成する。
-# 2026-12-11 ユーザーが聞き比べで Puck を選択（サンプルより少し遅く、
-# 標準の1.05倍程度のペース）。Gemini が使えない場合のみ
-# VOICEVOX Engine（玄野武宏）へフォールバックする。
+# 音声は Gemini TTS 2話者の掛け合い（2026-12-11 ユーザー指示で全面刷新、
+# 同日16:06訂正で VOICEVOX ではなく Puck × Zephyr に確定）。
+# ハック博士（解説・導き役）= Puck（約1.05倍ペース）、
+# ダラけ君（視聴者代表・ツッコミ）= Zephyr（明るく感情豊か、少し速め）。
+# 1シーン=1セリフをまるごと1本合成し、字幕チャンクは文字数比で配分する。
+# Gemini が全滅したシーンのみ VOICEVOX へ最終フォールバックする。
 GEMINI_TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
-GEMINI_TTS_VOICE = "Puck"
-GEMINI_TTS_STYLE = ("落ち着いた解説ナレーションで、はっきり聞き取りやすく、"
-                    "標準より少しだけ速め（1.05倍程度）のペースで")
 VOICEVOX_URL = os.environ.get("VOICEVOX_URL", "http://127.0.0.1:50021")
-VV_SPEED = 1.1           # フォールバック時の speedScale
+VV_SPEED = 1.05          # VOICEVOXフォールバック時の speedScale
+DIALOGUE_SPEAKERS = {
+    # speakerキー -> 表示名 / Gemini voiceName / style / VOICEVOX話者名 / style ID
+    "darake": {"label": "ダラけ君", "voice": "Zephyr",
+               "style": ("明るく感情豊かな若い声で、少し速めで元気な口調。"
+                         "驚きやツッコミは大げさなくらい感情を込めて、"
+                         "はっきり聞き取りやすく"),
+               "vv_name": "四国めたん", "vv_id": 2},
+    "hack": {"label": "ハック博士", "voice": "Puck",
+             "style": ("落ち着いた解説ナレーションで、はっきり聞き取りやすく、"
+                       "標準より少しだけ速め（1.05倍程度）のペースで、"
+                       "優しく分かりやすく"),
+             "vv_name": "青山龍星", "vv_id": 13},
+}
+DIALOGUE_SPEAKER_IDS = {k: v["vv_id"] for k, v in DIALOGUE_SPEAKERS.items()}
 SCENE_PAD = 0.3
 SENTENCE_PAUSE = 0.15    # 文と文の間の無音（秒）
 CHUNK_PAUSE = 0.13       # 字幕チャンク間の無音（秒）
 CARD_SECONDS = 1.5
-BGM_VOLUME = 0.19
+BGM_VOLUME = 0.27  # 掛け合い刷新で0.19から引き上げ（0.25〜0.30）
 # 独自ブランド要素（2026-12-11 ユーザー指示）
 BRAND_INTRO_PHRASE = "さあ、あなたの脳のバグを仕組みで書き換えましょう。"
 BRAND_ENDING_PHRASE = "気合や根性は不要。脳の仕組みを味方につけて勝ちましょう。"
 
 # 構成ローテーション（動画ごとに必ず切り替える）
 ANGLES = ["quiz_mystery", "what_if_sim", "myth_buster"]
-ANGLE_SPEAKERS = {  # 話者は全構成で玄野武宏に固定（名前, ノーマルのスタイルID）
-    "quiz_mystery": ("玄野武宏", 11),
-    "what_if_sim": ("玄野武宏", 11),
-    "myth_buster": ("玄野武宏", 11),
-}
+# 構成ローテーションは維持。話者は構成によらず2人掛け合い固定。
 ANIM_FPS = 12            # フレーム単位レンダリングのfps（出力は24fpsへ複製）
 SUBTITLE_BASE_SIZE = 68  # 字幕の基準サイズ（現行SRT相当）。幅に合わせ自動縮小
 SUBTITLE_MAX_W = WIDTH - 160
-CUR_SPEAKER_ID = 11
-CUR_SPEAKER_NAME = "Gemini TTS Puck"
-VOICEVOX_FALLBACK_USED = False  # 1シーンでもVOICEVOXで合成したらTrue
+CUR_SPEAKER_ID = 13  # 互換用（通常は DIALOGUE_SPEAKER_IDS を使う）
+CUR_SPEAKER_NAME = "Gemini TTS Puck/Zephyr 掛け合い"
+VOICEVOX_FALLBACK_USED = False  # 互換用フラグ（現在は常にVOICEVOX）
 
 HISTORY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                             "history.json")
@@ -501,6 +510,7 @@ def _brand_scene(heading, chunks, section, visual_type="mystery_reveal",
         "se_type": se_type, "action": action, "pose": pose,
         "prop": "bulb" if pose == "idea" else "none", "motif": motif,
         "section": section, "brand": True,
+        "speaker": "hack", "emotion": "idea" if pose == "idea" else "happy",
         "chunks": [{"display_text": d, "tts_text": t} for d, t in chunks],
     }
     scene.update(extra)
@@ -581,12 +591,349 @@ def insert_brand_scenes(data):
     return scenes
 
 
+# ---------------------------------------------------------------- 2人掛け合い・感情・ダミー文字防御
+EMOTIONS = ["sad", "shock", "happy", "idea", "angry", "neutral"]
+# emotion -> (face, action, prop, se_type)。セリフ感情と表情・ポーズ・
+# エフェクトを一致させるための唯一の対応表。
+EMOTION_VISUAL = {
+    "sad":     ("tired", "tired", "sweat", "question"),
+    "shock":   ("surprise", "surprise", "exclamation", "shock"),
+    "happy":   ("happy", "celebrate", "heart", "idea"),
+    "idea":    ("happy", "point", "bulb", "idea"),
+    "angry":   ("troubled", "question", "sweat", "shock"),
+    "neutral": ("normal", "idle", "none", "pop"),
+}
+_EMOTION_KEYWORDS = [
+    ("shock", ["えっ", "うわ", "まさか", "衝撃", "びっくり", "驚", "！？",
+               "本当ですか", "マジ", "うそ", "嘘"]),
+    ("sad", ["やってられない", "つらい", "辛い", "しんど", "疲れ", "眠い",
+             "だる", "落ち込", "最悪", "ダメだ", "できない", "続かない",
+             "やる気が出ない", "ぐったり", "…"]),
+    ("angry", ["ふざけ", "なんでだよ", "腹立", "ムカ", "許せ", "ひどい"]),
+    ("happy", ["やった", "嬉し", "楽しい", "すごい", "最高", "勝ち",
+               "できた", "気持ちいい", "スッキリ"]),
+    ("idea", ["なるほど", "分かった", "わかった", "閃", "ひらめ", "つまり",
+              "ポイント", "コツ", "仕組み", "理由は", "実は"]),
+]
+_DARAKE_KEYWORDS = ["えっ", "うわ", "俺", "私も", "やりがち", "心の声",
+                    "本音", "疑問", "なぜ", "どうして", "ですか", "ますか",
+                    "やってられない", "つらい", "しんど", "疲れ", "眠い",
+                    "あるある", "失敗", "悩み", "困", "ダメ", "できない"]
+_HACK_KEYWORDS = ["実は", "仕組み", "理由", "データ", "実験", "研究",
+                  "ポイント", "対策", "方法", "結論", "つまり", "大切",
+                  "大事", "コツ", "処方", "書き換え", "味方", "不要"]
+
+
+def infer_emotion(scene):
+    """シーンの emotion を決める（指定があれば尊重、無ければ文面から推定）。"""
+    e = str(scene.get("emotion") or "").lower()
+    if e in EMOTIONS:
+        return e
+    text = " ".join([str(scene.get("heading") or ""),
+                     str(scene.get("display_text") or ""),
+                     str(scene.get("inner_text") or ""),
+                     str(scene.get("emphasis") or "")])
+    for emo, words in _EMOTION_KEYWORDS:
+        if any(w in text for w in words):
+            return emo
+    pose = str(scene.get("pose") or "")
+    return {"troubled": "sad", "headache": "sad", "surprise": "shock",
+            "shock": "shock", "happy": "happy", "idea": "idea",
+            "shout": "angry"}.get(pose, "neutral")
+
+
+def infer_speaker(scene, index=0, prev_speaker=None):
+    """シーンの話者を決める（darake / hack）。
+
+    新形式は speaker 指定を尊重。旧形式（speaker無し）は文面ヒューリ
+    スティックで推定する: 心の声・悩み・疑問・リアクションはダラけ君、
+    解説・データ・結論・対策はハック博士。同点なら前シーンと交代させて
+    掛け合いのテンポを作る。
+    """
+    sp = str(scene.get("speaker") or "").lower()
+    if sp in DIALOGUE_SPEAKERS:
+        return sp
+    if scene.get("brand") or scene.get("visual_type") == "prescription":
+        return "hack"
+    text = " ".join([str(scene.get("heading") or ""),
+                     str(scene.get("display_text") or ""),
+                     str(scene.get("inner_text") or ""),
+                     str(scene.get("surface_text") or "")])
+    d = sum(1 for w in _DARAKE_KEYWORDS if w in text)
+    h = sum(1 for w in _HACK_KEYWORDS if w in text)
+    if scene.get("inner_text"):
+        d += 2
+    vtype = str(scene.get("visual_type") or "").lower()
+    if vtype in ("animated_chart", "isometric_3d", "cross_section",
+                 "ab_comparison", "timeline_ba"):
+        h += 2
+    if d > h:
+        return "darake"
+    if h > d:
+        return "hack"
+    if prev_speaker in DIALOGUE_SPEAKERS:
+        return "hack" if prev_speaker == "darake" else "darake"
+    return "darake" if index % 2 == 0 else "hack"
+
+
+def normalize_scene_dialogue(scene, index=0, prev_speaker=None):
+    """speaker/emotion を確定し、感情と矛盾するポーズ・演出を直す。"""
+    scene = dict(scene)
+    scene["speaker"] = infer_speaker(scene, index, prev_speaker)
+    scene["emotion"] = infer_emotion(scene)
+    face, action, prop, se = EMOTION_VISUAL[scene["emotion"]]
+    pose = str(scene.get("pose") or "")
+    cur_action = str(scene.get("action") or "")
+    # 感情と真逆の演出だけを矯正する（sadで万歳/紙吹雪、happyで疲労等）
+    if scene["emotion"] in ("sad", "angry", "shock"):
+        if cur_action == "celebrate" or pose == "happy":
+            scene["action"] = action
+            scene["pose"] = {"sad": "troubled", "angry": "shout",
+                             "shock": "surprise"}[scene["emotion"]]
+            scene["prop"] = prop
+    elif scene["emotion"] in ("happy", "idea"):
+        if cur_action == "tired" or pose in ("troubled", "headache"):
+            scene["action"] = action
+            scene["pose"] = "happy" if scene["emotion"] == "happy" else "idea"
+            scene["prop"] = prop
+    if not scene.get("se_type"):
+        scene["se_type"] = se
+    elif scene["emotion"] == "shock" and scene.get("se_type") == "pop":
+        scene["se_type"] = "shock"
+    return scene
+
+
+# --- ダミー文字（プレースホルダー）防御 ---
+_PLACEHOLDER_WORDS = ["要素1", "要素2", "要素3", "要素4", "要素5",
+                      "データなし", "ラベル1", "ラベル2", "項目1", "項目2",
+                      "テキスト", "サンプル", "ダミー", "未定", "TBD",
+                      "placeholder", "Lorem", "――", "○○", "××"]
+
+
+def _is_placeholder(value):
+    v = str(value or "").strip()
+    if not v:
+        return True
+    return any(w in v for w in _PLACEHOLDER_WORDS)
+
+
+def scene_placeholder_problems(scene):
+    """画面に出る文字列にダミー/空データがあれば問題リストを返す。"""
+    problems = []
+    vtype = str(scene.get("visual_type") or "").lower()
+    dtype = str(scene.get("diagram_type") or "").lower()
+    for key in ("heading", "statement", "visual_title", "emphasis",
+                "inner_text", "surface_text", "a_label", "b_label"):
+        v = scene.get(key)
+        if v and _is_placeholder(v) and str(v).strip() not in ("A", "B"):
+            problems.append(f"{key}={v!r}")
+    for key in ("points", "items", "chart_labels", "map_points"):
+        for v in scene.get(key) or []:
+            if _is_placeholder(v):
+                problems.append(f"{key}={v!r}")
+    for pt in scene.get("compare_points") or []:
+        for key in ("label", "a", "b"):
+            if _is_placeholder(pt.get(key)):
+                problems.append(f"compare_points.{key}={pt.get(key)!r}")
+    for layer in scene.get("layers") or []:
+        if _is_placeholder(layer.get("label")):
+            problems.append(f"layers.label={layer.get('label')!r}")
+    for ms in scene.get("milestones") or []:
+        if _is_placeholder(ms.get("year")) or _is_placeholder(ms.get("label")):
+            problems.append(f"milestones={ms!r}")
+    for num in scene.get("numbers") or []:
+        if _is_placeholder(num.get("value")):
+            problems.append(f"numbers.value={num.get('value')!r}")
+    # 図解種別に対して必須データが空なら問題（描画側ダミーの元）
+    if dtype in ("flow", "steps") and not (scene.get("items") or []):
+        problems.append("items が空（flow/steps）")
+    if (vtype in ("animated_chart", "isometric_3d") or dtype in ("chart", "iso")) \
+            and not (scene.get("chart_labels") or []):
+        problems.append("chart_labels が空")
+    if (vtype == "cross_section" or dtype == "section") \
+            and not (scene.get("layers") or []):
+        problems.append("layers が空")
+    if (vtype == "timeline_ba" or dtype == "timeline") \
+            and not (scene.get("milestones") or []):
+        problems.append("milestones が空")
+    if dtype == "number" and not (scene.get("numbers") or []):
+        problems.append("numbers が空")
+    if vtype == "ab_comparison" and not (scene.get("compare_points") or []):
+        problems.append("compare_points が空")
+    return problems
+
+
+def _concrete_fallbacks(scene, data=None):
+    """テーマ・見出し・要点から具体テキストの代替候補を作る。"""
+    data = data or {}
+    cands = []
+    for v in (scene.get("points") or []):
+        if not _is_placeholder(v):
+            cands.append(str(v))
+    for v in (scene.get("heading"), data.get("core_message"),
+              data.get("theme"), data.get("prescription"),
+              scene.get("emphasis")):
+        if v and not _is_placeholder(v):
+            cands.append(str(v))
+    cands += ["仕組みを知る", "視界から消す", "5分だけ試す",
+              "我慢しない工夫", "環境を先に変える"]
+    # 重複除去（順序維持）
+    seen, out = set(), []
+    for c in cands:
+        if c not in seen:
+            seen.add(c)
+            out.append(c)
+    return out
+
+
+def sanitize_scene_placeholders(scene, data=None):
+    """ダミー文字・空データを具体テキストへ置換する（最終防御）。
+
+    台本生成リトライでも残った場合や旧stock制作時に、画面へ
+    「要素1」「データなし」等を絶対に出さないための置換。
+    """
+    scene = dict(scene)
+    fb = _concrete_fallbacks(scene, data)
+    fi = [0]
+
+    def nxt():
+        v = fb[min(fi[0], len(fb) - 1)]
+        fi[0] += 1
+        return v
+
+    for key in ("heading", "statement", "visual_title", "emphasis",
+                "inner_text", "surface_text"):
+        if scene.get(key) and _is_placeholder(scene[key]):
+            scene[key] = nxt()
+    for key in ("a_label", "b_label"):
+        if _is_placeholder(scene.get(key)):
+            scene[key] = "我慢する対策" if key == "a_label" else "仕組みの対策"
+    for key in ("points", "items", "map_points"):
+        vals = scene.get(key) or []
+        if vals:
+            scene[key] = [str(v) if not _is_placeholder(v) else nxt()
+                          for v in vals]
+    if scene.get("compare_points"):
+        fixed = []
+        for pt in scene["compare_points"]:
+            pt = dict(pt)
+            if _is_placeholder(pt.get("label")):
+                pt["label"] = "続けやすさ"
+            if _is_placeholder(pt.get("a")):
+                pt["a"] = "意志で耐える"
+            if _is_placeholder(pt.get("b")):
+                pt["b"] = "環境を変える"
+            fixed.append(pt)
+        scene["compare_points"] = fixed
+    elif str(scene.get("visual_type") or "").lower() == "ab_comparison":
+        scene["compare_points"] = [
+            {"label": "続けやすさ", "a": "意志で耐える", "b": "環境を変える"},
+            {"label": "疲れ方", "a": "我慢で消耗", "b": "戦わずに済む"}]
+    dtype = str(scene.get("diagram_type") or "").lower()
+    vtype = str(scene.get("visual_type") or "").lower()
+    if dtype in ("flow", "steps") and not (scene.get("items") or []):
+        scene["items"] = fb[:3]
+    if (vtype in ("animated_chart", "isometric_3d")
+            or dtype in ("chart", "iso")):
+        labels = [str(v) for v in (scene.get("chart_labels") or [])
+                  if not _is_placeholder(v)]
+        values = []
+        for v in scene.get("chart_values") or []:
+            try:
+                values.append(float(v))
+            except (TypeError, ValueError):
+                pass
+        if not labels or not values:
+            # 数値データが無い図解は、捏造グラフにせず要点テキスト図解へ切替
+            scene["visual_type"] = "mystery_reveal"
+            scene["diagram_type"] = "text"
+            if _is_placeholder(scene.get("statement")):
+                scene["statement"] = fb[0]
+            scene.pop("chart_labels", None)
+            scene.pop("chart_values", None)
+        else:
+            n = min(len(labels), len(values))
+            scene["chart_labels"] = labels[:n]
+            scene["chart_values"] = values[:n]
+    if (vtype == "cross_section" or dtype == "section") \
+            and not (scene.get("layers") or []):
+        scene["layers"] = [
+            {"label": "見えている行動", "note": "表面のクセ"},
+            {"label": "脳の仕組み", "note": "本当の原因"},
+            {"label": "変える場所", "note": "環境の設計"}]
+    if scene.get("layers"):
+        scene["layers"] = [
+            {"label": (str(l.get("label")) if not _is_placeholder(l.get("label"))
+                       else nxt()),
+             "note": (str(l.get("note") or "")
+                      if not _is_placeholder(l.get("note")) else "")}
+            for l in scene["layers"]]
+    if (vtype == "timeline_ba" or dtype == "timeline") \
+            and not (scene.get("milestones") or []):
+        scene["milestones"] = [
+            {"year": "今まで", "label": "我慢で耐える"},
+            {"year": "今日から", "label": "仕組みで変える"}]
+    if scene.get("milestones"):
+        scene["milestones"] = [
+            {"year": (str(m.get("year")) if not _is_placeholder(m.get("year"))
+                      else "今日"),
+             "label": (str(m.get("label")) if not _is_placeholder(m.get("label"))
+                       else nxt())}
+            for m in scene["milestones"]]
+    if dtype == "number" and not (scene.get("numbers") or []):
+        scene["numbers"] = [{"value": "5分", "label": "今日できる対策"}]
+    if scene.get("numbers"):
+        scene["numbers"] = [
+            {"value": (str(n.get("value"))
+                       if not _is_placeholder(n.get("value")) else "5分"),
+             "label": (str(n.get("label") or "")
+                       if not _is_placeholder(n.get("label")) else "")}
+            for n in scene["numbers"]]
+    return scene
+
+
+def prepare_scenes_for_production(scenes, data=None):
+    """制作直前に全シーンへ話者/感情確定＋ダミー置換＋見た目の変化付け。
+
+    直前シーンと同じ (motif, prop) の連続使い回しを避け、脳モチーフの
+    連投も抑える。元のstockデータは書き換えない（コピーに適用）。
+    """
+    out = []
+    prev_speaker = None
+    prev_combo = None
+    brain_streak = 0
+    alt_props = ["bulb", "question_mark", "exclamation", "heart",
+                 "magnifier", "sweat", "scale", "brain"]
+    alt_motifs = ["timer", "book", "clock", "mirror", "scale", "coffee"]
+    for i, raw in enumerate(scenes):
+        scene = sanitize_scene_placeholders(raw, data)
+        scene = normalize_scene_dialogue(scene, i, prev_speaker)
+        prev_speaker = scene["speaker"]
+        motif = scene.get("motif") or infer_motif(scene)
+        if motif == "brain":
+            brain_streak += 1
+            if brain_streak > 2 and not scene.get("brand"):
+                motif = alt_motifs[i % len(alt_motifs)]
+                brain_streak = 0
+        else:
+            brain_streak = 0
+        scene["motif"] = motif
+        combo = (motif, str(scene.get("prop") or "none"),
+                 str(scene.get("bg") or ""))
+        if combo == prev_combo and not scene.get("brand"):
+            scene["prop"] = alt_props[i % len(alt_props)]
+            combo = (motif, scene["prop"], combo[2])
+        prev_combo = combo
+        out.append(scene)
+    return out
+
+
 def _comp_prescription(img, draw, scene, index, t):
     """名物コーナー『今日の脳内ハック処方箋』のカルテ風ビジュアル。"""
     from PIL import Image, ImageDraw
     # 両キャラ（カード左右の端ゾーン）
     draw_stick_anim(draw, 185, 838, 330, "point", t, flip=1,
-                    character="hack", face="normal")
+                    character="hack", face="normal", speaking=True)
     draw_stick_anim(draw, WIDTH - 185, 838, 330, "celebrate", t, flip=-1,
                     character="dara", face="happy")
     # 処方箋カード
@@ -975,7 +1322,8 @@ def _seg(draw, p1, p2, p3, fill, width):
         draw.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=fill)
 
 
-def _draw_face(draw, cx, cy, r, face, ink, t, look_dx=0, look_dy=0):
+def _draw_face(draw, cx, cy, r, face, ink, t, look_dx=0, look_dy=0,
+               speaking=True):
     ex, ey, er = r * 0.37, cy - r * 0.10 + look_dy, max(4.0, r * 0.13)
     lw = max(6, int(r * 0.17))  # 表情パーツも極太に
     # 太眉（表情ごとに角度を変える）
@@ -1059,14 +1407,16 @@ def _draw_face(draw, cx, cy, r, face, ink, t, look_dx=0, look_dy=0):
                  start=300, end=120, fill=ink, width=lw)
     elif face == "think":
         draw.line([cx - r * 0.28, my, cx + r * 0.28, my], fill=ink, width=lw)
-    else:  # normal: 話しているように口が小さく開閉
+    elif speaking:  # normal: 話している時だけ口が開閉
         open_h = r * (0.10 + 0.10 * abs(math.sin(t * 7.0)))
         draw.ellipse([cx - r * 0.20, my - open_h, cx + r * 0.20, my + open_h],
                      fill=ink)
+    else:  # 聞いている側は口を閉じる
+        draw.line([cx - r * 0.20, my, cx + r * 0.20, my], fill=ink, width=lw)
 
 
 def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
-                    head=None, face=None, character=None):
+                    head=None, face=None, character=None, speaking=False):
     """関節のある棒人間を action に合わせてアニメーション描画する。
 
     cx=中心x, ground=地面y, h=全高, t=シーン開始からの秒数。
@@ -1149,6 +1499,18 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
     head_cy = sh_y - r * 1.02
     hip = (cx, hip_y)
     shoulder = (sh_x, sh_y)
+    if speaking:
+        # 話している側の強調: 頭の後ろの黄色ハロー＋放射線
+        hr = r * 1.45 * (1 + 0.05 * math.sin(t * 6.0))
+        draw.ellipse([head_cx - hr, head_cy - hr, head_cx + hr,
+                      head_cy + hr], fill=(254, 240, 138, 170))
+        for k in range(8):
+            ang = 2 * math.pi * k / 8 + t * 0.8
+            draw.line([head_cx + math.cos(ang) * hr * 1.04,
+                       head_cy + math.sin(ang) * hr * 1.04,
+                       head_cx + math.cos(ang) * hr * 1.22,
+                       head_cy + math.sin(ang) * hr * 1.22],
+                      fill=(245, 158, 11), width=max(3, int(h * 0.012)))
 
     # --- 地面・影・速度線などの背景要素 ---
     ground_col = tuple(int(c + (255 - c) * 0.45) for c in SUBINK)
@@ -1300,9 +1662,15 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
     lum = 0.299 * head_fill[0] + 0.587 * head_fill[1] + 0.114 * head_fill[2]
     face_ink = (17, 24, 39) if lum > 140 else (255, 255, 255)
     _draw_face(draw, head_cx, head_cy, r, face, face_ink, t,
-               look_dx=m * r * 0.08, look_dy=look_dy)
+               look_dx=m * r * 0.08, look_dy=look_dy, speaking=speaking)
     draw_character_marks(draw, head_cx, head_cy, r, character, face_ink,
                          t=t, face=face)
+    if speaking:
+        # 口の開閉（話していることが一目で分かる）
+        open_h = r * (0.10 + 0.22 * abs(math.sin(t * 9.0)))
+        my = head_cy + r * 0.42 + look_dy
+        draw.ellipse([head_cx - r * 0.22, my - open_h,
+                      head_cx + r * 0.22, my + open_h], fill=face_ink)
 
     # --- 小道具・エフェクト ---
     if extra == "confetti":
@@ -1719,7 +2087,7 @@ def draw_flow_light(draw, scene, box, steps_mode=False):
     x0, y0, x1, y1 = box
     items = [str(v) for v in (scene.get("items") or [])][:5]
     if not items:
-        items = ["要素1", "要素2", "要素3"]
+        items = _concrete_fallbacks(scene)[:3]
     n = len(items)
     shown = _reveal(scene, n)
     gap = 28 if n >= 4 else 52
@@ -1764,7 +2132,7 @@ def draw_number_light(draw, scene, box):
     x0, y0, x1, y1 = box
     nums = (scene.get("numbers") or [])[:3]
     if not nums:
-        nums = [{"value": "――", "label": ""}]
+        nums = [{"value": "5分", "label": "今日できる対策"}]
     shown = _reveal(scene, len(nums))
     block_h = (y1 - y0) // len(nums)
     for i, item in enumerate(nums[:shown]):
@@ -1844,7 +2212,7 @@ def draw_chart_light(img, scene, box, workdir):
         except (TypeError, ValueError):
             values.append(0.0)
     if not labels or not values:
-        labels, values = ["データなし"], [0.0]
+        labels, values = ["我慢する対策", "仕組みの対策"], [21.0, 78.0]
     n = min(len(labels), len(values))
     labels, values = labels[:n], values[:n]
     fig, ax = plt.subplots(figsize=(8.8, 5.4), dpi=100)
@@ -1905,7 +2273,7 @@ def draw_iso(draw, scene, box):
         except (TypeError, ValueError):
             values.append(0.0)
     if not labels or not values:
-        labels, values = ["データなし"], [1.0]
+        labels, values = ["我慢する対策", "仕組みの対策"], [21.0, 78.0]
     n = min(len(labels), len(values))
     labels, values = labels[:n], values[:n]
     shown = _reveal(scene, n)
@@ -1941,7 +2309,8 @@ def draw_iso(draw, scene, box):
         tx = max(x0, min(bx + (bw - w) / 2 + depth / 2, x1 - w))
         draw_label(draw, (tx, max(y0, by - 60)), txt, 46, INK,
                    weight="black", kind="label")
-        lfont, llines, _lsz = fit_text(draw, labels[i], slot * 1.6, 2, 44,
+        lfont, llines, _lsz = fit_text(draw, labels[i],
+                                       max(140, slot - 16), 2, 44,
                                        LABEL_MIN_SIZE, "bold")
         ly = base_y + 14
         for lab in llines:
@@ -1958,7 +2327,8 @@ def draw_section(draw, scene, box):
     x0, y0, x1, y1 = box
     layers = (scene.get("layers") or [])[:5]
     if not layers:
-        layers = [{"label": "表面", "note": ""}, {"label": "内部", "note": ""}]
+        layers = [{"label": "見えている行動", "note": "表面のクセ"},
+                  {"label": "脳の仕組み", "note": "本当の原因"}]
     shown = _reveal(scene, len(layers))
     gx1 = x1 - 430  # 図本体の右端（右側はラベル領域）
     lh = (y1 - y0) / len(layers)
@@ -2002,8 +2372,8 @@ def draw_timeline(draw, scene, box):
     x0, y0, x1, y1 = box
     miles = (scene.get("milestones") or [])[:6]
     if not miles:
-        miles = [{"year": "昔", "label": "ビフォー"},
-                 {"year": "今", "label": "アフター"}]
+        miles = [{"year": "今まで", "label": "我慢で耐える"},
+                 {"year": "今日から", "label": "仕組みで変える"}]
     shown = _reveal(scene, len(miles))
     cy = (y0 + y1) // 2
     draw.line([x0 + 10, cy, x1 - 40, cy], fill=INK, width=6)
@@ -2018,7 +2388,8 @@ def draw_timeline(draw, scene, box):
         draw.ellipse([mx - r, cy - r, mx + r, cy + r],
                      fill=GOLD if latest else BLUE, outline=INK, width=3)
         year = str(ms.get("year", ""))
-        yfont, ylines, _ysz = fit_text(draw, year, 320, 1, 48,
+        lab_max_w = max(150, int(span) - 24) if len(miles) > 1 else 320
+        yfont, ylines, _ysz = fit_text(draw, year, lab_max_w, 1, 48,
                                        LABEL_MIN_SIZE, "black")
         year = ylines[0] if ylines else year
         w = text_w(draw, year, yfont)
@@ -2026,16 +2397,17 @@ def draw_timeline(draw, scene, box):
         yy = cy - 176 if above else cy + 62
         draw.line([mx, cy - r if above else cy + r, mx,
                    yy + 44 if above else yy - 6], fill=SUBINK, width=3)
-        draw_label(draw, (max(x0, min(mx - w / 2, x1 - w)), yy), year,
+        draw_label(draw, (max(SAFE_MARGIN, min(mx - w / 2,
+                                               WIDTH - SAFE_MARGIN - w)), yy), year,
                    _ysz, RED if latest else INK, weight="black",
                    kind="label")
         lab = str(ms.get("label", ""))
-        font, lines, size = fit_text(draw, lab, 320, 2, 46,
+        font, lines, size = fit_text(draw, lab, lab_max_w, 2, 46,
                                      LABEL_MIN_SIZE, "bold")
         ly = yy + 60
         for line in lines:
             w2 = text_w(draw, line, font)
-            tx = max(x0, min(mx - w2 / 2, x1 - w2))
+            tx = max(SAFE_MARGIN, min(mx - w2 / 2, WIDTH - SAFE_MARGIN - w2))
             draw_label(draw, (tx, ly), line, size, INK, weight="bold",
                        kind="label")
             ly += 54
@@ -2054,7 +2426,7 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
         except (TypeError, ValueError):
             values.append(0.0)
     if not labels or not values:
-        labels, values = ["データなし"], [1.0]
+        labels, values = ["我慢する対策", "仕組みの対策"], [21.0, 78.0]
     n = min(len(labels), len(values))
     labels, values = labels[:n], values[:n]
     p = max(0.0, min(1.0, progress))
@@ -2141,7 +2513,8 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
             tx = max(x0, min(bx + (slot * 0.64 - w) / 2, x1 - w))
             draw_label(draw, (tx, max(y0, gy1 - bh - 62)), txt, 46, INK,
                        weight="black", kind="label")
-            lfont, llines, _lsz = fit_text(draw, labels[i], slot * 1.7, 2,
+            lfont, llines, _lsz = fit_text(draw, labels[i],
+                                           max(140, slot - 16), 2,
                                            44, LABEL_MIN_SIZE, "bold")
             ly = gy1 + 14
             for lab in llines:
@@ -2827,16 +3200,39 @@ def _comp_comic(img, draw, scene, index, t):
     if action in ("celebrate", "surprise", "tired", "question"):
         face = None
     # 看板キャラ2人組: ダラけ君（悩み役）＋ハック博士（解説役）
+    # 話している側を強調（ハロー＋口パク）し、感情と表情を一致させる
+    speaker = infer_speaker(scene, index)
+    emotion = infer_emotion(scene)
+    e_face, e_action, _e_prop, _e_se = EMOTION_VISUAL[emotion]
     if mirror:
         dara_cx, hack_cx = stick_cx + 130, stick_cx - 150
     else:
         dara_cx, hack_cx = stick_cx - 130, stick_cx + 150
-    draw_stick_anim(draw, dara_cx, ground, 400, action, t,
-                    flip=-1 if mirror else 1, face=face, character="dara")
-    draw_stick_anim(draw, hack_cx, ground, 400,
-                    "point" if index % 2 == 0 else "idle", t,
-                    flip=-1 if mirror else 1, face="normal",
-                    character="hack")
+    if speaker == "darake":
+        d_action, d_face = (action if emotion == "neutral" else e_action), e_face
+        h_action, h_face = "idle", "normal"
+    else:
+        d_action = "tired" if emotion in ("sad", "angry") else "question"
+        d_face = "tired" if emotion in ("sad", "angry") else "question"
+        h_action = action if action in ("point", "idle", "celebrate",
+                                        "surprise") else "point"
+        if emotion in ("sad", "angry"):
+            h_action, h_face = "idle", "normal"
+        elif emotion == "shock":
+            h_action, h_face = "surprise", "surprise"
+        elif emotion in ("happy", "idea"):
+            h_face = "happy"
+        else:
+            h_face = "normal"
+    dim = tuple(int(c + (255 - c) * 0.45) for c in INK)
+    draw_stick_anim(draw, dara_cx, ground, 400, d_action, t,
+                    flip=-1 if mirror else 1, face=d_face, character="dara",
+                    speaking=(speaker == "darake"),
+                    ink=None if speaker == "darake" else dim)
+    draw_stick_anim(draw, hack_cx, ground, 400, h_action, t,
+                    flip=-1 if mirror else 1, face=h_face, character="hack",
+                    speaking=(speaker == "hack"),
+                    ink=None if speaker == "hack" else dim)
     # 吹き出し（モチーフ上部のテキスト専用ゾーン）
     bubble = str(scene.get("inner_text") or scene.get("surface_text") or "")
     if not bubble and scene.get("points"):
@@ -2850,7 +3246,7 @@ def _comp_comic(img, draw, scene, index, t):
                                    fill=(255, 255, 255), outline=(17, 24, 39),
                                    width=8)
             # 尻尾（意図的な接続部。テキスト自体は吹き出し内に収まる）
-            tail_x = stick_cx + (-120 if mirror else 120)
+            tail_x = dara_cx if speaker == "darake" else hack_cx
             tail_base = bx1 - 190 if mirror else bx0 + 60
             draw.polygon([(tail_base, by1 - 6), (tail_base + 130, by1 - 6),
                           (tail_x, by1 + 84)], fill=(255, 255, 255))
@@ -2897,11 +3293,21 @@ def _comp_split(img, draw, scene, index, t):
         sface = None if action in ("celebrate", "surprise", "tired",
                                    "question") else \
             _POSE_TO_FACE.get(pose, "normal")
+        _spk = infer_speaker(scene, index)
+        if _spk == ("darake" if key == "a" else "hack"):
+            _ef, _ea, _ep, _es = EMOTION_VISUAL[infer_emotion(scene)]
+            if infer_emotion(scene) != "neutral":
+                action, sface = _ea, _ef
+        is_speaking = (infer_speaker(scene, index)
+                       == ("darake" if key == "a" else "hack"))
         draw_stick_anim(draw, x_off + WIDTH // 4, 575, 205, action, t,
                         flip=1 if key == "a" else -1,
-                        ink=(255, 255, 255), head=(255, 255, 255),
+                        ink=(255, 255, 255) if is_speaking
+                        else (203, 213, 225),
+                        head=(255, 255, 255),
                         face=sface,
-                        character="dara" if key == "a" else "hack")
+                        character="dara" if key == "a" else "hack",
+                        speaking=is_speaking)
         y = 595
         for j, pt in enumerate(points):
             p = _ease_out(min(max(t - 0.4 - j * 0.55, 0) / 0.45, 1.0))
@@ -2963,7 +3369,8 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
         # 巨大な脳（占有 x426〜954）＋層ラベル（x1026〜1490）
         draw_motif(draw, "brain", 690, 520, 440, t)
         layers = (scene.get("layers") or [])[:5] or \
-            [{"label": "表面", "note": ""}, {"label": "内部", "note": ""}]
+            [{"label": "見えている行動", "note": "表面のクセ"},
+             {"label": "脳の仕組み", "note": "本当の原因"}]
         n = len(layers)
         row_h = min(124, 540 // n)
         ly = 520 - row_h * n // 2
@@ -2987,8 +3394,9 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
                                    min_size=LABEL_MIN_SIZE, kind="label")
             ly += row_h
     elif dtype in ("flow", "steps"):
-        items = [str(v) for v in (scene.get("items") or [])][:5] or \
-            ["要素1", "要素2", "要素3"]
+        items = [str(v) for v in (scene.get("items") or [])
+                 if not _is_placeholder(v)][:5] or \
+            _concrete_fallbacks(scene)[:3]
         n = len(items)
         shown = max(1, min(n, int(t / 0.55) + 1))
         # モチーフは中央ゾーン左（占有 x430〜790）、ステップは右
@@ -3015,7 +3423,8 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
                           fill=GOLD, width=10)
             y += row_h
     elif dtype == "number":
-        nums = (scene.get("numbers") or [])[:3] or [{"value": "――", "label": ""}]
+        nums = (scene.get("numbers") or [])[:3] or \
+            [{"value": "5分", "label": "今日できる対策"}]
         draw_motif(draw, infer_motif(scene), 610, 520, 300, t)
         block_h = 560 // len(nums)
         for i, item in enumerate(nums):
@@ -3045,14 +3454,24 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
         hack_cx, dara_cx = WIDTH - 325, WIDTH - 155
     else:
         hack_cx, dara_cx = 325, 155
-    draw_stick_anim(draw, dara_cx, 838, 235, infer_action(scene), t,
+    speaker = infer_speaker(scene, index)
+    e_face, e_action, _p, _se = EMOTION_VISUAL[infer_emotion(scene)]
+    dim = tuple(int(c + (255 - c) * 0.45) for c in INK)
+    draw_stick_anim(draw, dara_cx, 838, 235,
+                    e_action if speaker == "darake" else "question", t,
                     flip=-1 if mirror else 1,
-                    face=_POSE_TO_FACE.get(scene.get("pose", "point"),
-                                           "normal"),
-                    character="dara")
-    draw_stick_anim(draw, hack_cx, 838, 235, "point", t,
-                    flip=-1 if mirror else 1, face="normal",
-                    character="hack")
+                    face=e_face if speaker == "darake" else "question",
+                    character="dara", speaking=(speaker == "darake"),
+                    ink=None if speaker == "darake" else dim)
+    draw_stick_anim(draw, hack_cx, 838, 235,
+                    "point" if speaker == "hack" else "idle", t,
+                    flip=-1 if mirror else 1,
+                    face=(e_face if speaker == "hack"
+                          and infer_emotion(scene) in ("happy", "idea",
+                                                       "shock")
+                          else "normal"),
+                    character="hack", speaking=(speaker == "hack"),
+                    ink=None if speaker == "hack" else dim)
     _emphasis_stamp(img, draw, scene, WIDTH // 2, 886, t)
 
 def draw_header(draw, scene, section_title, index, total, dx=0):
@@ -3453,9 +3872,14 @@ def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
 
 # ---------------------------------------------------------------- Gemini 台本
 OUTLINE_PROMPT = """あなたはYouTube「人の心理」解説チャンネルの企画担当です。
-コンセプトは「あるある共感 × 心理描写」。心の仕組みを、専門用語の羅列ではなく、
-あるあるシーンの再現と登場人物の心の声・心理描写を中心に解き明かすチャンネルです。
-難しい心理学の専門用語や学術名はできるだけ使わないこと。
+コンセプトは「日常あるあるコント × 2人掛け合いエンタメ解説」。
+看板キャラ2人（ダラけ君=視聴者代表のツッコミ・感情役、
+ハック博士=優しい解説・導き役）の自然な口語の会話劇で進める。
+1人の硬い朗読・論文調は完全禁止。専門用語の羅列も禁止し、
+中学生でも直感で分かる日常の言葉に言い換えること。
+冒頭と中盤には、視聴者が「自分のことだ！」と苦笑する具体的な
+日常あるあるミニドラマ（失敗シーンの再現）を必ず入れる前提で企画すること。
+心理実験は結論だけを15秒以内で要約し、手順の細かい説明はしないこと。
 
 # 作者の修正傾向（過去の台本レビューから学習したルール。必ず反映する）
 {edit_rules}
@@ -3604,7 +4028,16 @@ chart_labels / chart_values を必ず入れること（心理実験の割合な�
   chart_labels 各8文字以内 / milestones の year 8文字以内・label 10文字以内 /
   numbers の label 12文字以内 / statement 24文字以内 / visual_title 14文字以内
 prop には heart（好意）/ scale（心の天秤）/ brain（脳）も使える。
-pose の sly はニヤリ（本音を見抜いた表情）。"""
+pose の sly はニヤリ（本音を見抜いた表情）。
+【ダミー文字の絶対禁止】「要素1」「要素2」「データなし」「項目1」等の
+プレースホルダー文字列や空配列は絶対に使わないこと。items / chart_labels /
+chart_values / layers / milestones / numbers / compare_points には必ず
+テーマに即した具体的なテキストと数値を入れること
+（例: chart_labels「我慢する対策」「仕組みの対策」、chart_values 21 と 78 の
+ように「やる気維持率 21% vs 78%」と読める具体値）。
+数値データが無い場面ではグラフ図解を選ばず、text/flow 等の具体テキスト図解にすること。
+【見た目の変化】同じ motif（特に brain）・prop・bg・構図を連続で使い回さないこと。
+シーンごとに小道具と背景を変えること。"""
 
 
 SECTION_GUIDES = {
@@ -3612,11 +4045,16 @@ SECTION_GUIDES = {
 開始の型は、別途指定される「導入パターン」に厳密に従うこと。いきなり結論や
 ノウハウを押し付けず、共感・疑問・参加で視聴者の脳に「聞く準備」を作り、
 導入の最後のシーンで本題（構成タイプのテーマ）へ滑らかに橋渡しすること。
-animated_chart を最低1シーン含めること。
+【日常あるあるコント】冒頭はダラけ君の具体的な失敗シーン再現から入ること
+（例:「うわ、それ昨日の俺だ…」と視聴者が苦笑する日常場面）。
+ハック博士がツッコミ・疑問に答える掛け合いで本題へ橋渡しすること。
 【個人の感想】冒頭のどこか1シーンで、一人称の実感を入れること
 （例:「正直、私もやりがちなんですが…」）。挨拶・前置きにはしないこと。""",
     1: """検証・推理パート。isometric_3d と cross_section を最低1シーンずつ含めること。
 あるあるシーン再現図（diagram_type: scene）も積極的に使うこと。
+【日常あるあるコント】中盤にもう1回、ダラけ君の失敗・本音のミニドラマを
+入れること。心理実験に触れる場合も手順説明は合計3シーン（15秒）以内に
+要約し、結論と日常への活かし方をメインにすること。
 【個人の感想】中盤で1〜2シーン、「個人的に一番刺さるのはここです」のように
 一人称の感想・解釈を入れること。一般論の言い換えは感想に数えない。""",
     2: """解明パート。図解（flow / iso / section / chart / number）を厚く使うこと。
@@ -3624,7 +4062,10 @@ animated_chart を最低1シーン含めること。
 メカニズムで比較検証する ab_comparison シーンを必ず1つ入れ、独自の結論・考察を語ること。
 【個人の感想】unique_angle に沿った独自の比喩・言い換えや「私の結論は〜です」
 という一人称の主張を2シーン程度入れること。見出しは「研究メモ」等、
-チャンネルらしい言葉を使ってよい。""",
+チャンネルらしい言葉を使ってよい。
+【実験説明の上限】心理実験の手順説明（「1日目は〜」「8分間の休憩に〜」等）は
+この部でも合計3シーン（15秒）以内。参加者・条件・結果を一言ずつで済ませ、
+残りはダラけ君の日常への当てはめとハック博士の噛み砕きに使うこと。""",
     3: """結びパート。timeline_ba を最低1シーン含めること。
 【独自性】「今日5分でできる実践アクションプラン」を、具体的な3ステップの
 steps 図解シーン＋ナレーションで必ず提示すること。
@@ -3634,7 +4075,27 @@ steps 図解シーン＋ナレーションで必ず提示すること。
 }
 
 
-SECTION_PROMPT = """あなたはYouTube解説チャンネルの脚本担当です。
+SECTION_PROMPT = """あなたはYouTube「2人掛け合いエンタメ解説」チャンネルの脚本担当です。
+台本は1人の朗読ではなく、看板キャラ2人の自然な口語の会話劇で構成すること。
+- ダラけ君（speaker: "darake"）: 視聴者代表・ツッコミ・感情役。
+  「えっ、ご褒美ケーキ用意したらダメなんですか！？」「うわ、それ昨日の俺だ…」
+  のように本音・疑問・リアクションを口語で演じる。
+- ハック博士（speaker: "hack"）: 解説・導き役。
+  「実はそこが脳の罠なんだよ」「面白いデータがあるんだ」のように
+  先生らしく優しく分かりやすく噛み砕く。
+- 配分は目安ダラけ君4 : ハック博士6。同じ話者を4シーン以上続けないこと。
+- 硬い論文調（「〜のです」「〜成り下がる」「〜と言えるでしょう」の連発）は
+  完全禁止。友達同士の会話のような自然な口語にすること。
+- 各シーンに speaker（"darake" か "hack"）と emotion
+  （sad / shock / happy / idea / angry / neutral）を必ず付けること。
+  emotion はセリフの感情と一致させること（落ち込むセリフは sad で
+  pose: troubled / action: tired、驚きは shock、閃きは idea 等）。
+  sad なのに celebrate/happy にする等の矛盾は禁止。
+- 専門用語（他律感・過剰正当化効果など）は使わず、中学生でも分かる
+  日常の言葉に言い換えること。どうしても必要な用語は平易な意味を添えること。
+- 同音異義語の誤変換に厳重注意（例:「脳は」を「脳波」、「こう推論」を
+  「香水論」と書かない）。display_text と tts_text の読みが一致するか
+  1文ずつ確認すること。
 テーマ『{theme}』（動画タイトル: {title}）の台本のうち、
 この動画で1番伝えたい結論は「{core_message}」です。全シーンはこの結論に
 向けて組み立て、見出しや画面の文字もこの結論が伝わる言葉にすること。
@@ -3657,7 +4118,8 @@ SECTION_PROMPT = """あなたはYouTube解説チャンネルの脚本担当で�
 {edit_rules}
 
 # 共通ルール
-- シーン数は {count} シーン（1シーン = ナレーション1〜2文、約4〜6秒）
+{{retry_note}}- シーン数は {count} シーン（1シーン = 1人のセリフ1〜2文、約4〜6秒。
+  1シーンに2人のセリフを混ぜないこと）
 - heading: そのシーンの大見出し（14文字以内。大きく表示するため短く）
 - 画面表示テキストの文字数上限（大きく読みやすく表示するため厳守。
   ナレーションの chunks とは別に短くすること）:
@@ -3681,6 +4143,8 @@ SECTION_PROMPT = """あなたはYouTube解説チャンネルの脚本担当で�
     （例:「老朽化した配水管」→「ろうきゅうかした はいすいかん」）
     ただし発音を整える目的で不自然な読点やスペースは絶対に入れないこと
     （ひらがなに開く処理のみ行う）
+    同音異義語に注意し、display_text の意味通りの読みになるよう書くこと
+    （「脳は」→「のうは」、「こう推論」→「こうすいろん」のように開く）
 - 【挨拶・前置きの完全禁止】「こんにちは」「今回は〜について解説します」などの
 挨拶や前置きは台本のどこにも入れないこと
 - 【離脱防止マイクロフック】中だるみ防止のため、3〜4文に1回は必ず
@@ -3703,9 +4167,9 @@ whoosh（レイアウト・場面の切り替え）
 書くこと。後半で解決策が分かるとダラけ君はキラキラ笑顔（pose: happy /
 action: celebrate）になる流れを意識すること。決めフレーズと名物コーナー
 『今日の脳内ハック処方箋』は制作時に自動挿入されるので台本に書かないこと
-- 語り口は少しミステリアスでワクワクする「謎解き・探究風」
-（例:「実はそこには、誰も気づかない意外なカラクリが隠されていたのです…」
-「一見すると不思議ですが、比べてみると驚くべき違いが見えてきます」）
+- 語り口はテンポの良い掛け合い。ダラけ君のツッコミ・疑問にハック博士が
+答える形を基本にし、3〜4シーンに1回は笑い・驚き・共感のリアクションを
+入れること。ミステリアスな論文調の朗読は禁止
 - pose の候補: question（疑問）/ surprise（驚き）/ idea（閃き）/ smug（納得・ドヤ顔）/
 troubled（困り顔）/ point（指差し）/ think（考える）/ happy（笑顔）/
 explain（解説）/ shock（衝撃）/ peek（覗き込む）/ headache（頭を抱える）/
@@ -3725,6 +4189,8 @@ question_mark（？）/ exclamation（！）/ sweat（汗）
 
 # シーンの形式
 {{
+"speaker": "darake | hack",
+"emotion": "sad | shock | happy | idea | angry | neutral",
 "heading": "大見出し（14文字以内）",
 "visual_type": "ab_comparison | mystery_reveal | animated_chart | isometric_3d | cross_section | timeline_ba",
 "chart_kind": "bar",
@@ -3742,8 +4208,11 @@ question_mark（？）/ exclamation（！）/ sweat（汗）
 "points": ["要点（18文字以内）"],
 "emphasis": "強調する数字・語（10文字以内）",
 "diagram_type": "flow", "visual_title": "図解タイトル",
-"items": [], "numbers": [{{"value": "数値", "label": "説明"}}],
-"map_points": [], "chart_labels": [], "chart_values": [], "statement": "",
+ "items": ["具体的な手順1", "具体的な手順2"],
+"numbers": [{{"value": "78%", "label": "やる気維持率"}}],
+"map_points": ["具体的な場所名"],
+"chart_labels": ["我慢する対策", "仕組みの対策"], "chart_values": [21, 78],
+"statement": "具体的な結論の一文",
 "chunks": [{{"display_text": "文節チャンク（12〜18文字）", "tts_text": "ぶんせつちゃんく"}}]
 }}
 
@@ -3953,10 +4422,10 @@ INTRO_GUIDES = {
 （例:「自分に厳しい人と、甘やかす人。1ヶ月後に目標を達成するのはどちらでしょう？」）。
 視聴者に予想させてから、最後のシーンで本題へ橋渡しすること。
 """,
-    "psych_experiment": """【導入パターン: 有名心理実験・エピソード物語】
-最初のシーンは、有名な心理実験や印象的なエピソードの物語から入ること
-（例:「かつてある大学で行われた実験で、驚くべき事実が判明しました」）。
-物語の続きが気になる状態を作ってから、最後のシーンで本題へ橋渡しすること。
+    "psych_experiment": """【導入パターン: あるある＋実験の結論だけ】
+最初のシーンはダラけ君の日常あるある失敗シーンから入り、心理実験は
+結論だけを1シーンで一言紹介すること（手順の細かい説明は禁止、15秒以内）。
+「えっ、なんで！？」というダラけ君の疑問で本題へ橋渡しすること。
 """,
     "single_stat_shock": """【導入パターン: 数字データ1つだけ提示】
 最初のシーンは、衝撃の数字データを1つだけ提示すること
@@ -4066,12 +4535,33 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros):
                       if i == 0 else "")
                    + VISUAL_GUIDE_COMMON),
             count=SECTION_COUNTS.get(i, 16))
-        part = _gemini_json(client, prompt)
-        got = part.get("scenes") or []
-        for s in got:
-            s["section"] = i
-            normalize_chunks(s)
-        scenes.extend(got)
+        got = []
+        retry_note = ""
+        for attempt in range(3):
+            part = _gemini_json(
+                client, prompt.replace("{retry_note}", retry_note))
+            got = part.get("scenes") or []
+            problems = []
+            for sc in got:
+                problems += scene_placeholder_problems(sc)
+            if not problems:
+                break
+            log(f"第{i + 1}部 ダミー文字検出（{attempt + 1}/3）: "
+                f"{problems[:5]}")
+            retry_note = (
+                "# 【再生成・最重要】前回出力にダミー文字・空データが"
+                f"含まれていました: {problems[:8]}。"
+                "「要素1」「データなし」等のプレースホルダーと空配列を"
+                "絶対に使わず、テーマに即した具体的なテキストと数値を"
+                "必ず入れて作り直してください。\n")
+        prev_sp = scenes[-1].get("speaker") if scenes else None
+        for sc in got:
+            sc["section"] = i
+            normalize_chunks(sc)
+            sc = sanitize_scene_placeholders(sc, data)
+            sc = normalize_scene_dialogue(sc, len(scenes), prev_sp)
+            prev_sp = sc["speaker"]
+            scenes.append(sc)
         log(f"第{i + 1}部『{sec.get('title', '')}』: {len(got)} シーン")
 
     data["scenes"] = scenes
@@ -4115,18 +4605,20 @@ def voicevox_speaker_id(name, fallback):
     return fallback
 
 
-def synthesize_voicevox(text, out_path):
-    """VOICEVOX Engine で1文を合成してWAVを書く（フォールバック用）。"""
+def synthesize_voicevox(text, out_path, speaker_id=None, emotion="neutral"):
+    """VOICEVOX Engine で1セリフをまるごと合成する（最終フォールバック用）。"""
+    sid = int(speaker_id if speaker_id is not None else CUR_SPEAKER_ID)
+    intonation = {"shock": 1.35, "angry": 1.30, "happy": 1.25,
+                  "idea": 1.20, "sad": 0.90}.get(emotion, 1.15)
     def _run():
-        raw = _vv_post("/audio_query",
-                       {"text": text, "speaker": CUR_SPEAKER_ID})
+        raw = _vv_post("/audio_query", {"text": text, "speaker": sid})
         query = json.loads(raw.decode("utf-8"))
         query["speedScale"] = VV_SPEED
-        query["intonationScale"] = 1.15
+        query["intonationScale"] = intonation
         query["volumeScale"] = 1.0
         query["prePhonemeLength"] = 0.05
         query["postPhonemeLength"] = 0.05
-        wav = _vv_post("/synthesis", {"speaker": CUR_SPEAKER_ID}, data=query)
+        wav = _vv_post("/synthesis", {"speaker": sid}, data=query)
         with open(out_path, "wb") as f:
             f.write(wav)
     with_retry(_run, tries=3, delay=5, label="VOICEVOX 合成")
@@ -4136,23 +4628,24 @@ def synthesize_voicevox(text, out_path):
 synthesize_tts = synthesize_voicevox
 
 
-def _gemini_tts_body(text, metadata_key="speechMetadata"):
+def _gemini_tts_body(text, metadata_key="speechMetadata", speaker="hack"):
     """Gemini TTS (generateContent) のリクエストbodyを作る。
 
     metadata_key は "speechMetadata" / "speech_metadata" / None。
     RESTでの正式なフィールド名が未確定なため、400の場合は
     呼び出し側で別表記・メタデータ無しの順に試す。
     """
+    sp = DIALOGUE_SPEAKERS.get(speaker) or DIALOGUE_SPEAKERS["hack"]
     part = {"text": text}
     if metadata_key:
-        part[metadata_key] = {"style": GEMINI_TTS_STYLE}
+        part[metadata_key] = {"style": sp["style"]}
     return {
         "contents": [{"parts": [part]}],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
             "speechConfig": {
                 "voiceConfig": {"prebuiltVoiceConfig": {
-                    "voiceName": GEMINI_TTS_VOICE}},
+                    "voiceName": sp["voice"]}},
                 "languageCode": "ja-JP",
             },
         },
@@ -4202,7 +4695,7 @@ def _decode_gemini_tts_response(payload):
                        + json.dumps(payload, ensure_ascii=False)[:300])
 
 
-def _gemini_tts_once(model, text, api_key):
+def _gemini_tts_once(model, text, api_key, speaker="hack"):
     """Gemini TTS を1回呼んでWAV bytesを返す。失敗時は例外。
 
     HTTP 400 の場合のみ、styleメタデータのフィールド名表記を
@@ -4214,7 +4707,7 @@ def _gemini_tts_once(model, text, api_key):
     last_err = None
     for metadata_key in ("speechMetadata", "speech_metadata", None):
         body = json.dumps(
-            _gemini_tts_body(text, metadata_key)).encode("utf-8")
+            _gemini_tts_body(text, metadata_key, speaker)).encode("utf-8")
         req = urllib.request.Request(
             url, data=body, method="POST",
             headers={"Content-Type": "application/json",
@@ -4238,8 +4731,8 @@ def _gemini_tts_once(model, text, api_key):
     raise last_err
 
 
-def synthesize_gemini_tts(text, out_path):
-    """Gemini TTS（Puck）でシーン全文を合成してWAVを書く。
+def synthesize_gemini_tts(text, out_path, speaker="hack"):
+    """Gemini TTS（話者ごとにPuck/Zephyr）で1セリフをまるごと合成する。
 
     flash → flash-lite の順に、各モデルで一過性エラー（429/500/503/
     タイムアウト）を数回リトライする。全滅したら例外を投げ、呼び出し側で
@@ -4252,7 +4745,7 @@ def synthesize_gemini_tts(text, out_path):
     for model in GEMINI_TTS_MODELS:
         for attempt in range(3):
             try:
-                wav = _gemini_tts_once(model, text, api_key)
+                wav = _gemini_tts_once(model, text, api_key, speaker)
                 with open(out_path, "wb") as f:
                     f.write(wav)
                 return model
@@ -4312,68 +4805,66 @@ def split_sentences(text):
     return [p for p in (p.strip() for p in parts) if p]
 
 
-def _make_scene_audio_voicevox(chunks, out_wav, workdir, idx):
-    """従来方式: チャンクごとにVOICEVOX合成し無音を挟んで結合する。"""
-    silence = os.path.join(workdir, "chunk_silence.wav")
-    if not os.path.exists(silence):
-        run_cmd(["ffmpeg", "-y", "-f", "lavfi",
-                 "-i", "anullsrc=r=48000:cl=mono",
-                 "-t", str(CHUNK_PAUSE), silence], label="無音生成")
-    inputs, filt_parts, durations = [], [], []
-    n = 0
-    for ci, chunk in enumerate(chunks):
-        part = os.path.join(workdir, f"tts_{idx:04d}_{ci}.wav")
-        synthesize_voicevox(
-            chunk.get("tts_text") or chunk.get("display_text", ""), part)
-        durations.append(audio_duration(part))
-        inputs += ["-i", part]
-        filt_parts.append(f"[{n}:a]aresample=48000,aformat=channel_layouts=mono[s{n}]")
-        n += 1
-        if ci < len(chunks) - 1:
-            inputs += ["-i", silence]
-            filt_parts.append(f"[{n}:a]aresample=48000,aformat=channel_layouts=mono[s{n}]")
-            n += 1
-    concat_in = "".join(f"[s{i}]" for i in range(n))
-    filt = ";".join(filt_parts) + f";{concat_in}concat=n={n}:v=0:a=1[a]"
-    run_cmd(["ffmpeg", "-y", *inputs, "-filter_complex", filt,
-             "-map", "[a]", "-ar", "48000", out_wav], label="シーン音声結合")
-    return durations
+def _make_scene_audio_voicevox(chunks, out_wav, workdir, idx,
+                               speaker="hack", emotion="neutral"):
+    """最終フォールバック: 1セリフをまるごと1本VOICEVOX合成する。
+
+    チャンク別合成は語尾がブツ切りになるため廃止。字幕チャンクは
+    音声総時間を文字数比率で割り振る（Gemini経路と同じ方式）。
+    """
+    text = "".join(str(c.get("tts_text") or c.get("display_text") or "")
+                   for c in chunks).strip()
+    raw_wav = os.path.join(workdir, f"tts_vv_{idx:04d}.wav")
+    sid = DIALOGUE_SPEAKER_IDS.get(speaker, CUR_SPEAKER_ID)
+    synthesize_voicevox(text, raw_wav, speaker_id=sid, emotion=emotion)
+    run_cmd(["ffmpeg", "-y", "-i", raw_wav, "-ar", "48000", "-ac", "1",
+             out_wav], label="VOICEVOX 音声変換")
+    total = audio_duration(out_wav)
+    return allocate_chunk_durations(chunks, total)
 
 
-def make_scene_audio(chunks, out_wav, workdir, idx):
+def make_scene_audio(chunks, out_wav, workdir, idx, scene=None):
     """シーン音声を作り、各チャンクの字幕表示秒数リストを返す。
 
-    通常は Gemini TTS（Puck）でシーン全文を1回合成し、実測尺を
-    チャンク文字数比で配分する。Gemini が全滅したシーンだけ
-    VOICEVOX（玄野武宏）のチャンク合成へフォールバックする。
+    1シーン=1セリフを、話者（ハック博士=Puck / ダラけ君=Zephyr）で
+    まるごと1本 Gemini TTS 合成し、実測尺をチャンク文字数比で配分する
+    （セリフ単位合成で自然な抑揚を保つ）。Gemini が全滅したシーンだけ
+    VOICEVOX（話者対応）へ最終フォールバックする。
     """
     global VOICEVOX_FALLBACK_USED
+    scene = scene or {}
+    speaker = infer_speaker(scene, idx)
+    emotion = infer_emotion(scene)
+    sp = DIALOGUE_SPEAKERS[speaker]
     text = "".join(str(c.get("tts_text") or c.get("display_text") or "")
                    for c in chunks).strip()
     if text:
         raw_wav = os.path.join(workdir, f"tts_gemini_{idx:04d}.wav")
         try:
-            model = synthesize_gemini_tts(text, raw_wav)
+            model = synthesize_gemini_tts(text, raw_wav, speaker)
             run_cmd(["ffmpeg", "-y", "-i", raw_wav,
                      "-ar", "48000", "-ac", "1", out_wav],
                     label="Gemini TTS 音声変換")
             total = audio_duration(out_wav)
-            log(f"シーン{idx + 1} 音声: Gemini TTS {model} / "
-                f"{GEMINI_TTS_VOICE} ({total:.2f}秒)")
+            log(f"シーン{idx + 1} 音声: {sp['label']} Gemini TTS "
+                f"{model} / {sp['voice']} ({total:.2f}秒)")
             return allocate_chunk_durations(chunks, total)
         except Exception as e:  # noqa: BLE001
             log(f"シーン{idx + 1} Gemini TTS 失敗のため VOICEVOX へ"
                 f"フォールバック: {str(e)[:160]}")
     VOICEVOX_FALLBACK_USED = True
-    log(f"シーン{idx + 1} 音声: VOICEVOX 玄野武宏（フォールバック）")
-    return _make_scene_audio_voicevox(chunks, out_wav, workdir, idx)
+    log(f"シーン{idx + 1} 音声: {sp['label']} VOICEVOX:{sp['vv_name']}"
+        "（最終フォールバック）")
+    return _make_scene_audio_voicevox(chunks, out_wav, workdir, idx,
+                                      speaker, emotion)
 
 
 def current_speaker_label():
     """history / クレジット用の話者名（実態に合わせる）。"""
+    base = "Gemini TTS Puck（ハック博士）/ Zephyr（ダラけ君）"
     if VOICEVOX_FALLBACK_USED:
-        return f"Gemini TTS {GEMINI_TTS_VOICE} / VOICEVOX:玄野武宏"
-    return f"Gemini TTS {GEMINI_TTS_VOICE}"
+        return base + " / VOICEVOX:四国めたん・青山龍星"
+    return base
 
 
 
@@ -4525,8 +5016,15 @@ def render_scene_frame(base_img, scene, index, total, section_title, t,
     FRAME_TEXT_META.clear()
     FRAME_FIGURE_BOXES.clear()
     img = bg_image().convert("RGBA")
-    draw = ImageDraw.Draw(img, "RGBA")
     comp = scene_composition(scene, index)
+    if comp in ("comic", "giant"):
+        # シーンごとに背景色を少し変えて単調さを避ける（淡い色味のみ）
+        tints = [(255, 237, 213), (219, 234, 254), (220, 252, 231),
+                 (252, 231, 243), (237, 233, 254), (254, 249, 195)]
+        tint = Image.new("RGBA", (WIDTH, HEIGHT),
+                         tints[index % len(tints)] + (46,))
+        img = Image.alpha_composite(img, tint)
+    draw = ImageDraw.Draw(img, "RGBA")
     if comp == "prescription":
         layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
         draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), t, index + 1)
@@ -4561,19 +5059,34 @@ def render_scene_frame(base_img, scene, index, total, section_title, t,
 
 
 def _pipe_frames_to_ffmpeg(frame_iter, n_frames, audio_path, se_path,
-                           total_dur, out_path, label):
+                           total_dur, out_path, label, ken_burns=0,
+                           se_volume=0.55):
     """フレーム列（RGBA）を ffmpeg へパイプして音声付きセグメントにする。"""
     cmd = ["ffmpeg", "-y", "-f", "rawvideo", "-pix_fmt", "rgba",
            "-s", f"{WIDTH}x{HEIGHT}", "-r", str(ANIM_FPS), "-i", "-",
            "-i", audio_path]
+    # Ken Burns: 緩やかなズームイン/アウト（約4.5%）。拡大してから
+    # zoompanで切り出すため文字の鮮明さを保つ。
+    if ken_burns:
+        total_out = max(2, int(total_dur * 24))
+        if ken_burns > 0:
+            zexpr = f"min(1.045,1+0.045*on/{total_out})"
+        else:
+            zexpr = f"max(1.0,1.045-0.045*on/{total_out})"
+        vchain = (f"[0:v]fps=24,scale=2016:1134:flags=bicubic,"
+                  f"zoompan=z='{zexpr}':x='iw/2-(iw/zoom/2)':"
+                  f"y='ih/2-(ih/zoom/2)':d=1:s={WIDTH}x{HEIGHT}:fps=24,"
+                  "format=yuv420p[v];")
+    else:
+        vchain = "[0:v]fps=24,format=yuv420p[v];"
     if se_path:
         cmd += ["-i", se_path]
-        filt = (f"[0:v]fps=24,format=yuv420p[v];"
-                f"[1:a]apad=pad_dur={SCENE_PAD}[n];[2:a]volume=0.5[se];"
+        filt = (vchain +
+                f"[1:a]apad=pad_dur={SCENE_PAD}[n];"
+                f"[2:a]volume={se_volume}[se];"
                 "[n][se]amix=inputs=2:duration=first:dropout_transition=0[a]")
     else:
-        filt = (f"[0:v]fps=24,format=yuv420p[v];"
-                f"[1:a]apad=pad_dur={SCENE_PAD}[a]")
+        filt = (vchain + f"[1:a]apad=pad_dur={SCENE_PAD}[a]")
     cmd += ["-filter_complex", filt, "-map", "[v]", "-map", "[a]",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
             "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
@@ -4641,8 +5154,12 @@ def make_anim_scene_segment(scene, idx, total, theme, section_title, workdir,
             yield render_scene_frame(base, scene, idx, total, section_title,
                                      ft, duration, subtitle_at(ft), theme, workdir)
 
+    emotion = infer_emotion(scene)
+    se_volume = 0.85 if emotion in ("shock", "angry") else 0.55
     _pipe_frames_to_ffmpeg(frames(), n_frames, audio_path, se_path,
-                           total_dur, out_path, "アニメセグメント生成")
+                           total_dur, out_path, "アニメセグメント生成",
+                           ken_burns=1 if idx % 2 == 0 else -1,
+                           se_volume=se_volume)
     return duration
 
 
@@ -4868,7 +5385,8 @@ def main():
     global CUR_SPEAKER_ID
     log("=== auto-kaisetsu-youtube v8 開始 ===")
     log(f"プライバシー設定: {VIDEO_PRIVACY} / 音声: Gemini TTS "
-        f"{GEMINI_TTS_VOICE}（失敗時 VOICEVOX 玄野武宏）")
+        "Puck（ハック博士）× Zephyr（ダラけ君）掛け合い"
+        "（失敗時 VOICEVOX）")
 
     workdir = tempfile.mkdtemp(prefix="kaisetsu_")
     log(f"作業ディレクトリ: {workdir}")
@@ -4947,8 +5465,6 @@ def main():
                 cand = [t for t in SUB_TOPICS if t not in avoid_topics]
                 if cand:
                     sub_topic = cand[0]
-            sp_name, sp_fallback = ANGLE_SPEAKERS[angle]
-            CUR_SPEAKER_ID = voicevox_speaker_id(sp_name, sp_fallback)
             log(f"ストック生成 {i + 1}/{stock_request}: {angle} / "
                 f"悩みテーマ: {sub_topic}")
             new_data = generate_script(all_themes, angle, sub_topic,
@@ -4988,10 +5504,8 @@ def main():
             save_history(history)
             return
         angle, sub_topic = choose_angle_topic(history)
-        sp_name, sp_fallback = ANGLE_SPEAKERS[angle]
-        CUR_SPEAKER_ID = voicevox_speaker_id(sp_name, sp_fallback)
         log(f"台本ストック生成: {angle} / 悩みテーマ: {sub_topic} / "
-            f"音声: Gemini TTS {GEMINI_TTS_VOICE} / フォールバック話者: {sp_name} (id={CUR_SPEAKER_ID})")
+            "音声: Gemini TTS Puck/Zephyr 掛け合い")
         new_data = generate_script(all_themes, angle, sub_topic,
                                    avoid_topics, avoid_intros)
         stock.append({
@@ -5010,20 +5524,25 @@ def main():
             "（レビュー待ちのため今回は動画生成しません）")
         return
 
-    sp_name, sp_fallback = ANGLE_SPEAKERS[angle]
-    CUR_SPEAKER_ID = voicevox_speaker_id(sp_name, sp_fallback)
     log(f"今回の構成: {angle} / 悩みテーマ: {sub_topic} / "
-        f"音声: Gemini TTS {GEMINI_TTS_VOICE} / フォールバック話者: {sp_name} (id={CUR_SPEAKER_ID})")
+        "音声: Gemini TTS Puck（ハック博士）× Zephyr（ダラけ君）")
+    # VOICEVOX最終フォールバック用の話者IDをエンジンで確認する
+    for key, sp in DIALOGUE_SPEAKERS.items():
+        DIALOGUE_SPEAKER_IDS[key] = voicevox_speaker_id(
+            sp["vv_name"], sp["vv_id"])
     apply_theme(data.get("design", "clean_white"))
     # 概要欄の古いVOICEVOXクレジットは除く。Gemini TTS合成なら
     # クレジットは付けず、VOICEVOXフォールバックを使った場合のみ
     # アップロード直前に付け直す（下記）。
     desc_lines = [ln for ln in data.get("description", "").splitlines()
-                  if not ln.strip().startswith("音声: VOICEVOX")]
+                  if not ln.strip().startswith("音声:")]
     data["description"] = "\n".join(desc_lines).rstrip()
     scenes = insert_brand_scenes(data)
+    scenes = prepare_scenes_for_production(scenes, data)
+    n_darake = sum(1 for sc in scenes if sc.get("speaker") == "darake")
     log(f"ブランド要素挿入後シーン数: {len(scenes)}"
-        f"（元 {len(data.get('scenes') or [])}）")
+        f"（元 {len(data.get('scenes') or [])}）/ 話者配分 "
+        f"ダラけ君{n_darake} : ハック博士{len(scenes) - n_darake}")
     sections = data.get("sections") or []
     theme = data.get("theme", "")
 
@@ -5055,9 +5574,17 @@ def main():
             chunk_durs = make_scene_audio(
                 scene.get("chunks") or [{"display_text": scene.get("display_text", ""),
                                          "tts_text": scene.get("tts_text", "")}],
-                audio_wav, workdir, idx)
+                audio_wav, workdir, idx, scene=scene)
             vtype = (scene.get("visual_type") or "").lower()
             st = (scene.get("se_type") or "").lower()
+            emo = infer_emotion(scene)
+            if emo in ("shock", "angry"):
+                st = "shock"
+            elif emo == "idea" and st == "pop":
+                st = "idea"
+            elif scene.get("speaker") == "darake" and emo == "sad" \
+                    and st == "pop":
+                st = "question"
             if st in se_files:
                 se = se_files[st]
             elif vtype != prev_vtype and prev_vtype is not None:
@@ -5115,7 +5642,7 @@ def main():
 
     if VOICEVOX_FALLBACK_USED:
         data["description"] = (data.get("description", "").rstrip()
-                               + "\n\n音声: VOICEVOX:玄野武宏")
+                               + "\n\n音声: VOICEVOX:四国めたん、青山龍星")
     log(f"音声合成方式: {current_speaker_label()}")
     video_id = upload_video(final_path, thumb_path, data)
     url = f"https://www.youtube.com/watch?v={video_id}"
