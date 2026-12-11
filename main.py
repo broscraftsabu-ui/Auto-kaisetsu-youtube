@@ -183,6 +183,10 @@ def hex_of(rgb):
 POSES = ["question", "surprise", "idea", "smug", "troubled",
          "point", "think", "happy", "explain", "shock",
          "peek", "headache", "shout", "sly"]
+# 章カードで章番号順に回すポーズ（疑問→驚き→考察→ひらめき→指摘→喜び）。
+# render_chapter_card / make_anim_chapter_segment が参照する。
+# 全て POSES 内で、_POSE_TO_ACTION / _POSE_TO_FACE にも対応があるものだけを使う。
+SECTION_POSES = ["question", "surprise", "think", "idea", "point", "happy"]
 PROPS = ["none", "magnifier", "bulb", "question_mark", "exclamation", "sweat",
          "heart", "scale", "brain"]
 
