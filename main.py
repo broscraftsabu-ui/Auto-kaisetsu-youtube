@@ -58,7 +58,7 @@ POINT_MIN_SIZE = 48     # 要点・比較ポイント・吹き出し
 LABEL_MIN_SIZE = 40     # ラベル・図解内文字
 
 MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview"]
-SCENE_MIN, SCENE_MAX = 80, 120
+SCENE_MIN, SCENE_MAX = 50, 70  # 5段階構成・約4分半（2026-12-11改善）
 
 # 公開設定は public 固定（2026-12-11 ユーザー指示）。
 # workflow 側の VIDEO_PRIVACY=private よりこちらを優先する。
@@ -86,11 +86,13 @@ DIALOGUE_SPEAKERS = {
              "vv_name": "青山龍星", "vv_id": 13},
 }
 DIALOGUE_SPEAKER_IDS = {k: v["vv_id"] for k, v in DIALOGUE_SPEAKERS.items()}
-SCENE_PAD = 0.3
+SCENE_PAD = 0.4          # セリフ後の間（同話者継続時。0.35〜0.5秒）
+SCENE_PAUSE_SAME = 0.4   # 同じ話者が続く場合の無音（秒）
+SCENE_PAUSE_CHANGE = 0.6  # 話者が切り替わる場合の無音（秒）
 SENTENCE_PAUSE = 0.15    # 文と文の間の無音（秒）
-CHUNK_PAUSE = 0.13       # 字幕チャンク間の無音（秒）
+CHUNK_PAUSE = 0.0        # 1文途中のチャンク間に無音は入れない（字幕同期用）
 CARD_SECONDS = 1.5
-BGM_VOLUME = 0.27  # 掛け合い刷新で0.19から引き上げ（0.25〜0.30）
+BGM_VOLUME = 0.13  # 2026-12-11改善: 声を邪魔しないよう0.27から約半分へ
 # 独自ブランド要素（2026-12-11 ユーザー指示）
 BRAND_INTRO_PHRASE = "さあ、あなたの脳のバグを仕組みで書き換えましょう。"
 BRAND_ENDING_PHRASE = "気合や根性は不要。脳の仕組みを味方につけて勝ちましょう。"
@@ -917,7 +919,7 @@ def insert_brand_scenes(data):
                 prescription = "・".join(heads[-4:-1]) if len(heads) >= 4 \
                     else (heads[-1] if heads else "5分だけ環境を変える")
         scenes.insert(max(len(scenes) - 1, 0), _brand_scene(
-            "今日の脳内ハック処方箋",
+            "脳内ハック処方箋",
             [("今日の脳内ハック処方箋です。",
               "きょうののうないハックしょほうせんです。"),
              ("症状と、5分でできる", "しょうじょうと、ごふんでできる"),
@@ -1273,8 +1275,71 @@ def prepare_scenes_for_production(scenes, data=None):
             scene["prop"] = alt_props[i % len(alt_props)]
             combo = (motif, scene["prop"], combo[2])
         prev_combo = combo
+        scene["heading"] = str(scene.get("heading") or "")[:10]
         out.append(scene)
-    return out
+    return assign_visual_blocks(out)
+
+
+
+# 話題ブロック（15〜25秒）で画面キャンバスを維持するためのフィールド。
+# ブロック内では代表シーンの図解・背景・モチーフを使い続け、
+# ハイライト・グラフの伸び・群衆移動など意味のある動きだけを進める。
+_BLOCK_CANVAS_FIELDS = (
+    "visual_type", "diagram_type", "chart_kind", "chart_labels",
+    "chart_values", "crowd_percent", "crowd_label", "layers", "items",
+    "numbers", "milestones", "compare_points", "a_label", "b_label",
+    "a_pose", "b_pose", "a_action", "b_action", "statement",
+    "visual_title", "motif", "bg", "points", "map_points", "panels",
+)
+_BLOCK_MAIN_VISUALS = ("crowd_sim", "dynamic_chart", "animated_chart",
+                       "ab_comparison", "camera_pan")
+
+
+def assign_visual_blocks(scenes, block_size=4):
+    """連続シーンを話題ブロックに束ね、同一キャンバスを割り当てる。
+
+    - 同じ部（section）の中で最大 block_size シーン（約15〜25秒）を1ブロック
+    - 台本側に block_id があればその境界を尊重する
+    - ブランド/処方箋シーンは単独ブロック
+    - 代表キャンバスは群衆/グラフ等のメイン図解を優先し、無ければ先頭シーン
+    既存台本（block情報なし）でも描画側でグルーピングできる。
+    """
+    blocks = []
+    cur = []
+    for scene in scenes:
+        single = bool(scene.get("brand")) or \
+            str(scene.get("visual_type") or "").lower() == "prescription"
+        if cur and (single or len(cur) >= block_size
+                    or int(scene.get("section", 0) or 0)
+                    != int(cur[0].get("section", 0) or 0)
+                    or (scene.get("block_id") is not None
+                        and cur[0].get("block_id") is not None
+                        and scene.get("block_id") != cur[0].get("block_id"))):
+            blocks.append(cur)
+            cur = []
+        cur.append(scene)
+        if single:
+            blocks.append(cur)
+            cur = []
+    if cur:
+        blocks.append(cur)
+    for bid, block in enumerate(blocks):
+        rep_scene = next(
+            (sc for sc in block
+             if str(sc.get("visual_type") or "").lower()
+             in _BLOCK_MAIN_VISUALS), block[0])
+        canvas = {k: rep_scene[k] for k in _BLOCK_CANVAS_FIELDS
+                  if rep_scene.get(k) not in (None, "", [])}
+        heading = str(block[0].get("heading") or "")[:10]
+        for j, sc in enumerate(block):
+            sc["_block_id"] = bid
+            sc["_block_index"] = j
+            sc["_block_size"] = len(block)
+            sc["_block_mirror"] = (bid % 2 == 1)
+            sc["_block_heading"] = heading
+            if len(block) > 1:
+                sc["_block_canvas"] = canvas
+    return scenes
 
 
 def _comp_prescription(img, draw, scene, index, t):
@@ -1283,7 +1348,7 @@ def _comp_prescription(img, draw, scene, index, t):
     # 両キャラ（カード左右の端ゾーン）
     draw_stick_anim(draw, 185, 838, 330, "point", t, flip=1,
                     character="hack", face="normal", speaking=True)
-    draw_stick_anim(draw, WIDTH - 185, 838, 330, "celebrate", t, flip=-1,
+    draw_stick_anim(draw, WIDTH - 185, 838, 330, "nod", t, flip=-1,
                     character="dara", face="happy")
     # 処方箋カード
     x0, y0, x1, y1 = 380, 215, WIDTH - 380, 838
@@ -1601,7 +1666,7 @@ def _reveal(scene, total, default=None):
 # ---------------------------------------------------------------- アニメーション
 # 関節のある棒人間をフレーム単位で動かすエンジン＋背景装飾＋1行字幕。
 ACTIONS = ["walk", "run", "sit_think", "phone", "point", "celebrate",
-           "tired", "write", "read", "question", "surprise", "idle"]
+           "tired", "write", "read", "question", "surprise", "idle", "nod"]
 
 _ACTION_KEYWORDS = [
     ("phone", ["スマホ", "通知", "SNS", "画面を見", "スクロール", "LINE"]),
@@ -1789,7 +1854,7 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
                 "phone": "normal", "point": "normal", "celebrate": "happy",
                 "tired": "tired", "write": "think", "read": "normal",
                 "question": "question", "surprise": "surprise",
-                "idle": "normal"}[action]
+                "idle": "normal", "nod": "normal"}[action]
 
     # --- 体の上下・傾き ---
     if action == "walk":
@@ -1818,6 +1883,9 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
     elif action == "point":
         bob = -abs(math.sin(t * math.pi * 2 * 0.9)) * h * 0.014
         lean = h * 0.025
+    elif action == "nod":  # 聞き役のうなずき
+        bob = abs(math.sin(t * math.pi * 1.6)) * h * 0.016
+        head_tilt = abs(math.sin(t * math.pi * 1.6)) * h * 0.018
     else:  # idle / sit_think
         bob = math.sin(t * 2.4) * h * 0.008
 
@@ -1998,6 +2066,9 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
         arm_to(1, (sh_x + m * arm * 0.50 + sway, sh_y + arm * 0.95), h * 0.02)
         arm_to(-1, (sh_x - m * arm * 0.50 + sway, sh_y + arm * 0.95), h * 0.02)
         extra = "zzz"
+    elif action == "nod":  # 聞き役は腕を下げてうなずく
+        arm_to(1, (sh_x + m * arm * 0.42, sh_y + arm * 0.82), h * 0.04)
+        arm_to(-1, (sh_x - m * arm * 0.42, sh_y + arm * 0.82), h * 0.04)
     else:  # idle: 説明ジェスチャー（腕が交互に動く）
         g = math.sin(t * 3.4)
         arm_to(1, (sh_x + m * arm * 0.66, sh_y + arm * (0.30 - 0.28 * max(g, 0))),
@@ -3641,7 +3712,7 @@ def scene_composition(scene, index):
 
 def _draw_heading(draw, scene, fill=None, stroke_fill=None):
     """見出しは上部専用ゾーン（y80〜196）に置き、人物ゾーンと分離する。"""
-    heading = str(scene.get("heading") or "")
+    heading = str(scene.get("heading") or "")[:10]  # 上部見出しは10文字以内
     if not heading:
         return
     draw.rectangle([0, 0, WIDTH, 10], fill=(226, 232, 240))
@@ -3695,7 +3766,7 @@ def _comp_comic(img, draw, scene, index, t):
     吹き出しの尻尾だけが意図的な接続部として人物側へ伸びる。
     """
     motif = infer_motif(scene)
-    mirror = (index % 2 == 1)
+    mirror = scene.get("_block_mirror", index % 2 == 1)
     stick_cx = 1490 if mirror else 430
     motif_cx = 520 if mirror else 1400
     ground = 838
@@ -3721,7 +3792,7 @@ def _comp_comic(img, draw, scene, index, t):
         dara_cx, hack_cx = stick_cx - 130, stick_cx + 150
     if speaker == "darake":
         d_action, d_face = (action if emotion == "neutral" else e_action), e_face
-        h_action, h_face = "idle", "normal"
+        h_action, h_face = "nod", "normal"
     else:
         d_action = "tired" if emotion in ("sad", "angry") else "question"
         d_face = "tired" if emotion in ("sad", "angry") else "question"
@@ -3744,12 +3815,21 @@ def _comp_comic(img, draw, scene, index, t):
                     flip=-1 if mirror else 1, face=h_face, character="hack",
                     speaking=(speaker == "hack"),
                     ink=None if speaker == "hack" else dim)
-    # 吹き出し（モチーフ上部のテキスト専用ゾーン）
-    bubble = str(scene.get("inner_text") or scene.get("surface_text") or "")
-    if not bubble and scene.get("points"):
-        bubble = str(scene["points"][0])
+    # 吹き出し（発話者の真上）。心の声はダラけ君発話時のみ出し、
+    # ハック博士発話時は要点だけを出す（内容と発話者の不一致防止）
+    if speaker == "darake":
+        bubble = str(scene.get("inner_text") or scene.get("surface_text") or "")
+        if not bubble and scene.get("points"):
+            bubble = str(scene["points"][0])
+    else:
+        bubble = str(scene["points"][0]) if scene.get("points") else ""
     if bubble:
-        bx0, bx1 = (160, 1160) if mirror else (760, 1760)
+        # 吹き出しは発話キャラの真上に置き、尻尾は発話者の頭上へ向ける
+        # （モチーフ側から出て聞き手が話しているように見えるバグの修正）
+        speaker_cx = dara_cx if speaker == "darake" else hack_cx
+        bw = 820
+        bx0 = max(SAFE_MARGIN, min(speaker_cx - bw // 2, WIDTH - SAFE_MARGIN - bw))
+        bx1 = bx0 + bw
         by0, by1 = 205, 340
         p = _ease_out(min(max(t - 0.25, 0) / 0.4, 1.0))
         if p > 0:
@@ -3757,13 +3837,13 @@ def _comp_comic(img, draw, scene, index, t):
                                    fill=(255, 255, 255), outline=(17, 24, 39),
                                    width=8)
             # 尻尾（意図的な接続部。テキスト自体は吹き出し内に収まる）
-            tail_x = dara_cx if speaker == "darake" else hack_cx
-            tail_base = bx1 - 190 if mirror else bx0 + 60
+            tail_x = speaker_cx
+            tail_base = max(bx0 + 40, min(tail_x - 65, bx1 - 170))
             draw.polygon([(tail_base, by1 - 6), (tail_base + 130, by1 - 6),
-                          (tail_x, by1 + 84)], fill=(255, 255, 255))
-            draw.line([(tail_base, by1 - 6), (tail_x, by1 + 84)],
+                          (tail_x, by1 + 72)], fill=(255, 255, 255))
+            draw.line([(tail_base, by1 - 6), (tail_x, by1 + 72)],
                       fill=(17, 24, 39), width=8)
-            draw.line([(tail_base + 130, by1 - 6), (tail_x, by1 + 84)],
+            draw.line([(tail_base + 130, by1 - 6), (tail_x, by1 + 72)],
                       fill=(17, 24, 39), width=8)
             draw.rectangle([tail_base + 4, by1 - 14, tail_base + 126, by1 - 2],
                            fill=(255, 255, 255))
@@ -3781,7 +3861,7 @@ def _comp_split(img, draw, scene, index, t):
     比較ポイント y595〜838 / 字幕 y930〜。各テキストは人物の
     占有範囲と交差しない。
     """
-    col_a, col_b = SPLIT_PALETTES[index % len(SPLIT_PALETTES)]
+    col_a, col_b = SPLIT_PALETTES[int(scene.get("_block_id", index)) % len(SPLIT_PALETTES)]
     draw.rectangle([0, 0, WIDTH // 2, HEIGHT], fill=col_a)
     draw.rectangle([WIDTH // 2, 0, WIDTH, HEIGHT], fill=col_b)
     draw.line([WIDTH // 2, 0, WIDTH // 2, HEIGHT], fill=(255, 255, 255),
@@ -3811,6 +3891,9 @@ def _comp_split(img, draw, scene, index, t):
                 action, sface = _ea, _ef
         is_speaking = (infer_speaker(scene, index)
                        == ("darake" if key == "a" else "hack"))
+        if not is_speaking:
+            # 聞き手は感情ポーズを付けず、うなずく聞き役モーション
+            action, sface = "nod", "normal"
         draw_stick_anim(draw, x_off + WIDTH // 4, 575, 205, action, t,
                         flip=1 if key == "a" else -1,
                         ink=(255, 255, 255) if is_speaking
@@ -3822,19 +3905,24 @@ def _comp_split(img, draw, scene, index, t):
         y = 595
         for j, pt in enumerate(points):
             p = _ease_out(min(max(t - 0.4 - j * 0.55, 0) / 0.45, 1.0))
+            # 話題ブロック内では現在の行だけを明るくし、他は落として
+            # 「1項目ずつハイライト」の意味のある動きにする
+            _bi = int(scene.get("_block_index", 0))
+            _cur = min(_bi, max(len(points) - 1, 0))
+            _dim = (j != _cur)
             if p > 0:
                 lab = str(pt.get("label", ""))
                 if lab:
                     draw_text_safe(
                         draw, lab,
                         (x_off + 100, y, x_off + WIDTH // 2 - 100, y + 46),
-                        (255, 255, 255), 42, weight="bold",
+                        (203, 213, 225) if _dim else (255, 255, 255), 42, weight="bold",
                         stroke=4, stroke_fill=(17, 24, 39),
                         min_size=LABEL_MIN_SIZE, kind="label")
                 draw_text_safe(
                     draw, str(pt.get(key, "")),
                     (x_off + 100, y + 48, x_off + WIDTH // 2 - 100, y + 118),
-                    (255, 255, 255), 54, stroke=6,
+                    (203, 213, 225) if _dim else (255, 255, 255), 54, stroke=6,
                     stroke_fill=(17, 24, 39), max_lines=1,
                     min_size=POINT_MIN_SIZE, kind="point")
             y += 122
@@ -3869,7 +3957,7 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
     elif vtype == "timeline_ba":
         scene = dict(scene, diagram_type="timeline")
         dtype = "timeline"
-    mirror = (index % 2 == 1)
+    mirror = scene.get("_block_mirror", index % 2 == 1)
     stick_cx = WIDTH - 250 if mirror else 250
     box = (430, 215, WIDTH - 430, 800)
     # 中央ビジュアル（白枠なし・直接描画）
@@ -3981,7 +4069,7 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
                     character="dara", speaking=(speaker == "darake"),
                     ink=None if speaker == "darake" else dim)
     draw_stick_anim(draw, hack_cx, 838, 235,
-                    "point" if speaker == "hack" else "idle", t,
+                    "point" if speaker == "hack" else "nod", t,
                     flip=-1 if mirror else 1,
                     face=(e_face if speaker == "hack"
                           and infer_emotion(scene) in ("happy", "idea",
@@ -4453,24 +4541,33 @@ game（ゲーム）/ book（本・勉強）/ timer（タイマー）/ mirror（�
 - design: 動画全体のカラーテーマを1つ選ぶこと
 clean_white（クリーン白図解）/ blackboard（黒板講義風）/
 dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエロー＆ブラック）
-- sections: 必ず4つの部構成。各部に title（短い章タイトル）と summary（内容要約80文字程度）。
-部の役割は今回の構成タイプの流れに厳密に従うこと
-- 【個人の感想・チャンネル独自の視点】他チャンネルでも言える一般論の解説だけで
-  終わらせないこと。このチャンネル（脳のバグ研究所）ならではの独自の切り口を
-  unique_angle として1つ決めること。例: 独自の比喩や言い換え（「脳のバグ」
-  「研究メモ」等のチャンネル用語）、対策の個人的ランキング、「正直、私は〜だと
-  思います」という一人称の感想・解釈・予想、よくある反論への一言。
-  台本全体で一人称の感想・独自考察のシーンを合計4〜6シーン入れる前提で、
-  各部の summary にもどこで感想・独自視点を入れるか分かるようにすること。
-  ただし実際に実験・測定したとは言わないこと（感想・解釈として語る）。
+- sections: 必ず5つの部構成（下記5段階と1対1対応）。各部に title
+  （10文字以内の短い章タイトル）と summary（内容要約80文字程度）。
+  フェーズの順序を入れ替えたり、部を増減したりしないこと
+- 【独自の視点は自然な会話に溶かす】他チャンネルでも言える一般論だけで
+  終わらせないこと。unique_angle として独自の比喩・言い換えを1つ決めること。
+  ただし「個人的には〜」「正直、私は〜」「私なら〜」等の定型フレーズは
+  【禁止】。独自視点は、ダラけ君の実感のあるリアクションや体験談風の
+  あるある、ハック博士の比喩として会話の流れの中で自然に出すこと。
+  実際に実験・測定したとは言わないこと（感想・解釈として語る）。
+- 【1テーマ完結・脱線禁止】解決策（ハック）は動画全体で【必ず1つだけ】。
+  別のノウハウ・別の習慣・別のテーマを途中で混ぜないこと。
+  実験・データも【1つだけ】選び、説明は1回だけ。後半で同じ実験を
+  繰り返さないこと。experiment（使う実験/データ1つ）と
+  solution（唯一の解決策1つ）をここで固定し、全編それ以外を出さないこと。
 
-# ストーリー構成（必ずこの流れで4部に割り当てること）
-①視聴者の思い込みを提示（あるあるコントで共感させる）
-②衝撃のデータで全否定（ドンデン返し。核データで思い込みを崩す）
-③100人規模のシミュレーションで可視化（群衆・グラフ・換算で見せる）
-④脳の仕組みの種明かし（なぜそうなるかを日常の言葉で）
-⑤今日からできる1つの行動（5分アクション＋処方箋コーナーへ接続）
-第1部=①、第2部=②③、第3部=③④、第4部=⑤ を目安に summary へ書くこと。
+# ストーリー構成（一本道の5段階を厳守。順序逆転・脱線・重複は禁止）
+第1部 導入（0:00〜0:30）: あるある失敗コント＋結論（なぜ起きるか）を先に言う
+第2部 データ・実験（0:30〜1:45）: experiment 1つだけで常識を否定する。
+  群衆シミュレーション/動くグラフで大きく見せる前提で summary を書く
+第3部 脳のメカニズム（1:45〜2:45）: なぜ脳がそう動くかを1つの図解で
+  噛み砕く。実験の再説明はしない（第2部で済んでいる）
+第4部 唯一の解決策（2:45〜3:45）: solution 1つだけを、今日からできる
+  具体的な1アクションと実践イメージで示す。別の対策を並べない
+第5部 脳内ハック処方箋（3:45〜ラスト）: 症状と処方薬（solution）を
+  1文で簡潔に提示して締める。新展開・新ノウハウを足さない
+「最後のまとめ」の後に新しい話を始めたり、「ここからが本番」を
+フェーズと無関係に乱用したりしないこと。
 
 # 採用企画（企画キューから選ばれた場合のみ指定される）
 {topic_guide}
@@ -4482,7 +4579,9 @@ dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエ�
 {{
 "theme": "テーマ（短い題名）",
 "core_message": "1番伝えたい結論を平易な1文で（30文字以内）",
-"unique_angle": "このチャンネル独自の切り口・個人的な主張を1文で",
+"unique_angle": "このチャンネル独自の比喩・言い換えを1文で",
+"experiment": "使う心理実験またはデータを1つだけ（名前と結論）",
+"solution": "唯一の解決策を1つだけ（5分でできる具体アクション）",
 "symptom": "処方箋コーナー用: 視聴者の症状（悩み）を短く（20文字以内）",
 "prescription": "処方箋コーナー用: 5分でできる具体的アクション（30文字以内）",
 "sub_topic": "{sub_topic}",
@@ -4495,31 +4594,26 @@ dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエ�
 "description": "概要欄の文章（300文字程度）",
 "tags": ["タグ1", "タグ2", "タグ3", "タグ4", "タグ5"],
 "sections": [
-{{"title": "導入の章タイトル", "summary": "内容要約"}},
-{{"title": "比較の章タイトル", "summary": "内容要約"}},
-{{"title": "謎解きの章タイトル", "summary": "内容要約"}},
-{{"title": "結びの章タイトル", "summary": "内容要約"}}
+{{"title": "導入", "summary": "あるある失敗コント＋結論"}},
+{{"title": "データ", "summary": "実験1つで常識を否定"}},
+{{"title": "脳の仕組み", "summary": "1つの図解でメカニズム解説"}},
+{{"title": "解決策", "summary": "唯一の1アクションと実践イメージ"}},
+{{"title": "処方箋", "summary": "症状と処方薬を1文で"}}
 ]
 }}
 """
 
 ANGLE_GUIDES = {
-    "quiz_mystery": """構成A「クイズ・推理型」
-第1部=謎の提示:「実は○○な人が無意識にやっている行動とは？」と謎を出し、
-答えの候補となる心理サインを3つ提示する
-第2部=ヒントと推理: 3つの心理サインをあるあるシーンで1つずつ検証し、本音を推理する
-第3部=真実の解明: 本音の正体と心の仕組みを図解で明かす
-第4部=結び: 明日から使える見抜き方・接し方と豆知識""",
-    "what_if_sim": """構成B「もしもシミュレーション型」
-第1部=仮定の提示:「もしこの心理バイアスがなかったら？／この習慣を変えたら？」と提示する
-第2部=短期の変化: まず起こる小さな変化をあるあるシーンで検証する
-第3部=長期の変化: 積み重なるとどう変わるか、予想外の展開を検証する
-第4部=結び: 結論と、今日から試せる小さな一歩""",
-    "myth_buster": """構成C「常識のウソ検証型」
-第1部=思い込みの提示:「良かれと思ってやっている○○」を提示し、本当に正しいか問いかける
-第2部=データ検証: 心理実験の割合や行動データで思い込みを検証する
-第3部=ギャップの理由: なぜ逆効果になるのか、心の仕組みから理由を解明する
-第4部=結び: 本当に効果のあるやり方と豆知識""",
+    "quiz_mystery": """構成タイプA「クイズ・推理型」（5段階の中で使う味付け。
+フェーズ順序は変えないこと）
+導入で2択クイズを出し、データ・実験パートで答え合わせをする。
+メカニズムで理由を明かし、解決策は1つだけ提示する。""",
+    "what_if_sim": """構成タイプB「もしもシミュレーション型」（5段階の中で使う味付け）
+導入で「もし〜だったら」と仮定し、データパートは群衆シミュレーション/
+換算で変化を可視化する。解決策は1つだけ提示する。""",
+    "myth_buster": """構成タイプC「常識のウソ検証型」（5段階の中で使う味付け）
+導入で思い込みを提示し、データ・実験1つで否定する。
+メカニズムで逆効果の理由を明かし、解決策は1つだけ提示する。""",
 }
 
 SUBGENRES = ["relationships", "brain_mental"]
@@ -4554,11 +4648,17 @@ chart_labels / chart_values を必ず入れること（心理実験の割合な�
   chart_labels（各8文字以内）と chart_values（具体数値）を必ず入れること
 - camera_pan: 横スクロール・カメラ追従。items（通過する目印、3〜5個、
   各14文字以内）を必ず入れること。時間の経過・人生換算・積み上げの場面で使うこと
-- 上記3演出は動画全体で合計6シーン以上使うこと（紙芝居的な静止画の連続を避ける）
+- データ・実験と脳のメカニズムのパートでは crowd_sim / dynamic_chart を
+  メイン画面として大きく使うこと（箇条書きスライドで済ませない）
+- 【話題ブロック】連続3〜4シーンは同じ話題ブロックとして、同じ
+  visual_type・同じ図解データ・同じ背景を維持すること（セリフごとに
+  レイアウトやイラストを入れ替えない）。ブロック内では要素の
+  ハイライトやグラフの伸びなど段階的な変化だけを想定し、
+  各シーンに block_id（ブロック番号、0から）を付けること
 - 画面の文字（heading / points / compare_points 等）はナレーションと別の情報
 （核心の数値・短いツッコミ・心の声・補足データ）にすること。
 - 画面の文字は大きく表示するため、文字数上限を厳守すること（ナレーション文とは別）:
-  heading 14文字以内 / points・inner_text・surface_text 18文字以内 /
+  heading 10文字以内 / points・inner_text・surface_text 18文字以内 /
   a_label・b_label 10文字以内 / compare_points の label 8文字以内・a/b 各12文字以内 /
   emphasis 10文字以内 / items 各14文字以内 / layers の label 8文字以内・note 10文字以内 /
   chart_labels 各8文字以内 / milestones の year 8文字以内・label 10文字以内 /
@@ -4572,42 +4672,36 @@ chart_values / layers / milestones / numbers / compare_points には必ず
 （例: chart_labels「我慢する対策」「仕組みの対策」、chart_values 21 と 78 の
 ように「やる気維持率 21% vs 78%」と読める具体値）。
 数値データが無い場面ではグラフ図解を選ばず、text/flow 等の具体テキスト図解にすること。
-【見た目の変化】同じ motif（特に brain）・prop・bg・構図を連続で使い回さないこと。
-シーンごとに小道具と背景を変えること。"""
+【画面の安定】話題ブロック内では motif・bg・構図を変えないこと。
+ブロックが変わるときだけ画面を切り替えること。"""
 
 
 SECTION_GUIDES = {
-    0: """冒頭パート（導入）。挨拶・前置きは一切入れないこと。
-開始の型は、別途指定される「導入パターン」に厳密に従うこと。いきなり結論や
-ノウハウを押し付けず、共感・疑問・参加で視聴者の脳に「聞く準備」を作り、
-導入の最後のシーンで本題（構成タイプのテーマ）へ滑らかに橋渡しすること。
-【日常あるあるコント】冒頭はダラけ君の具体的な失敗シーン再現から入ること
-（例:「うわ、それ昨日の俺だ…」と視聴者が苦笑する日常場面）。
-ハック博士がツッコミ・疑問に答える掛け合いで本題へ橋渡しすること。
-【個人の感想】冒頭のどこか1シーンで、一人称の実感を入れること
-（例:「正直、私もやりがちなんですが…」）。挨拶・前置きにはしないこと。""",
-    1: """検証・推理パート。isometric_3d と cross_section を最低1シーンずつ含めること。
-あるあるシーン再現図（diagram_type: scene）も積極的に使うこと。
-【日常あるあるコント】中盤にもう1回、ダラけ君の失敗・本音のミニドラマを
-入れること。心理実験に触れる場合も手順説明は合計3シーン（15秒）以内に
-要約し、結論と日常への活かし方をメインにすること。
-【個人の感想】中盤で1〜2シーン、「個人的に一番刺さるのはここです」のように
-一人称の感想・解釈を入れること。一般論の言い換えは感想に数えない。""",
-    2: """解明パート。図解（flow / iso / section / chart / number）を厚く使うこと。
-【独自性】よくある間違った対策Aと心理学的に正しい対策Bを、具体的な数値や
-メカニズムで比較検証する ab_comparison シーンを必ず1つ入れ、独自の結論・考察を語ること。
-【個人の感想】unique_angle に沿った独自の比喩・言い換えや「私の結論は〜です」
-という一人称の主張を2シーン程度入れること。見出しは「研究メモ」等、
-チャンネルらしい言葉を使ってよい。
-【実験説明の上限】心理実験の手順説明（「1日目は〜」「8分間の休憩に〜」等）は
-この部でも合計3シーン（15秒）以内。参加者・条件・結果を一言ずつで済ませ、
-残りはダラけ君の日常への当てはめとハック博士の噛み砕きに使うこと。""",
-    3: """結びパート。timeline_ba を最低1シーン含めること。
-【独自性】「今日5分でできる実践アクションプラン」を、具体的な3ステップの
-steps 図解シーン＋ナレーションで必ず提示すること。
-最後は diagram_type が text の結論シーンで締めること。
-【個人の感想】結びで1シーン、「正直、私なら〜を選びます」のように
-自分ならどうするかという個人的な選び方・感想を入れること。""",
+    0: """第1部【導入 0:00〜0:30】挨拶・前置きは一切入れないこと。
+ダラけ君の具体的な失敗シーン再現（あるあるコント）から入り、
+この部の中で結論（なぜ起きるか）を先に言い切ること。
+解決策の詳しい説明や実験の手順にはまだ入らないこと。
+指定された導入パターンに厳密に従うこと。""",
+    1: """第2部【データ・実験 0:30〜1:45】experiment 1つだけで常識を否定する。
+実験の説明はこの部で1回だけ完結させる（参加者・条件・結果を簡潔に）。
+後半の部で同じ実験を繰り返さない前提で、ここで出し切ること。
+画面は crowd_sim（群衆シミュレーション）または dynamic_chart
+（動く棒グラフ）をメインに大きく使い、割合・数値を可視化すること。
+別の実験・別のデータを追加しないこと。""",
+    2: """第3部【脳のメカニズム 1:45〜2:45】なぜ脳がそう動くのかを、
+1つの図解（cross_section の層図解か flow）で噛み砕いて解説する。
+実験の再説明・データの繰り返しは禁止（第2部で済んでいる）。
+unique_angle の比喩をここで自然に使うこと。解決策はまだ出さない。""",
+    3: """第4部【唯一の解決策 2:45〜3:45】solution 1つだけを提示する。
+今日からできる具体的な1アクションと、ダラけ君が実践するイメージ
+（あるある場面での使い方）を示すこと。別の対策・別のノウハウ・
+3ステップ以上の手順列挙は禁止（1アクションの中の動きとして語る）。
+間違った対策との比較を入れる場合も、結論は solution 1つに絞ること。""",
+    4: """第5部【脳内ハック処方箋 3:45〜ラスト】症状と処方薬（solution）を
+1文で簡潔・自然な日本語で提示して締める。新しい話・新しい対策・
+実験の繰り返しは一切入れないこと。「最後のまとめ」の後に展開を
+足さないこと。処方箋コーナーは制作時に自動挿入されるので、
+ここでは締めの会話だけを書くこと。""",
 }
 
 
@@ -4620,6 +4714,12 @@ SECTION_PROMPT = """あなたはYouTube「2人掛け合いエンタメ解説」�
   「実はそこが脳の罠なんだよ」「面白いデータがあるんだ」のように
   先生らしく優しく分かりやすく噛み砕く。
 - 配分は目安ダラけ君4 : ハック博士6。同じ話者を4シーン以上続けないこと。
+- 一人称固定: ダラけ君は「俺」、ハック博士は「私」。一人称を混ぜないこと
+  （ダラけ君が「私」と言ったり、ハック博士が「俺」と言ったりしない）。
+- 【定型フレーズ禁止】「個人的には〜」「正直、私は〜」「正直、私も〜」
+  「私なら〜」等の定型の感想フレーズは使わないこと。独自視点は
+  ダラけ君の実感リアクション・体験談風あるある、ハック博士の比喩として
+  会話に自然に溶け込ませること。
 - 硬い論文調（「〜のです」「〜成り下がる」「〜と言えるでしょう」の連発）は
   完全禁止。友達同士の会話のような自然な口語にすること。
 - 各シーンに speaker（"darake" か "hack"）と emotion
@@ -4636,12 +4736,11 @@ SECTION_PROMPT = """あなたはYouTube「2人掛け合いエンタメ解説」�
 この動画で1番伝えたい結論は「{core_message}」です。全シーンはこの結論に
 向けて組み立て、見出しや画面の文字もこの結論が伝わる言葉にすること。
 このチャンネル独自の切り口（unique_angle）は「{unique_angle}」です。
-台本全体で一人称の感想・独自考察のシーンを合計4〜6シーン入れ、この部でも
-指定された分量を守ること。感想は「正直、私は〜だと思います」「個人的には〜」
-「私なら〜を選びます」のように一人称で語り、独自の比喩・言い換え・
-個人的ランキング・反論への一言など、他チャンネルでは言わない内容にすること。
-ただし実際に実験・測定・検証したとは絶対に言わないこと（感想・解釈・予想として
-語ること）。一般論を言い換えただけの文は感想に数えない。
+使う実験・データは「{experiment}」1つだけ、解決策は「{solution}」
+1つだけに固定されています。別の実験・別の対策・別テーマのノウハウを
+この部に混ぜないこと。独自視点は定型フレーズを使わず、自然な
+リアクション・比喩として織り込むこと。実際に実験・測定・検証したとは
+絶対に言わないこと。
 第{no}部「{section_title}」のシーンを作成してください。
 
 # この部の内容
@@ -4656,7 +4755,7 @@ SECTION_PROMPT = """あなたはYouTube「2人掛け合いエンタメ解説」�
 # 共通ルール
 {{retry_note}}- シーン数は {count} シーン（1シーン = 1人のセリフ1〜2文、約4〜6秒。
   1シーンに2人のセリフを混ぜないこと）
-- heading: そのシーンの大見出し（14文字以内。大きく表示するため短く）
+- heading: そのシーンの大見出し（10文字以内。短い単語で）
 - 画面表示テキストの文字数上限（大きく読みやすく表示するため厳守。
   ナレーションの chunks とは別に短くすること）:
   points・inner_text・surface_text は18文字以内 /
@@ -4686,10 +4785,10 @@ SECTION_PROMPT = """あなたはYouTube「2人掛け合いエンタメ解説」�
     （「脳は」→「のうは」、「こう推論」→「こうすいろん」のように開く）
 - 【挨拶・前置きの完全禁止】「こんにちは」「今回は〜について解説します」などの
 挨拶や前置きは台本のどこにも入れないこと
-- 【離脱防止マイクロフック】中だるみ防止のため、3〜4文に1回は必ず
-予告・注意喚起のフック文をチャンクとして挿入すること
-（例:「実はこの3つ目が一番重要です」「多くの人がここで真逆の行動をとって失敗します」
-「次のデータを見ると衝撃の事実が分かります」「ここからが本番です」）
+- 【フックは控えめに】予告・注意喚起のフックは部の切り替わりで
+1回まで。「ここからが本番」「次のデータを見ると衝撃」等の煽りを
+3〜4文ごとに繰り返さないこと（内容が頭に入らなくなる）。
+フェーズ順序を逆転させる言い回し（「最後のまとめ」の後に新展開等）も禁止。
 - 役割分担の鉄則: 画面に出す文字（heading / bubble / points / compare_points）は
 ナレーション（display_text）とまったく同じ文を書いてはいけない。
 画面の文字は「ナレーションへの短いリアクション・本音・ツッコミ・補足データ」に
@@ -4730,7 +4829,8 @@ question_mark（？）/ exclamation（！）/ sweat（汗）
 {{
 "speaker": "darake | hack",
 "emotion": "sad | shock | happy | idea | angry | neutral",
-"heading": "大見出し（14文字以内）",
+"heading": "大見出し（10文字以内）",
+"block_id": 0,
 "visual_type": "ab_comparison | mystery_reveal | animated_chart | isometric_3d | cross_section | timeline_ba | crowd_sim | dynamic_chart | camera_pan",
 "chart_kind": "bar",
 "layers": [{{"label": "層の名前", "note": "短い補足"}}],
@@ -4759,7 +4859,7 @@ question_mark（？）/ exclamation（！）/ sweat（汗）
 {{"scenes": [シーンの配列]}}
 """
 
-SECTION_COUNTS = {0: 4, 1: 28, 2: 48, 3: 12}
+SECTION_COUNTS = {0: 6, 1: 16, 2: 16, 3: 16, 4: 4}  # 5段階・計58シーン
 
 
 def _gemini_json(client, prompt):
@@ -5001,6 +5101,84 @@ def normalize_chunks(scene):
     return scene
 
 
+
+# --- 台本品質チェック（2026-12-11改善: 脱線・重複・定型フレーズ禁止） ---
+BANNED_SCRIPT_PHRASES = ["個人的には", "正直、私は", "正直、私も",
+                         "正直私は", "私なら", "ここからが本番"]
+
+
+def script_quality_problems(scenes, section_idx=None):
+    """定型フレーズ・一人称混在・実験の繰り返し・フェーズ逆転を検出する。"""
+    problems = []
+    for i, sc in enumerate(scenes):
+        text = str(sc.get("display_text") or "")
+        if not text and sc.get("chunks"):
+            text = "".join(str(c.get("display_text") or "")
+                           for c in sc["chunks"] if isinstance(c, dict))
+        for phrase in BANNED_SCRIPT_PHRASES:
+            if phrase in text:
+                problems.append(f"scene{i}: 定型フレーズ「{phrase}」")
+        sp = str(sc.get("speaker") or "")
+        if sp == "darake" and any(w in text for w in ("私は", "私も", "僕")):
+            problems.append(f"scene{i}: ダラけ君の一人称が「俺」でない")
+        if sp == "hack" and any(w in text for w in ("俺", "僕")):
+            problems.append(f"scene{i}: ハック博士の一人称が「私」でない")
+        if len(str(sc.get("heading") or "")) > 10:
+            problems.append(f"scene{i}: 見出しが10文字超")
+        sec = int(sc.get("section", section_idx or 0) or 0)
+        if "最後のまとめ" in text and sec < 4:
+            problems.append(f"scene{i}: 「最後のまとめ」が早すぎる（フェーズ逆転）")
+    if section_idx is None:
+        # 実験の説明は第2部（section=1）だけ。後半で繰り返していたら問題
+        late = [i for i, sc in enumerate(scenes)
+                if int(sc.get("section", 0) or 0) >= 3
+                and ("実験" in str(sc.get("display_text") or "")
+                     or "研究では" in str(sc.get("display_text") or ""))]
+        if len(late) > 1:
+            problems.append(f"実験の繰り返し疑い: 後半シーン{late}")
+    return problems
+
+
+def _proofread_scenes(client, scenes):
+    """日本語文脈チェック（同音異義語・誤変換・定型フレーズの校正パス）。
+
+    修正が必要なシーンだけ chunks ごと差し替える。失敗しても台本生成は
+    止めない（元の台本のまま続行）。
+    """
+    lines = []
+    for i, sc in enumerate(scenes):
+        lines.append(f"{i} [{sc.get('speaker', '')}] "
+                     f"{sc.get('display_text', '')}")
+    prompt = (
+        "以下はYouTube掛け合い台本のセリフ一覧です。日本語として"
+        "不自然な誤変換・同音異義語ミス（文脈に合わない語）、"
+        "定型フレーズ、一人称の混在（ダラけ君=俺、ハック博士=私）"
+        "だけを修正してください。内容・構成・解決策は変えないこと。"
+        "修正が不要なシーンは含めないこと。"
+        '出力はJSONのみ: {"corrections": [{"index": 番号, '
+        '"chunks": [{"display_text": "12〜18文字", '
+        '"tts_text": "読み"}]}]}' + chr(10) + chr(10).join(lines))
+    try:
+        result = _gemini_json(client, prompt)
+    except Exception as e:  # noqa: BLE001
+        log(f"日本語校正パスをスキップ（続行）: {str(e)[:120]}")
+        return scenes
+    fixed = 0
+    for corr in result.get("corrections") or []:
+        try:
+            idx = int(corr.get("index"))
+        except (TypeError, ValueError):
+            continue
+        if not (0 <= idx < len(scenes)) or not corr.get("chunks"):
+            continue
+        scenes[idx]["chunks"] = corr["chunks"]
+        normalize_chunks(scenes[idx])
+        fixed += 1
+    if fixed:
+        log(f"日本語校正パス: {fixed}シーンを修正")
+    return scenes
+
+
 def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
                     topic=None):
     """企画（アウトライン）＋部ごとのシーン生成で台本を組み立てる。"""
@@ -5015,6 +5193,12 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
         _rules = (load_history().get("edit_profile") or {}).get("rules") or []
     except Exception:  # noqa: BLE001
         _rules = []
+    # 旧学習ルールの「一人称（正直、私は〜／個人的には〜）」は
+    # 2026-12-11改善で禁止になったため、新仕様に読み替える
+    _rules = [("独自視点は定型フレーズを使わず、自然なリアクション・"
+               "比喩として会話に溶け込ませる。実際に実験・測定したとは言わない。"
+               if "個人的には" in r or "正直、私は" in r else r)
+              for r in _rules]
     edit_rules_text = ("\n".join(f"- {r}" for r in _rules)
                        if _rules else "（まだ学習したルールはありません）")
 
@@ -5050,7 +5234,7 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
         intro_ng = cand.get("intro_type") in avoid_intros
         # タイトルは26〜30文字が目安。分かりやすさ優先で22〜34文字を許容し、
         # core_message（1番伝えたい結論）が無い企画はリトライ対象にする。
-        ok = (cand.get("title") and len(cand.get("sections") or []) >= 4
+        ok = (cand.get("title") and len(cand.get("sections") or []) >= 5
               and 22 <= title_len <= 34 and top and bottom and not overlap
               and bool(str(cand.get("core_message") or "").strip())
               and not topic_ng and not intro_ng)
@@ -5061,7 +5245,7 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
             f"サムネ重複 {'あり' if overlap else 'なし'}")
         data = cand
     sections = data.get("sections") or []
-    if not data.get("title") or len(sections) < 4:
+    if not data.get("title") or len(sections) < 5:
         fail("Gemini の企画出力に title / sections が不足しています")
     if not (22 <= len(data["title"]) <= 34):
         log(f"警告: タイトルが {len(data['title'])} 文字で目安（22〜34文字）から外れています")
@@ -5074,12 +5258,15 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
     log(f"企画完了: テーマ『{data.get('theme')}』 部 {len(sections)}")
 
     scenes = []
-    for i, sec in enumerate(sections[:4]):
+    for i, sec in enumerate(sections[:5]):
         prompt = SECTION_PROMPT.format(
             edit_rules=edit_rules_text,
             theme=data.get("theme", ""), title=data.get("title", ""),
             core_message=data.get("core_message", ""),
-            unique_angle=data.get("unique_angle", "一人称の感想と独自の比喩で語る"),
+            unique_angle=data.get("unique_angle", "独自の比喩で語る"),
+            experiment=data.get("experiment", "（企画で決めた実験1つ）"),
+            solution=data.get("solution")
+            or data.get("prescription", "5分でできる1アクション"),
             no=i + 1, section_title=sec.get("title", ""),
             section_summary=sec.get("summary", ""),
             guide=(ANGLE_GUIDES.get(angle, "") + "\n\n"
@@ -5097,16 +5284,23 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
             problems = []
             for sc in got:
                 problems += scene_placeholder_problems(sc)
+            for sc in got:
+                sc["section"] = i
+                if not sc.get("display_text") and sc.get("chunks"):
+                    sc["display_text"] = "".join(
+                        str(c.get("display_text") or "")
+                        for c in sc["chunks"] if isinstance(c, dict))
+            problems += script_quality_problems(got, section_idx=i)
             if not problems:
                 break
-            log(f"第{i + 1}部 ダミー文字検出（{attempt + 1}/3）: "
+            log(f"第{i + 1}部 品質問題検出（{attempt + 1}/3）: "
                 f"{problems[:5]}")
             retry_note = (
-                "# 【再生成・最重要】前回出力にダミー文字・空データが"
-                f"含まれていました: {problems[:8]}。"
-                "「要素1」「データなし」等のプレースホルダーと空配列を"
-                "絶対に使わず、テーマに即した具体的なテキストと数値を"
-                "必ず入れて作り直してください。\n")
+                "# 【再生成・最重要】前回出力に問題がありました: "
+                f"{problems[:8]}。"
+                "ダミー文字・空データ・定型フレーズ（個人的には/正直、私は/"
+                "私なら）を使わず、一人称（ダラけ君=俺、ハック博士=私）を"
+                "守り、見出しは10文字以内で作り直してください。\n")
         prev_sp = scenes[-1].get("speaker") if scenes else None
         for sc in got:
             sc["section"] = i
@@ -5117,6 +5311,10 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
             scenes.append(sc)
         log(f"第{i + 1}部『{sec.get('title', '')}』: {len(got)} シーン")
 
+    scenes = _proofread_scenes(client, scenes)
+    quality = script_quality_problems(scenes)
+    if quality:
+        log(f"警告: 台本品質チェック残存問題: {quality[:8]}")
     if topic:
         data["topic_id"] = int(topic.get("id") or 0)
         data["topic_title"] = topic.get("title", "")
@@ -5567,58 +5765,80 @@ def make_anim_segment(frames_dir, n_frames, hold_png, audio_path, out_path,
 
 # ---------------------------------------------------------------- フレーム単位レンダリング
 def render_scene_frame(base_img, scene, index, total, section_title, t,
-                       duration, subtitle_text, theme="", workdir="."):
-    """構図A/B/Cの全画面フレーム＋1行字幕を返す（パワポ風レイアウト廃止）。"""
+                       duration, subtitle_text, theme="", workdir=".",
+                       block_t=None, block_duration=None):
+    """構図A/B/Cの全画面フレーム＋1行字幕を返す（パワポ風レイアウト廃止）。
+
+    話題ブロック内では代表シーンのキャンバス（図解・背景・モチーフ・
+    見出し）を維持し、block_t（ブロック開始からの秒数）で図解アニメ
+    ーションだけを段階的に進める。話者・感情・吹き出し文は現在シーン
+    のものを使うため、発話同期は崩れない。
+    """
     from PIL import Image, ImageDraw
     FRAME_TEXT_BOXES.clear()
     FRAME_TEXT_META.clear()
     FRAME_FIGURE_BOXES.clear()
+    if scene.get("_block_canvas"):
+        canvas = scene["_block_canvas"]
+        merged = dict(scene)
+        for k, v in canvas.items():
+            merged[k] = v
+        merged["heading"] = scene.get("_block_heading") or scene.get("heading")
+        # 吹き出し文・強調は現在シーンのもの（発話者と同期させる）
+        for k in ("inner_text", "surface_text", "emphasis", "speaker",
+                  "emotion", "pose", "action", "prop"):
+            if scene.get(k) not in (None, ""):
+                merged[k] = scene[k]
+        scene = merged
+    vt = t if block_t is None else block_t
+    vdur = duration if block_duration is None else block_duration
+    block_id = int(scene.get("_block_id", index))
     img = bg_image().convert("RGBA")
     comp = scene_composition(scene, index)
     if comp in ("comic", "giant"):
-        # シーンごとに背景色を少し変えて単調さを避ける（淡い色味のみ）
+        # 背景色は話題ブロック単位で固定（セリフごとに変えない）
         tints = [(255, 237, 213), (219, 234, 254), (220, 252, 231),
                  (252, 231, 243), (237, 233, 254), (254, 249, 195)]
         tint = Image.new("RGBA", (WIDTH, HEIGHT),
-                         tints[index % len(tints)] + (46,))
+                         tints[block_id % len(tints)] + (46,))
         img = Image.alpha_composite(img, tint)
     draw = ImageDraw.Draw(img, "RGBA")
     if comp == "prescription":
         layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), t, index + 1)
+        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), vt, block_id + 1)
         img = Image.alpha_composite(img, layer)
         draw = ImageDraw.Draw(img, "RGBA")
         _draw_heading(draw, scene)
-        _comp_prescription(img, draw, scene, index, t)
+        _comp_prescription(img, draw, scene, index, vt)
         draw = ImageDraw.Draw(img, "RGBA")
     elif comp == "split":
-        _comp_split(img, draw, scene, index, t)
+        _comp_split(img, draw, scene, index, vt)
         _draw_heading(draw, scene, fill=(255, 255, 255),
                       stroke_fill=(17, 24, 39))
     elif comp == "giant":
         layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), t, index + 1)
+        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), vt, block_id + 1)
         img = Image.alpha_composite(img, layer)
         draw = ImageDraw.Draw(img, "RGBA")
         _draw_heading(draw, scene)
-        _comp_giant(img, draw, scene, index, t, duration, workdir, theme)
+        _comp_giant(img, draw, scene, index, vt, vdur, workdir, theme)
     else:
         layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), t, index + 1)
+        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), vt, block_id + 1)
         img = Image.alpha_composite(img, layer)
         draw = ImageDraw.Draw(img, "RGBA")
         _draw_heading(draw, scene)
         if (scene.get("visual_type") or "").lower() == "comic_4koma":
             draw_comic(draw, scene)
         else:
-            _comp_comic(img, draw, scene, index, t)
+            _comp_comic(img, draw, scene, index, vt)
     draw_subtitle(draw, subtitle_text)
     return img
 
 
 def _pipe_frames_to_ffmpeg(frame_iter, n_frames, audio_path, se_path,
                            total_dur, out_path, label, ken_burns=0,
-                           se_volume=0.55):
+                           se_volume=0.55, pad_dur=None):
     """フレーム列（RGBA）を ffmpeg へパイプして音声付きセグメントにする。"""
     cmd = ["ffmpeg", "-y", "-f", "rawvideo", "-pix_fmt", "rgba",
            "-s", f"{WIDTH}x{HEIGHT}", "-r", str(ANIM_FPS), "-i", "-",
@@ -5637,14 +5857,15 @@ def _pipe_frames_to_ffmpeg(frame_iter, n_frames, audio_path, se_path,
                   "format=yuv420p,settb=AVTB[v];")
     else:
         vchain = "[0:v]fps=24,format=yuv420p,settb=AVTB[v];"
+    pad = SCENE_PAD if pad_dur is None else pad_dur
     if se_path:
         cmd += ["-i", se_path]
         filt = (vchain +
-                f"[1:a]apad=pad_dur={SCENE_PAD}[n];"
+                f"[1:a]apad=pad_dur={pad}[n];"
                 f"[2:a]volume={se_volume}[se];"
                 "[n][se]amix=inputs=2:duration=first:dropout_transition=0[a]")
     else:
-        filt = (vchain + f"[1:a]apad=pad_dur={SCENE_PAD}[a]")
+        filt = (vchain + f"[1:a]apad=pad_dur={pad}[a]")
     cmd += ["-filter_complex", filt, "-map", "[v]", "-map", "[a]",
             "-r", "24", "-c:v", "libx264", "-preset", "veryfast",
             "-crf", "20",
@@ -5681,10 +5902,16 @@ def _pipe_frames_to_ffmpeg(frame_iter, n_frames, audio_path, se_path,
 
 def make_anim_scene_segment(scene, idx, total, theme, section_title, workdir,
                             audio_path, chunks, chunk_durs, out_path,
-                            se_path=None):
-    """1シーン分のアニメーション＋1行字幕＋音声セグメントを生成する。"""
+                            se_path=None, pause_after=None):
+    """1シーン分のアニメーション＋1行字幕＋音声セグメントを生成する。
+
+    pause_after はセリフ後の無音（間）。同話者継続0.4秒・話者交代0.6秒を
+    呼び出し側が指定する。字幕は音声区間内だけに表示し、間の間は
+    最後の字幕を保持する。
+    """
     duration = audio_duration(audio_path)
-    total_dur = duration + SCENE_PAD
+    pause = SCENE_PAUSE_SAME if pause_after is None else pause_after
+    total_dur = duration + pause
     base = render_slide(scene, idx, total, theme, section_title, None,
                         workdir, anim_base=True)
     # 字幕チャンクの表示区間（音声実測に同期）
@@ -5707,18 +5934,23 @@ def make_anim_scene_segment(scene, idx, total, theme, section_title, workdir,
 
     n_frames = max(1, int(math.ceil(total_dur * ANIM_FPS)))
 
+    block_offset = float(scene.get("_block_offset") or 0.0)
+    block_dur = float(scene.get("_block_duration_est") or 0.0) or None
+
     def frames():
         for fi in range(n_frames):
             ft = fi / ANIM_FPS
-            yield render_scene_frame(base, scene, idx, total, section_title,
-                                     ft, duration, subtitle_at(ft), theme, workdir)
+            yield render_scene_frame(
+                base, scene, idx, total, section_title,
+                ft, duration, subtitle_at(ft), theme, workdir,
+                block_t=block_offset + ft, block_duration=block_dur)
 
     emotion = infer_emotion(scene)
     se_volume = 0.85 if emotion in ("shock", "angry") else 0.55
     _pipe_frames_to_ffmpeg(frames(), n_frames, audio_path, se_path,
                            total_dur, out_path, "アニメセグメント生成",
-                           ken_burns=1 if idx % 2 == 0 else -1,
-                           se_volume=se_volume)
+                           ken_burns=1 if int(scene.get("_block_id", idx)) % 2 == 0 else -1,
+                           se_volume=se_volume, pad_dur=pause)
     return duration
 
 
@@ -6347,6 +6579,7 @@ def main():
 
     first_section = section_order[0] if section_order else None
     prev_vtype = None
+    block_elapsed = {}  # block_id -> ブロック内経過秒（図解アニメ進行用）
     for sec_no in section_order:
         sec_title = (sections[sec_no].get("title", "")
                      if sec_no < len(sections) else "")
@@ -6375,18 +6608,11 @@ def main():
             elif scene.get("speaker") == "darake" and emo == "sad" \
                     and st == "pop":
                 st = "question"
-            if st in se_files:
-                se = se_files[st]
-            elif vtype != prev_vtype and prev_vtype is not None:
-                se = se_files["whoosh"]
-            elif vtype == "comic_4koma":
-                se = se_files["pop"]
-            elif scene.get("pose") in ("idea",) or scene.get("prop") == "bulb":
-                se = se_files["idea"]
-            elif scene.get("emphasis"):
-                se = se_files["shock"]
+            # 効果音は話題ブロックの開始と強い感情のときだけ（視覚・聴覚ノイズ削減）
+            if int(scene.get("_block_index", 0)) == 0 or emo in ("shock", "idea"):
+                se = se_files.get(st) or se_files["pop"]
             else:
-                se = se_files["pop"]
+                se = None
             prev_vtype = vtype
             seg_path = os.path.join(workdir, f"seg_{seg_idx:04d}.mp4")
             seg_idx += 1
@@ -6395,11 +6621,28 @@ def main():
                 scene = dict(scene, motif=data["motif"])
             chunks = scene.get("chunks") or [
                 {"display_text": scene.get("display_text", "")}]
+            # セリフ後の間: 話者交代0.6秒 / 同話者継続0.4秒
+            next_scene = scenes[idx + 1] if idx + 1 < len(scenes) else None
+            if next_scene is not None and int(
+                    next_scene.get("section", 0) or 0) == sec_no and \
+                    infer_speaker(next_scene, idx + 1) != infer_speaker(scene, idx):
+                pause_after = SCENE_PAUSE_CHANGE
+            else:
+                pause_after = SCENE_PAUSE_SAME
+            bid = int(scene.get("_block_id", idx))
+            scene["_block_offset"] = block_elapsed.get(bid, 0.0)
+            remaining = max(int(scene.get("_block_size", 1))
+                            - int(scene.get("_block_index", 0)) - 1, 0)
+            scene["_block_duration_est"] = (
+                scene["_block_offset"] + audio_duration(audio_wav)
+                + pause_after + remaining * 4.5)
             dur = make_anim_scene_segment(
                 scene, idx, len(scenes), theme, sec_title, workdir,
-                audio_wav, chunks, chunk_durs, seg_path, se)
+                audio_wav, chunks, chunk_durs, seg_path, se,
+                pause_after=pause_after)
+            block_elapsed[bid] = scene["_block_offset"] + dur + pause_after
             segments.append(seg_path)
-            timeline += dur + SCENE_PAD
+            timeline += dur + pause_after
             if idx % 20 == 0:
                 log(f"シーン処理中: {idx + 1} / {len(scenes)}")
 
