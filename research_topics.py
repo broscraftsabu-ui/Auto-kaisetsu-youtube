@@ -139,45 +139,45 @@ def main():
     new_topics = []
     for category, guide, total in CATEGORIES:
         for chunk_start in range(0, total, 20):
-        count = min(20, total - chunk_start)
-        avoid = "\n".join(f"- {t}" for t in sorted(seen)[-120:]) or "（なし）"
-        prompt = PROMPT.format(category=category, category_guide=guide,
-                               count=count, avoid=avoid)
-        try:
-            data = gemini_json(client, prompt)
-        except Exception as e:  # noqa: BLE001
-            print(f"警告: {category} の生成に失敗（スキップ）: {e}",
-                  file=sys.stderr)
-            continue
-        got = 0
-        for item in data.get("topics") or []:
-            title = str(item.get("title") or "").strip()[:30]
-            if not title or title in seen:
+            count = min(20, total - chunk_start)
+            avoid = "\n".join(f"- {t}" for t in sorted(seen)[-120:]) or "（なし）"
+            prompt = PROMPT.format(category=category, category_guide=guide,
+                                   count=count, avoid=avoid)
+            try:
+                data = gemini_json(client, prompt)
+            except Exception as e:  # noqa: BLE001
+                print(f"警告: {category} の生成に失敗（スキップ）: {e}",
+                      file=sys.stderr)
                 continue
-            seen.add(title)
-            sub = str(item.get("sub_topic") or "").strip()
-            topic = {
-                "id": next_id,
-                "label": f"#{next_id:03d}",
-                "title": title,
-                "hook_data": str(item.get("hook_data") or "").strip(),
-                "visual_idea": str(item.get("visual_idea") or "").strip(),
-                "category": category,
-                "sub_topic": sub if sub in SUB_TOPICS else "集中力",
-                "status": "pending",
-            }
-            next_id += 1
-            topics.append(topic)
-            new_topics.append(topic)
-            got += 1
-            if got >= count:
-                break
-        # カテゴリごとに部分保存（途中で落ちても成功分を失わない）
-        queue["generated_at"] = datetime.now(timezone.utc).isoformat()
-        queue["source"] = "research_topics.py"
-        save_queue(queue)
-        print(f"{category}: {got}本生成（累計キュー {len(topics)}本）",
-              file=sys.stderr)
+            got = 0
+            for item in data.get("topics") or []:
+                title = str(item.get("title") or "").strip()[:30]
+                if not title or title in seen:
+                    continue
+                seen.add(title)
+                sub = str(item.get("sub_topic") or "").strip()
+                topic = {
+                    "id": next_id,
+                    "label": f"#{next_id:03d}",
+                    "title": title,
+                    "hook_data": str(item.get("hook_data") or "").strip(),
+                    "visual_idea": str(item.get("visual_idea") or "").strip(),
+                    "category": category,
+                    "sub_topic": sub if sub in SUB_TOPICS else "集中力",
+                    "status": "pending",
+                }
+                next_id += 1
+                topics.append(topic)
+                new_topics.append(topic)
+                got += 1
+                if got >= count:
+                    break
+            # カテゴリごとに部分保存（途中で落ちても成功分を失わない）
+            queue["generated_at"] = datetime.now(timezone.utc).isoformat()
+            queue["source"] = "research_topics.py"
+            save_queue(queue)
+            print(f"{category}: {got}本生成（累計キュー {len(topics)}本）",
+                  file=sys.stderr)
 
     print(f"\n=== 企画一覧（新規 {len(new_topics)}本 / キュー全体 "
           f"{len(topics)}本） ===")
