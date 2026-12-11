@@ -125,46 +125,49 @@ def gemini_json(client, prompt):
     raise RuntimeError(f"Gemini生成に失敗: {last_err}")
 
 
-def main():
-    api_key = os.environ.get("GEMINI_API_KEY")
-    if not api_key:
-        print("ERROR: 環境変数 GEMINI_API_KEY が設定されていません",
-              file=sys.stderr)
-        return 1
-    from google import genai
-    client = genai.Client(api_key=api_key)
 
-    queue = load_json(QUEUE_PATH, {"version": 1, "topics": []})
+def generate_topics(queue, history, client, log=print, on_progress=None):
+    """新規企画100本（5ジャンル×8＋オールジャンル60）を生成して
+    queue["topics"] 末尾に pending で追加し、追加分リストを返す。
+
+    - id/label は既存最大IDの次から連番継続。
+    - 既存キュー・history のテーマ・採用履歴タイトルと重複回避
+      （プロンプト提示＋生成後除去）。
+    - topic_profile の好み（7割傾向＋3割探索）をプロンプトに注入し、
+      生成結果は好みスコア順に並べて番号を振る。
+    - カテゴリ単位で失敗しても成功分は残す（部分成功）。
+      on_progress(queue) があればチャンクごとに呼ぶ（部分保存用）。
+    - queue の generated_at / updated_at / source を更新する。
+      updated_at は history スナップショットとの新旧比較に使うため必須。
+    """
     topics = queue.setdefault("topics", [])
-    history = load_json(HISTORY_PATH, {})
     avoid_titles = [v.get("theme", "") for v in history.get("videos", [])]
     avoid_titles += [s.get("theme", "") for s in history.get("stock", [])]
     avoid_titles += [t.get("title", "") for t in topics]
+    profile = queue.get("topic_profile") or {}
+    avoid_titles += [e.get("title", "")
+                     for e in profile.get("selection_history", [])]
     seen = {t.strip() for t in avoid_titles if t and t.strip()}
     next_id = max([int(t.get("id") or 0) for t in topics], default=0) + 1
-    # 好み学習プロファイル（rules＋採用例）をプロンプトへ注入する
     profile_block = topic_profile.profile_prompt_block(queue)
     if profile_block:
-        print("topic_profile を生成プロンプトに注入します"
-              f"（rules {len(queue['topic_profile']['rules'])}件）",
-              file=sys.stderr)
+        log("topic_profile を生成プロンプトに注入します"
+            f"（rules {len(queue['topic_profile']['rules'])}件）")
 
     new_topics = []
     for category, guide, total in CATEGORIES:
         for chunk_start in range(0, total, 20):
             count = min(20, total - chunk_start)
-            avoid = "\n".join(f"- {t}" for t in sorted(seen)[-120:]) or "（なし）"
+            avoid = "\n".join(f"- {t}" for t in sorted(seen)[-120:]) \
+                or "（なし）"
             prompt = PROMPT.format(category=category, category_guide=guide,
                                    count=count, avoid=avoid,
                                    profile=profile_block)
             try:
                 data = gemini_json(client, prompt)
             except Exception as e:  # noqa: BLE001
-                print(f"警告: {category} の生成に失敗（スキップ）: {e}",
-                      file=sys.stderr)
+                log(f"警告: {category} の生成に失敗（スキップ）: {e}")
                 continue
-            # 好みスコアの高い順に並べ替えてから番号を振る
-            # （若い番号ほどユーザーの好みに近い企画になる）
             candidates = []
             for item in data.get("topics") or []:
                 title = str(item.get("title") or "").strip()[:30]
@@ -201,15 +204,35 @@ def main():
                 got += 1
                 if got >= count:
                     break
-            # カテゴリごとに部分保存（途中で落ちても成功分を失わない）
-            queue["generated_at"] = datetime.now(timezone.utc).isoformat()
+            now = datetime.now(timezone.utc).isoformat()
+            queue["generated_at"] = now
+            queue["updated_at"] = now
             queue["source"] = "research_topics.py"
-            save_queue(queue)
-            print(f"{category}: {got}本生成（累計キュー {len(topics)}本）",
-                  file=sys.stderr)
+            if on_progress:
+                on_progress(queue)
+            log(f"{category}: {got}本生成（累計キュー {len(topics)}本）")
+    return new_topics
+
+
+def main():
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key:
+        print("ERROR: 環境変数 GEMINI_API_KEY が設定されていません",
+              file=sys.stderr)
+        return 1
+    from google import genai
+    client = genai.Client(api_key=api_key)
+
+    queue = load_json(QUEUE_PATH, {"version": 1, "topics": []})
+    history = load_json(HISTORY_PATH, {})
+    new_topics = generate_topics(
+        queue, history, client,
+        log=lambda m: print(m, file=sys.stderr),
+        on_progress=save_queue)
+    save_queue(queue)
 
     print(f"\n=== 企画一覧（新規 {len(new_topics)}本 / キュー全体 "
-          f"{len(topics)}本） ===")
+          f"{len(queue.get('topics') or [])}本） ===")
     for t in new_topics:
         print(f"{t['label']} {t['title']} | {t['hook_data']}")
     print("\n採用する場合はチャットで番号を指定してください"

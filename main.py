@@ -473,8 +473,223 @@ def mark_topic_done(history, topic_id):
             topic["status"] = "done"
             changed = True
     if changed:
+        queue["updated_at"] = datetime.now(timezone.utc).isoformat()
         save_topics_queue(queue)
+        _sync_topics_snapshot(history, queue)
     log(f"企画 #{tid:03d} を done に更新しました")
+
+# ---------------------------------------------------------------- 企画自動補充
+# ユーザー指示（2026-12-11、17:29訂正）: approved企画の残りが10本以下に
+# なったら、未選定（pending）を全部破棄して新規企画100本に入れ替える
+# （追加補充ではなくリセット）。approved/done と topic_profile は保持し、
+# 破棄したpendingは selection_history に rejected として記録して
+# 重複回避・好み学習に使う。ワークフローは history.json しか
+# コミットしないため、キュー全体のスナップショットを history.json に保存し、
+# 次回実行時に復元することで補充を引き継ぐ（ワークフロー変更不要）。
+TOPICS_REFILL_THRESHOLD = 10   # approved残数がこれ以下でリセット
+TOPICS_RESET_COOLDOWN_DAYS = 3  # 前回リセットからこの日数は再実行しない
+TOPICS_RESET_MIN_GENERATED = 50  # 生成がこれ未満なら旧pendingを消さず中止
+
+
+def _parse_ts(value):
+    """ISO8601文字列を aware datetime に。読めなければ None。"""
+    if not value or not isinstance(value, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _queue_updated_at(queue):
+    """キューの更新時刻（updated_at 優先、無ければ generated_at）。"""
+    if not isinstance(queue, dict):
+        return None
+    return _parse_ts(queue.get("updated_at")) \
+        or _parse_ts(queue.get("generated_at"))
+
+
+def _sync_topics_snapshot(history, queue):
+    """キュー全体＋topic_profile＋補充履歴を history にスナップショット保存。
+
+    ワークフローがコミットする history.json 経由で、Actions内で発生した
+    補充・done更新を次回実行へ引き継ぐための永続化。
+    """
+    import copy
+    history["topics_queue_snapshot"] = {
+        "updated_at": queue.get("updated_at") or queue.get("generated_at"),
+        "saved_at": datetime.now(timezone.utc).isoformat(),
+        "queue": copy.deepcopy(queue),
+        "refill_events": copy.deepcopy(
+            history.get("topics_refill_events") or []),
+    }
+
+
+def resolve_topics_queue(history):
+    """リポジトリの topics_queue.json と history スナップショットの
+    どちらが新しいかで正を決め、キューを返す。
+
+    - スナップショットの方が新しい（Actions内で補充済み）→ そちらを正とし、
+      ローカルの topics_queue.json にも書き戻す（pick_topic等が読むため）。
+    - ファイルの方が新しい／同時刻（Museが手動pushした）→ ファイルを正とし、
+      スナップショットをファイル内容で更新する。
+    手動変更時は approve_topics.py / research_topics.py が updated_at を
+    現在時刻に更新するため、手動pushが正しく優先される。
+    """
+    file_queue = load_topics_queue()
+    snap = history.get("topics_queue_snapshot") or {}
+    snap_queue = snap.get("queue") if isinstance(snap, dict) else None
+    if isinstance(snap_queue, dict) and snap_queue.get("topics"):
+        snap_ts = _queue_updated_at(snap_queue) or _parse_ts(
+            snap.get("updated_at"))
+        file_ts = _queue_updated_at(file_queue)
+        if snap_ts and (file_ts is None or snap_ts > file_ts):
+            log("企画キュー: historyスナップショットが新しいため復元します"
+                f"（{len(snap_queue['topics'])}本 / "
+                f"updated_at={snap_queue.get('updated_at')}）")
+            save_topics_queue(snap_queue)
+            _sync_topics_snapshot(history, snap_queue)
+            return snap_queue
+    if file_queue.get("topics"):
+        _sync_topics_snapshot(history, file_queue)
+    return file_queue
+
+
+def topics_remaining_counts(history, queue):
+    """(approved残数, pending残数)。使用済み（topics_used/done）は除く。"""
+    used = set(history.get("topics_used") or [])
+    used |= set(history.get("topics_done") or [])
+    approved = pending = 0
+    for t in queue.get("topics") or []:
+        if int(t.get("id") or 0) in used:
+            continue
+        if t.get("status") == "approved":
+            approved += 1
+        elif t.get("status") == "pending":
+            pending += 1
+    return approved, pending
+
+
+def should_refill_topics(history, queue, now=None):
+    """pendingリセット（入れ替え）すべきか (bool, 理由) を返す。
+
+    条件: approved残数 <= 10（ユーザー指示）。
+    ガード: 前回リセットから3日未満は再実行しない
+    （リセット直後はapprovedが増えるまで条件を満たし続けるため、
+      選定の猶予としてクールダウンを置く。pending上限ガードは
+      入れ替え方式では不要なので置かない）。
+    """
+    now = now or datetime.now(timezone.utc)
+    approved, pending = topics_remaining_counts(history, queue)
+    if approved > TOPICS_REFILL_THRESHOLD:
+        return False, f"approved残{approved}本（閾値{TOPICS_REFILL_THRESHOLD}超）"
+    events = history.get("topics_refill_events") or []
+    if events:
+        last = _parse_ts(events[-1].get("at"))
+        if last and (now - last).days < TOPICS_RESET_COOLDOWN_DAYS:
+            return False, (f"approved残{approved}本だが前回リセット"
+                           f"（{events[-1].get('at')}）から"
+                           f"{TOPICS_RESET_COOLDOWN_DAYS}日未満のため見送り")
+    return True, f"approved残{approved}本 / pending{pending}本を入れ替え"
+
+def maybe_refill_topics(history, queue=None, generate_fn=None):
+    """approved残数が閾値以下なら未選定pendingを全破棄し、新規企画100本に
+    入れ替える（ユーザー指示 2026-12-11 17:29訂正: 追加補充ではなくリセット）。
+
+    - approved（採用済み・未使用）と done（使用済み）は保持。
+      id/label は既存最大IDの次から連番継続（再採番しないため
+      history の topics_used/topics_done と衝突しない安全方式）。
+    - 破棄したpendingは topic_profile.selection_history に
+      action="rejected" で記録（重複回避リスト兼・好み学習材料）。
+    - 生成を先に行い、成功（50本以上）を確認してから旧pendingを消す。
+      生成失敗・不足時は旧pendingを残して中止（次回再試行）。
+    - 失敗しても例外を投げずログのみ（本処理を止めない）。
+    - リセットしたら history にイベントとスナップショットを記録する
+      （Museが検知して選定Space反映・ユーザー通知するため）。
+    戻り値: 追加本数（リセットなし/失敗は0）。
+    generate_fn(queue, history) -> 追加企画リスト（テスト用差し替え口）。
+    """
+    try:
+        if queue is None:
+            queue = resolve_topics_queue(history)
+        ok, reason = should_refill_topics(history, queue)
+        if not ok:
+            log(f"企画リセット: 不要（{reason}）")
+            return 0
+        approved_before, pending_before = topics_remaining_counts(
+            history, queue)
+        old_pending = [t for t in queue.get("topics") or []
+                       if t.get("status") == "pending"]
+        log(f"企画リセット: 開始（{reason}）新規100本を生成して"
+            f"未選定{len(old_pending)}本と入れ替えます")
+        if generate_fn is None:
+            api_key = os.environ.get("GEMINI_API_KEY")
+            if not api_key:
+                log("企画リセット: GEMINI_API_KEY未設定のためスキップ")
+                return 0
+            import research_topics
+            from google import genai
+            client = genai.Client(api_key=api_key)
+
+            def generate_fn(q, h):  # noqa: F811
+                return research_topics.generate_topics(
+                    q, h, client, log=log)
+        # 先に生成（旧pendingも重複回避対象になる）。成功確認後に破棄する。
+        new_topics = generate_fn(queue, history) or []
+        if len(new_topics) < TOPICS_RESET_MIN_GENERATED:
+            # 生成不足: 追加分を取り除き、旧pendingは残して中止
+            new_ids = {int(t.get("id") or 0) for t in new_topics}
+            queue["topics"] = [t for t in queue.get("topics") or []
+                               if int(t.get("id") or 0) not in new_ids]
+            log(f"企画リセット: 生成{len(new_topics)}本"
+                f"（{TOPICS_RESET_MIN_GENERATED}本未満）のため中止、"
+                "旧pendingを保持（次回再試行）")
+            return 0
+        old_ids = {int(t.get("id") or 0) for t in old_pending}
+        queue["topics"] = [t for t in queue.get("topics") or []
+                           if int(t.get("id") or 0) not in old_ids]
+        # 破棄分を「選ばれなかった企画」として好み学習に記録
+        try:
+            import topic_profile
+            used_ids = set(history.get("topics_used") or [])
+            used_ids |= set(history.get("topics_done") or [])
+            topic_profile.record_selection(
+                queue,
+                [t for t in old_pending
+                 if int(t.get("id") or 0) not in used_ids],
+                action="rejected", round_="auto_reset")
+        except Exception as e:  # noqa: BLE001 記録失敗でリセットは止めない
+            log(f"企画リセット: rejected記録をスキップ: {str(e)[:120]}")
+        queue["updated_at"] = datetime.now(timezone.utc).isoformat()
+        queue["source"] = "auto_reset"
+        save_topics_queue(queue)
+        approved_after, pending_after = topics_remaining_counts(
+            history, queue)
+        event = {
+            "at": datetime.now(timezone.utc).isoformat(),
+            "type": "reset",
+            "added": len(new_topics),
+            "discarded_pending": len(old_pending),
+            "approved_remaining_before": approved_before,
+            "approved_remaining_after": approved_after,
+            "pending_before": pending_before,
+            "pending_after": pending_after,
+            "first_id": new_topics[0].get("id"),
+            "last_id": new_topics[-1].get("id"),
+            "source": "auto_reset",
+        }
+        history.setdefault("topics_refill_events", []).append(event)
+        _sync_topics_snapshot(history, queue)
+        save_history(history)
+        log(f"企画リセット: 完了 未選定{len(old_pending)}本を破棄し"
+            f"新規{len(new_topics)}本に入れ替え"
+            f"（#{event['first_id']:03d}〜#{event['last_id']:03d} / "
+            f"approved残{approved_after}本 / pending{pending_after}本）")
+        return len(new_topics)
+    except Exception as e:  # noqa: BLE001 本処理を止めない
+        log(f"企画リセット: 失敗（本処理は続行）: {str(e)[:200]}")
+        return 0
 
 
 # ---------------------------------------------------------------- 棒人間エンジン
@@ -5678,6 +5893,15 @@ def main():
     se_files = make_se_files(workdir)
 
     history = load_history()
+    # 企画キュー: historyスナップショットとファイルの新しい方を正とし、
+    # approved残数が10本以下なら未選定pendingを破棄して新規100本に入れ替える
+    # （失敗しても本処理は止めない。結果はhistoryに記録される）
+    try:
+        _queue = resolve_topics_queue(history)
+        maybe_refill_topics(history, queue=_queue)
+        save_history(history)
+    except Exception as e:  # noqa: BLE001
+        log(f"企画キュー解決/リセットをスキップ（続行）: {str(e)[:160]}")
     past_themes = [v.get("theme", "") for v in history.get("videos", [])]
     log(f"過去テーマ数: {len(past_themes)}")
 

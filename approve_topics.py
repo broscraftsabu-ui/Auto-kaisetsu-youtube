@@ -98,6 +98,10 @@ def main(argv):
         action = {"approved": "approved", "pending": "unapproved",
                   "done": "done"}[status]
         topic_profile.record_selection(queue, changed, action=action)
+    if changed:
+        # 手動変更が history スナップショットより優先されるよう更新時刻を刻む
+        from datetime import datetime, timezone
+        queue["updated_at"] = datetime.now(timezone.utc).isoformat()
     with open(QUEUE_PATH, "w", encoding="utf-8") as f:
         json.dump(queue, f, ensure_ascii=False, indent=2)
     for t in changed:
