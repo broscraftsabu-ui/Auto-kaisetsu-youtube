@@ -7050,10 +7050,12 @@ def _story_headline(sc, box, label, text, color, accent, max_size=72,
     lines = [tokens]
     while size > 34 and _story_line_w(sc, tokens, size) > x1 - x0:
         size -= 3
-    if _story_line_w(sc, tokens, size) > x1 - x0:
+    # 1行に収めるため大きく縮む場合は、助詞の後で2行に組んで
+    # 文字サイズを保つ（スマホ視認性優先、単語は割らない）
+    if size < max_size * 0.78:
         best = None
         for i in range(1, len(tokens)):
-            if tokens[i - 1][1] != "part":
+            if tokens[i - 1][1] not in ("part", "num"):
                 continue
             a, b = tokens[:i], tokens[i:]
             wa = _story_line_w(sc, a, max_size)
@@ -7126,10 +7128,10 @@ _STORY_POSES = {
               "kr": (0.22, -0.04), "fr": (0.42, 0.02)},
     "sit": {"head": (0.10, -0.62), "neck": (0.04, -0.48),
             "hip": (0, -0.16),
-            "el": (-0.16, -0.34), "hl": (-0.10, -0.14),
-            "er": (0.22, -0.34), "hr": (0.28, -0.16),
-            "kl": (0.26, -0.14), "fl": (0.30, 0.0),
-            "kr": (-0.20, -0.10), "fr": (-0.30, 0.0)},
+            "el": (-0.26, -0.38), "hl": (-0.38, -0.20),
+            "er": (0.28, -0.38), "hr": (0.40, -0.22),
+            "kl": (0.32, -0.17), "fl": (0.38, 0.0),
+            "kr": (-0.26, -0.07), "fr": (-0.42, 0.0)},
     "crouch": {"head": (0.05, -0.52), "neck": (0.02, -0.40),
                "hip": (0, -0.20),
                "el": (-0.30, -0.42), "hl": (-0.10, -0.60),
@@ -7271,7 +7273,7 @@ def _render_story_thumbnail(data, pattern):
             data, "なぜ4日目に88%が消えるのか？")
         _story_headline(sc, (72, 36, 1208, 210),
                         "EXPERIMENT 01 // HABIT DROPOFF",
-                        headline, ink, red, max_size=74)
+                        headline, ink, red, max_size=85)
         x0, x1, y_top, y_base = 210, 900, 286, 592
         vals = [100, 92, 76, 12]
         xs = [290 + i * 186 for i in range(4)]
@@ -7331,7 +7333,7 @@ def _render_story_thumbnail(data, pattern):
         headline = _story_headline_text(data, "3日坊主を100回やった結果…")
         _story_headline(sc, (72, 36, 800, 210),
                         "LONG-TERM DATA // SCALE", headline, ink, blue,
-                        max_size=74)
+                        max_size=85)
         ground = 652
         sc.line([(90, ground), (1036, ground)], (160, 168, 182), 3)
         # 左: 極小の3日バー＋座り込むシルエット
@@ -7342,7 +7344,7 @@ def _render_story_thumbnail(data, pattern):
         _story_stick(sc, 440, ground, 158, "sit", color=(120, 132, 150))
         # 右: シャープな建築的グラフ柱（濃いロイヤルブルーのグラデーション
         # ＋上端のみ明るく＋内部の水平目盛り）
-        tx0, tx1, ty = 824, 1024, 262
+        tx0, tx1, ty = 808, 1040, 262
         from PIL import Image as _Img, ImageDraw as _ID
         grad = _Img.new("RGB", (1, 256))
         for i in range(256):
@@ -7366,7 +7368,7 @@ def _render_story_thumbnail(data, pattern):
             sc.line([(tx0 + 16, yy), (tx1 - 16, yy)],
                     (255, 255, 255, 64), 2.5)
             yy += 58
-        sc.text((tx0 + tx1) / 2, ty + 96, "300日", 72,
+        sc.text((tx0 + tx1) / 2, ty + 100, "300日", 65,
                 (255, 255, 255), weight="serifblack", align="center")
         _story_stick(sc, (tx0 + tx1) / 2, ty, 112, "stand", color=ink)
         # 対比矢印は文字を貫通しない放物線（文字の下を通す）
@@ -7398,10 +7400,10 @@ def _render_story_thumbnail(data, pattern):
         right_word = re.sub(r"^[ABＡＢ][：:]\s*", "", right_word)
         _story_headline(sc, (64, 36, 600, 180),
                         "OVERLOAD // 10 TASKS", left_word, ink, red,
-                        max_size=60)
+                        max_size=69)
         _story_headline(sc, (704, 36, 1240, 180),
                         "FOCUS // 3 TASKS", right_word, ink, blue,
-                        max_size=60)
+                        max_size=69)
         ground = 660
         # 左: 頭を抱えてうずくまるシルエットの上に、傾いたプレートの山
         _story_stick(sc, 322, ground + 8, 212, "crouch", color=ink)
@@ -7439,7 +7441,7 @@ def _render_story_thumbnail(data, pattern):
         headline = _story_headline_text(data, "100人中、続くのは何人？")
         _story_headline(sc, (72, 36, 1208, 190),
                         "DISTRIBUTION // 100 PEOPLE", headline, ink, blue,
-                        max_size=74)
+                        max_size=85)
         top_n = 9
         if token and "%" in token:
             m = _THUMB_NUMBER_RE.search(token)
@@ -7463,8 +7465,8 @@ def _render_story_thumbnail(data, pattern):
                                  color=(196, 202, 212), width_ratio=0.085)
         # 引き出し線＋注釈（右下セーフゾーンを避けた上部配置）
         last_top_x = gx0 + (min(top_n, cols) - 1) * dx
-        sc.line([(last_top_x + 26, gy0 - 6), (912, 300)], blue, 3)
-        sc.circle(last_top_x + 22, gy0 - 8, 6, fill=blue)
+        sc.line([(last_top_x + 24, gy0 - 14), (918, 292)], blue, 3)
+        sc.circle(last_top_x + 20, gy0 - 16, 6, fill=blue)
         sc.text(928, 238, f"上位{top_n}%", 68, blue,
                 weight="serifblack")
         sc.text(930, 322, f"100人中{top_n}人", 38, gray,
@@ -7476,7 +7478,7 @@ def _render_story_thumbnail(data, pattern):
     headline = _story_headline_text(data, "スマホが脳を吸い取る仕組み")
     _story_headline(sc, (72, 36, 1208, 190),
                     "COGNITIVE LOAD // SYSTEM", headline,
-                    (248, 250, 252), _ST_DARK_RED, max_size=74)
+                    (248, 250, 252), _ST_DARK_RED, max_size=85)
     hx, hy, hr = 306, 442, 172
     sc.glow(hx, hy - 30, 200, _ST_DARK_RED, alpha=40)
     # 頭部シルエット（顔パーツなし）＋精巧な脳シルエット
@@ -7486,7 +7488,7 @@ def _render_story_thumbnail(data, pattern):
                  stroke=(190, 200, 216), fill=(16, 26, 44),
                  gyri=(110, 126, 150))
     # 脳バッテリー残量3%（計測UIとして下部にクリーン配置）
-    bx0, by0, bx1, by1 = hx - 118, hy + 92, hx + 62, hy + 132
+    bx0, by0, bx1, by1 = hx - 118, hy + 80, hx + 62, hy + 120
     sc.rrect([bx0, by0, bx1, by1], 4, outline=(148, 163, 184), width=3)
     sc.rrect([bx1 + 5, by0 + 10, bx1 + 19, by1 - 10], 3,
              fill=(148, 163, 184))
