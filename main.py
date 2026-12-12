@@ -4434,6 +4434,8 @@ def scene_composition(scene, index):
         return "prescription"
     if vtype == "ab_comparison":
         return "split"
+    if infer_prop_act(scene) and dtype in ("scene", "text", ""):
+        return "prop_act"
     if vtype == "crowd_sim":
         return "crowd"
     if vtype in _DATA_VISUALS or dtype in _DATA_DIAGRAMS:
@@ -4589,7 +4591,7 @@ def _comp_split(img, draw, scene, index, t):
 # ---------------------------------------------------------------- 4レイアウト
 # 統一アートディレクション（2026-12-12）: 構図は4型に再整理し、
 # 配分・ローテーションで単調さを避ける。
-COMPOSITIONS = ["data_hero", "crowd", "closeup", "split"]
+COMPOSITIONS = ["data_hero", "crowd", "closeup", "split", "prop_act"]
 _COMP_SEQUENCE = ["data_hero", "closeup", "closeup", "data_hero"]
 _DATA_VISUALS = ("crowd_sim", "dynamic_chart", "camera_pan",
                  "animated_chart", "isometric_3d", "cross_section",
@@ -4617,7 +4619,7 @@ def _eligible_compositions(scene):
 
 def _is_dark_block(rep, comp):
     """強調・シリアス場面のみダークネイビー反転にする判定。"""
-    if comp in ("split", "crowd", "prescription"):
+    if comp in ("split", "crowd", "prescription", "prop_act"):
         return False
     emotion = infer_emotion(rep)
     text = " ".join(str(rep.get(k) or "") for k in
@@ -4636,7 +4638,10 @@ def _assign_block_compositions(blocks):
     recent = []
     prev_dark = False
     closeup_count = 0
-    for block in blocks:
+    last_prop_block = -10
+    prop_count = 0
+    recent_prop_kinds = []
+    for block_i, block in enumerate(blocks):
         rep = next((sc for sc in block
                     if str(sc.get("visual_type") or "").lower()
                     in _BLOCK_MAIN_VISUALS), block[0])
@@ -4655,6 +4660,29 @@ def _assign_block_compositions(blocks):
                     break
             if comp is None:
                 comp = eligible[0]
+        # 小道具シーン: セリフに具体物が出るブロックは中央演技に差し替え、
+        # グラフ/VS/線路/群衆の4パターン偏りを崩す。ただし単位付き
+        # グラフの核心ブロック（第2/第5）と処方箋はデータ表示を優先。
+        # 連続させず2ブロック以上空ける。
+        prop_kind = None
+        for sc in block:
+            prop_kind = infer_prop_act(sc)
+            if prop_kind:
+                break
+        _rep_vtype = str(rep.get("visual_type") or "").lower()
+        _chart_core = bool(rep.get("chart_values")) and \
+            int(rep.get("section", 0) or 0) in (1, 4)
+        if (prop_kind and comp != "prescription" and not _chart_core
+                and block_i >= 1 and prop_count < 6
+                and block_i - last_prop_block >= 3
+                and prop_kind not in recent_prop_kinds[-2:]
+                and not rep.get("brand")):
+            comp = "prop_act"
+            last_prop_block = block_i
+            prop_count += 1
+            recent_prop_kinds.append(prop_kind)
+            for sc in block:
+                sc["_prop_act"] = prop_kind
         dark = _is_dark_block(rep, comp) and not prev_dark
         prev_dark = dark
         # クローズアップの描き分けをブロック単位で固定する
@@ -5011,6 +5039,274 @@ def _comp_statement(img, draw, scene, index, t):
                     speaking=(infer_speaker(scene, index) == "hack"))
 
 
+
+# ---------------------------------------------------------------- 小道具シーン
+# セリフに具体的なモノが出る場面は、グラフの端に棒立ちさせず
+# 画面中央でダラけ君が演じる専用イラストにする（2026-12-12）。
+_PROP_ACT_KEYWORDS = [
+    ("pizza", ["ピザ"]),
+    ("cookie", ["クッキー", "お菓子", "ケーキ", "甘いもの", "スナック菓子"]),
+    ("futon", ["布団", "ベッド", "寝落ち", "二度寝", "寝る前"]),
+    ("desk", ["机に突っ伏", "頭を抱え", "うなだれ", "机に伏"]),
+    ("alarm", ["目覚まし", "アラーム", "朝起き", "起きられ"]),
+    ("smartphone", ["スマホ", "スマートフォン", "通知", "SNS",
+                    "スクロール", "画面を見"]),
+    ("book", ["本を開", "読書", "参考書", "教科書", "ページを開",
+              "本を読"]),
+    ("exercise", ["筋トレを", "筋トレも", "腕立て", "スクワット",
+                  "ダンベル"]),
+    ("coffee", ["コーヒー", "カフェイン"]),
+    ("write", ["ノートに", "メモを", "手帳", "書き出す", "書き殴"]),
+]
+
+
+def infer_prop_act(scene):
+    """セリフ・画面テキストから小道具シーンの種類を推定する。"""
+    # セリフ本文を優先し、要点テキストは補助に回す（本文と無関係な
+    # 小道具が出る誤検出を防ぐ）
+    main_text = " ".join(str(scene.get(k) or "") for k in
+                         ("display_text", "heading", "statement",
+                          "inner_text", "surface_text", "emphasis"))
+    sub_text = " ".join([str(v) for v in (scene.get("points") or [])]
+                        + [str(v) for v in (scene.get("items") or [])])
+    for text in (main_text, sub_text):
+        for kind, words in _PROP_ACT_KEYWORDS:
+            if any(w in text for w in words):
+                return kind
+    return None
+
+
+def _draw_prop_object(draw, kind, cx, ground, t):
+    """小道具そのものをシルエット＋統一パレットで大きく描く。
+
+    cx はダラけ君の中心、ground は地面。キャラより先/後に描くかは
+    呼び出し側で調整する（布団だけキャラの上にかぶせる）。
+    """
+    navy = (15, 23, 42)
+    blue = (37, 99, 235)
+    coral = (239, 68, 68)
+    pale_blue = (191, 219, 254)
+    pale_coral = (254, 202, 202)
+    bob = math.sin(t * 2.2) * 6
+    if kind == "smartphone":
+        x0, y0, x1, y1 = cx + 150, ground - 430 + bob, cx + 330, ground - 90
+        draw.rounded_rectangle([x0, y0, x1, y1], radius=28, fill=navy)
+        draw.rounded_rectangle([x0 + 14, y0 + 18, x1 - 14, y1 - 44],
+                               radius=16, fill=(239, 246, 255))
+        for i in range(3):
+            yy = y0 + 70 + i * 74
+            draw.rounded_rectangle([x0 + 34, yy, x1 - 34, yy + 42],
+                                   radius=12, fill=pale_blue)
+        draw.ellipse([cx + 222, y1 - 34, cx + 258, y1 - 8],
+                     fill=(148, 163, 184))
+        # 通知バッジ
+        draw.ellipse([x1 - 42, y0 - 24, x1 + 26, y0 + 44], fill=coral)
+        draw_label(draw, (x1 - 24, y0 - 14), "3", 44, (255, 255, 255),
+                   weight="num", kind="label")
+    elif kind == "alarm":
+        ccx, ccy, r = cx + 300, ground - 300 + bob, 165
+        for sx in (-1, 1):
+            draw.ellipse([ccx + sx * r * 0.72 - 52, ccy - r - 58,
+                          ccx + sx * r * 0.72 + 52, ccy - r + 30],
+                         fill=coral)
+        draw.ellipse([ccx - r, ccy - r, ccx + r, ccy + r], fill=(255, 255, 255),
+                     outline=navy, width=16)
+        for k in range(12):
+            ang = k * math.pi / 6
+            draw.line([ccx + (r - 34) * math.cos(ang),
+                       ccy + (r - 34) * math.sin(ang),
+                       ccx + (r - 12) * math.cos(ang),
+                       ccy + (r - 12) * math.sin(ang)], fill=navy, width=8)
+        draw.line([ccx, ccy, ccx, ccy - r * 0.62], fill=navy, width=16)
+        draw.line([ccx, ccy, ccx + r * 0.45, ccy + r * 0.30], fill=coral,
+                   width=16)
+        for sx in (-1, 1):
+            draw.line([ccx + sx * r * 0.55, ccy + r * 0.85,
+                       ccx + sx * r * 0.85, ground], fill=navy, width=16)
+    elif kind == "pizza":
+        px, py = cx + 285, ground - 330 + bob
+        draw.polygon([(px - 210, py - 150), (px + 210, py - 150),
+                      (px, py + 230)], fill=(254, 240, 138),
+                     outline=navy, width=10)
+        draw.arc([px - 210, py - 215, px + 210, py - 65], start=180,
+                 end=360, fill=(217, 119, 6), width=42)
+        for dx, dy in ((-95, -80), (80, -95), (-25, 30), (45, 95),
+                       (-70, 80)):
+            draw.ellipse([px + dx - 34, py + dy - 34, px + dx + 34,
+                          py + dy + 34], fill=coral)
+    elif kind == "cookie":
+        px, py, r = cx + 285, ground - 320 + bob, 175
+        draw.ellipse([px - r, py - r, px + r, py + r], fill=(254, 215, 170),
+                     outline=navy, width=10)
+        for dx, dy in ((-80, -60), (55, -95), (95, 35), (-35, 75),
+                       (-105, 45), (20, -5)):
+            draw.ellipse([px + dx - 24, py + dy - 24, px + dx + 24,
+                          py + dy + 24], fill=navy)
+        # かじり跡
+        draw.ellipse([px + r - 70, py - r - 30, px + r + 70, py - r + 110],
+                     fill=BG_TOP)
+    elif kind == "book":
+        bx, by = cx + 40, ground - 360 + bob
+        draw.polygon([(bx, by), (bx + 230, by - 42), (bx + 230, by + 250),
+                      (bx, by + 292)], fill=(255, 255, 255), outline=navy,
+                     width=10)
+        draw.polygon([(bx + 460, by), (bx + 230, by - 42),
+                      (bx + 230, by + 250), (bx + 460, by + 292)],
+                     fill=(239, 246, 255), outline=navy, width=10)
+        draw.line([bx + 230, by - 42, bx + 230, by + 250], fill=navy,
+                   width=8)
+        for i in range(4):
+            yy = by + 45 + i * 52
+            draw.line([bx + 36, yy, bx + 195, yy - 22], fill=(148, 163, 184),
+                       width=9)
+            draw.line([bx + 268, yy - 22, bx + 425, yy], fill=(148, 163, 184),
+                       width=9)
+    elif kind == "exercise":
+        for sx, xx in ((-1, cx - 300), (1, cx + 300)):
+            yy = ground - 330 + bob
+            draw.line([xx - 90, yy, xx + 90, yy], fill=navy, width=22)
+            for dx in (-78, -42, 42, 78):
+                draw.rounded_rectangle([xx + dx - 20, yy - 78,
+                                        xx + dx + 20, yy + 78],
+                                       radius=12, fill=blue if dx < 0 else coral)
+    elif kind == "coffee":
+        px, py = cx + 275, ground - 330 + bob
+        draw.polygon([(px - 120, py - 110), (px + 120, py - 110),
+                      (px + 88, py + 150), (px - 88, py + 150)],
+                     fill=(255, 255, 255), outline=navy, width=12)
+        draw.rectangle([px - 120, py - 45, px + 120, py + 35], fill=blue)
+        draw.arc([px + 95, py - 80, px + 215, py + 80], start=270, end=90,
+                 fill=navy, width=18)
+        for dx in (-45, 35):
+            pts = [(px + dx + 18 * math.sin((t * 2 + i * 0.7)),
+                    py - 150 - i * 42) for i in range(4)]
+            draw.line(pts, fill=(148, 163, 184), width=10)
+    elif kind == "write":
+        bx, by = cx + 60, ground - 390 + bob
+        draw.rounded_rectangle([bx, by, bx + 380, by + 470], radius=18,
+                               fill=(255, 255, 255), outline=navy, width=10)
+        for i in range(5):
+            yy = by + 70 + i * 72
+            draw.line([bx + 42, yy, bx + 335, yy], fill=pale_blue, width=12)
+        draw.line([bx + 300, by + 330, bx + 440, by + 150], fill=coral,
+                  width=26)
+        draw.polygon([(bx + 440, by + 150), (bx + 405, by + 205),
+                      (bx + 465, by + 195)], fill=navy)
+    elif kind in ("futon", "desk"):
+        pass  # キャラ描画後にかぶせる（_draw_prop_overlay）
+    # 地面ライン
+    draw.line([cx - 430, ground + 6, cx + 560, ground + 6],
+              fill=(203, 213, 225), width=8)
+
+
+def _draw_prop_overlay(draw, kind, cx, ground, t):
+    """布団・机などキャラにかぶせる小道具。"""
+    navy = (15, 23, 42)
+    if kind == "futon":
+        # ベッド＋枕＋布団（下半身にかぶせて潜り込み感を出す）
+        draw.rounded_rectangle([cx - 430, ground - 190, cx + 470, ground],
+                               radius=26, fill=(191, 219, 254),
+                               outline=navy, width=10)
+        draw.rounded_rectangle([cx - 430, ground - 300, cx - 130,
+                                ground - 165], radius=30,
+                               fill=(255, 255, 255), outline=navy, width=10)
+        draw.rounded_rectangle([cx - 150, ground - 265, cx + 470,
+                                ground - 40], radius=42,
+                               fill=(37, 99, 235), outline=navy, width=10)
+        for i in range(3):
+            yy = ground - 205 + i * 52
+            draw.line([cx - 105, yy, cx + 425, yy], fill=(147, 197, 253),
+                       width=10)
+        # Zzz
+        for i, (dx, dy, sz) in enumerate(((150, -520, 54), (225, -600, 72),
+                                          (320, -700, 94))):
+            draw_label(draw, (cx + dx, ground + dy + math.sin(t * 2 + i) * 8),
+                       "Z", sz, (100, 116, 139), weight="num", kind="label")
+    elif kind == "desk":
+        # 机＋突っ伏し（机を体の前に置く）
+        draw.rounded_rectangle([cx - 60, ground - 300, cx + 560,
+                                ground - 245], radius=14,
+                               fill=(255, 255, 255), outline=navy, width=10)
+        for xx in (cx + 10, cx + 480):
+            draw.line([xx, ground - 245, xx, ground], fill=navy, width=18)
+        draw.rounded_rectangle([cx + 120, ground - 390, cx + 360,
+                                ground - 300], radius=12,
+                               fill=(239, 246, 255), outline=navy, width=8)
+        for i in range(3):
+            yy = ground - 362 + i * 24
+            draw.line([cx + 145, yy, cx + 335, yy], fill=(148, 163, 184),
+                       width=7)
+
+
+_PROP_ACT_ACTION = {
+    "smartphone": ("phone", "tired"), "futon": ("tired", "tired"),
+    "pizza": ("surprise", "happy"), "cookie": ("surprise", "happy"),
+    "book": ("read", "normal"), "desk": ("tired", "tired"),
+    "alarm": ("surprise", "surprise"), "exercise": ("celebrate", "happy"),
+    "coffee": ("idle", "normal"), "write": ("write", "think"),
+}
+
+
+def _comp_prop_act(img, draw, scene, index, t):
+    """小道具シーン: 中央でダラけ君が具体物を演じ、博士は右で解説。"""
+    kind = scene.get("_prop_act") or infer_prop_act(scene) or "smartphone"
+    speaker = infer_speaker(scene, index)
+    emotion = infer_emotion(scene)
+    action, face = _PROP_ACT_ACTION.get(kind, ("idle", "normal"))
+    if emotion in ("sad", "angry") and action == "celebrate":
+        action, face = "tired", "tired"
+    cx, ground = 700, 848
+    # 背後の薄い円で主役を立てる（幾何学装飾ではなくスポット代わり）
+    draw.ellipse([cx - 430, 215, cx + 560, 860],
+                 fill=_blend(BG_TOP, (219, 234, 254), 0.55))
+    if kind not in ("futon", "desk"):
+        _draw_prop_object(draw, kind, cx, ground, t)
+    else:
+        draw.line([cx - 430, ground + 6, cx + 560, ground + 6],
+                  fill=(203, 213, 225), width=8)
+    # ダラけ君は左〜中央で大きく演じる。布団では横たわり気味に低く。
+    d_h = 500 if kind == "futon" else 575
+    d_cx = cx - 40 if kind == "futon" else cx
+    draw_stick_anim(draw, d_cx, ground, d_h, action, t, flip=1,
+                    face=face, character="dara",
+                    speaking=(speaker == "darake"))
+    if kind in ("futon", "desk"):
+        _draw_prop_overlay(draw, kind, cx, ground, t)
+    # ハック博士は右端で小さく解説（左右固定を維持）
+    draw_stick_anim(draw, WIDTH - 205, 848, 330, "point", t, flip=-1,
+                    face="normal", character="hack",
+                    speaking=(speaker == "hack"))
+    # 要点1つだけ右上にマーカー付きで（文字量を絞って絵を主役に）
+    pts = _layout_points(scene, limit=1)
+    if pts and (pts[0] in str(scene.get("display_text") or "")
+                or pts[0] in str(scene.get("inner_text") or "")
+                or pts[0] in str(scene.get("surface_text") or "")
+                or pts[0] == str(scene.get("heading") or "")):
+        pts = []
+    if pts:
+        alpha = _elem_alpha(scene, 0, 2)
+        if alpha > 0:
+            font, lines, size = fit_text(draw, pts[0], 560, 2, 64,
+                                         POINT_MIN_SIZE, "heading")
+            y = 250
+            for line in lines:
+                w = tracked_text_w(draw, line, font, size)
+                x = WIDTH - 330 - w / 2
+                draw_marker(draw, x, y, w, size, kind="blue", alpha=alpha)
+                bbox = draw.textbbox((0, 0), line, font=font)
+                draw_tracked_text(draw, (x - bbox[0], y - bbox[1]), line,
+                                  font, size, _fade_color(INK, alpha))
+                _record_text_ink((x, y, x + w, y + size), size, "point",
+                                 line)
+                y += int(size * 1.3)
+    if speaker == "hack":
+        _speaker_bubble(draw, scene, index, t,
+                        (WIDTH - 760, 430, WIDTH - 110, 520),
+                        WIDTH - 205, 560)
+    elif speaker == "darake":
+        _speaker_bubble(draw, scene, index, t, (150, 300, 790, 390),
+                        d_cx, ground - d_h * 1.05)
+
 def _comp_variety(img, draw, scene, index, t, duration, workdir, theme,
                   comp):
     """4レイアウトのうち data_hero / crowd / closeup を描く。
@@ -5024,7 +5320,10 @@ def _comp_variety(img, draw, scene, index, t, duration, workdir, theme,
     """
     speaker = infer_speaker(scene, index)
 
-    if comp == "crowd":
+    if comp == "prop_act":
+        _comp_prop_act(img, draw, scene, index, t)
+        draw = _redraw(img)
+    elif comp == "crowd":
         # 群衆主役: 左右キャラは置かず、群衆と巨大％を全幅で見せる
         _draw_visual_content(img, draw, scene, index, t, duration,
                              workdir, theme, (110, 215, WIDTH - 110, 845))
@@ -5853,6 +6152,14 @@ SECTION_PROMPT = """あなたはYouTube「2人掛け合いエンタメ解説」�
   「実はそこが脳の罠なんだよ」「面白いデータがあるんだ」のように
   先生らしく優しく分かりやすく噛み砕く。
 - 配分は目安ダラけ君4 : ハック博士6。同じ話者を4シーン以上続けないこと。
+- 「博士1セリフ→ダラけ君1セリフ」の機械的な交互に
+しないこと。博士が2〜3ターン連続で畳み掛けて解説し、その合間に
+ダラけ君が短い相槌・ツッコミ（「えっ、ちょっと待って！」
+「じゃあ〇〇はどうなるんですか？」「うわ、それ俺だ…」等、
+原則25文字以内）をテンポよく挟む自然なリズムにすること。
+ダラけ君が長々と解説したり、博士とダラけ君が同じ長さのセリフを
+交互に言い合う形は禁止。解説の主導権は博士、感情と疑問は
+ダラけ君が担うこと。
 - 一人称固定: ダラけ君は「俺」、ハック博士は「私」。一人称を混ぜないこと
   （ダラけ君が「私」と言ったり、ハック博士が「俺」と言ったりしない）。
 - 【定型フレーズ禁止】「個人的には〜」「正直、私は〜」「正直、私も〜」
@@ -6674,6 +6981,27 @@ def script_quality_problems(scenes, section_idx=None):
                 problems.append(
                     f"scene{i}: 画面の数値{_v}{_u}がセリフと矛盾")
                 break
+    # 会話テンポ: 機械的な1問1答と連続ターン暴走、ダラけ君長台詞を検出
+    _speakers = [str(sc.get('speaker') or '') for sc in scenes
+                 if str(sc.get('speaker') or '') in ('darake', 'hack')]
+    if len(_speakers) >= 8:
+        _alt = sum(1 for a, b in zip(_speakers, _speakers[1:]) if a != b)
+        _alt_rate = _alt / max(len(_speakers) - 1, 1)
+        if _alt_rate > 0.9:
+            problems.append(
+                f'会話テンポ: 交互率{_alt_rate:.0%}で機械的な1問1答に'
+                'なっている（博士2〜3連続＋短い相槌にすること）')
+        _run_sp, _run_len = None, 0
+        for _sp in _speakers:
+            _run_len = _run_len + 1 if _sp == _run_sp else 1
+            _run_sp = _sp
+            if (_sp == 'hack' and _run_len > 3) or (_sp == 'darake' and _run_len > 2):
+                problems.append(f'会話テンポ: {_sp}が{_run_len}ターン連続している')
+                break
+    _dara_lens = [len(str(sc.get('display_text') or '')) for sc in scenes
+                  if str(sc.get('speaker') or '') == 'darake']
+    if _dara_lens and sum(1 for n in _dara_lens if n > 45) > max(1, len(_dara_lens) // 3):
+        problems.append('会話テンポ: ダラけ君の長台詞が多い（相槌・ツッコミは原則25文字以内）')
     # グラフ単位・指標名の必須化（出典のない曖昧な数字を弾く）
     for i, sc in enumerate(scenes):
         vt = str(sc.get("visual_type") or "").lower()
@@ -7810,6 +8138,65 @@ def make_se_files(workdir):
              "-map", "[a]", "-ar", "48000", prescription],
             label="SE prescription 生成")
     out["prescription"] = prescription
+
+    # カウントアップ中のカタカタ（短いクリックを等間隔に並べる）
+    count_tick = os.path.join(workdir, "se_count_tick.wav")
+    cmd = ["ffmpeg", "-y"]
+    for _ in range(10):
+        cmd += ["-f", "lavfi", "-i",
+                "sine=frequency=2093.00:duration=0.035"]
+    parts, labels = [], []
+    for i in range(10):
+        parts.append(f"[{i}:a]volume='0.55*exp(-60*t)':eval=frame,"
+                     f"adelay={i * 190}[t{i}]")
+        labels.append(f"[t{i}]")
+    filt = ";".join(parts) + ";" + "".join(labels) + \
+        "amix=inputs=10:duration=longest:normalize=0," \
+        "apad=whole_dur=2.0[a]"
+    cmd += ["-filter_complex", filt, "-map", "[a]", "-ar", "48000",
+            count_tick]
+    run_cmd(cmd, label="SE count_tick 生成")
+    out["count_tick"] = count_tick
+
+    # カウント到達時のドン！（低音＋倍音の減衰）
+    count_done = os.path.join(workdir, "se_count_done.wav")
+    run_cmd(["ffmpeg", "-y",
+             "-f", "lavfi", "-i", "sine=frequency=98:duration=0.6",
+             "-f", "lavfi", "-i", "sine=frequency=196:duration=0.6",
+             "-f", "lavfi", "-i", "sine=frequency=392:duration=0.45",
+             "-filter_complex",
+             "[0:a]volume='1.0*exp(-6*t)':eval=frame[a0];"
+             "[1:a]volume='0.55*exp(-8*t)':eval=frame[a1];"
+             "[2:a]volume='0.30*exp(-10*t)':eval=frame[a2];"
+             "[a0][a1][a2]amix=inputs=3:duration=longest:normalize=0[a]",
+             "-map", "[a]", "-ar", "48000", count_done],
+            label="SE count_done 生成")
+    out["count_done"] = count_done
+
+    # 棒グラフが伸びきった瞬間のポン！
+    chart_pop = os.path.join(workdir, "se_chart_pop.wav")
+    run_cmd(["ffmpeg", "-y", "-f", "lavfi",
+             "-i", "aevalsrc=sin(2*PI*(620*t-900*t*t)):d=0.22:s=48000",
+             "-filter_complex",
+             "[0:a]volume='0.7*exp(-14*t)':eval=frame[a]",
+             "-map", "[a]", "-ar", "48000", chart_pop],
+            label="SE chart_pop 生成")
+    out["chart_pop"] = chart_pop
+
+    # 挫折・失敗のガーン！（下降する不協和音）
+    fail_se = os.path.join(workdir, "se_fail.wav")
+    run_cmd(["ffmpeg", "-y",
+             "-f", "lavfi",
+             "-i", "aevalsrc=sin(2*PI*(392*t-260*t*t)):d=0.7:s=48000",
+             "-f", "lavfi",
+             "-i", "aevalsrc=sin(2*PI*(370*t-245*t*t)):d=0.7:s=48000",
+             "-filter_complex",
+             "[0:a]volume='0.42*exp(-3.5*t)':eval=frame[a0];"
+             "[1:a]volume='0.42*exp(-3.5*t)':eval=frame[a1];"
+             "[a0][a1]amix=inputs=2:duration=longest:normalize=0[a]",
+             "-map", "[a]", "-ar", "48000", fail_se],
+            label="SE fail 生成")
+    out["fail"] = fail_se
     return out
 
 def make_segment(slide_png, audio_mp3, out_path, se_path=None):
@@ -8004,18 +8391,25 @@ def render_scene_frame(base_img, scene, index, total, section_title, t,
     return img
 
 
-def _camera_transform(img, zoom, focus_x=0.5, focus_y=0.48):
-    """ズーム＋フォーカス寄せのカメラワーク（切り出し→拡大）。
+def _camera_transform(img, zoom, focus_x=0.5, focus_y=0.48,
+                      shake=(0, 0)):
+    """ズーム＋フォーカス寄せ＋シェイクのカメラワーク（切り出し→拡大）。
 
     見出し・字幕は変換後に描くため、文字は切れず鮮明なまま。
+    パンチズーム用に上限は1.28倍。シェイクは切り出し中心を
+    数pxずらすだけなので画面端に空白は出ない。
     """
     from PIL import Image
-    zoom = max(1.0, min(1.15, float(zoom)))
-    if zoom <= 1.001:
+    zoom = max(1.0, min(1.28, float(zoom)))
+    if zoom <= 1.001 and not any(shake):
         return img
+    if zoom <= 1.001:
+        zoom = 1.02  # シェイク用の切り出し余白
     cw, ch = int(WIDTH / zoom), int(HEIGHT / zoom)
-    cx = max(cw / 2, min(WIDTH - cw / 2, focus_x * WIDTH))
-    cy = max(ch / 2, min(HEIGHT - ch / 2, focus_y * HEIGHT))
+    cx = max(cw / 2, min(WIDTH - cw / 2,
+                         focus_x * WIDTH + shake[0]))
+    cy = max(ch / 2, min(HEIGHT - ch / 2,
+                         focus_y * HEIGHT + shake[1]))
     box = (int(cx - cw / 2), int(cy - ch / 2),
            int(cx - cw / 2) + cw, int(cy - ch / 2) + ch)
     return img.crop(box).resize((WIDTH, HEIGHT), Image.BICUBIC)
@@ -8023,7 +8417,7 @@ def _camera_transform(img, zoom, focus_x=0.5, focus_y=0.48):
 
 def _pipe_frames_to_ffmpeg(frame_iter, n_frames, audio_path, se_path,
                            total_dur, out_path, label, ken_burns=0,
-                           se_volume=0.55, pad_dur=None):
+                           se_volume=0.55, pad_dur=None, se_events=None):
     """フレーム列（RGBA）を ffmpeg へパイプして音声付きセグメントにする。"""
     cmd = ["ffmpeg", "-y", "-f", "rawvideo", "-pix_fmt", "rgba",
            "-s", f"{WIDTH}x{HEIGHT}", "-r", str(ANIM_FPS), "-i", "-",
@@ -8044,12 +8438,31 @@ def _pipe_frames_to_ffmpeg(frame_iter, n_frames, audio_path, se_path,
     else:
         vchain = "[0:v]fps=24,format=yuv420p,settb=AVTB[v];"
     pad = SCENE_PAD if pad_dur is None else pad_dur
-    if se_path:
-        cmd += ["-i", se_path]
-        filt = (vchain +
-                f"[1:a]apad=pad_dur={pad}[n];"
-                f"[2:a]volume={se_volume}[se];"
-                "[n][se]amix=inputs=2:duration=first:dropout_transition=0[a]")
+    # タイミング指定SE（カウントアップ到達・グラフ完成等）を
+    # adelay で任意の時刻に重ねる。セリフを邪魔しない音量で渡すこと。
+    events = [(pth, float(dly), float(vol))
+              for pth, dly, vol in (se_events or [])
+              if pth and os.path.exists(pth)]
+    if se_path or events:
+        labels = ["[n]"]
+        parts = [f"[1:a]apad=pad_dur={pad}[n]"]
+        input_idx = 2
+        if se_path:
+            cmd += ["-i", se_path]
+            parts.append(f"[{input_idx}:a]volume={se_volume}[se]")
+            labels.append("[se]")
+            input_idx += 1
+        for ei, (pth, dly, vol) in enumerate(events):
+            cmd += ["-i", pth]
+            delay_ms = max(0, int(dly * 1000))
+            parts.append(
+                f"[{input_idx}:a]adelay={delay_ms}|{delay_ms},"
+                f"volume={vol}[ev{ei}]")
+            labels.append(f"[ev{ei}]")
+            input_idx += 1
+        filt = (vchain + ";".join(parts) + ";" + "".join(labels) +
+                f"amix=inputs={len(labels)}:duration=first:"
+                "dropout_transition=0[a]")
     else:
         filt = (vchain + f"[1:a]apad=pad_dur={pad}[a]")
     cmd += ["-filter_complex", filt, "-map", "[v]", "-map", "[a]",
@@ -8133,6 +8546,50 @@ def make_anim_scene_segment(scene, idx, total, theme, section_title, workdir,
     _push_in = ((_bid + VIDEO_VISUAL_SEED) % 2 == 0)
     _comp_now = scene_composition(scene, idx)
     _speaker_now = infer_speaker(scene, idx)
+    # パンチズーム/シェイク判定: 叫び・ツッコミ・重要断言・衝撃データ
+    _emo_now = infer_emotion(scene)
+    _text_now = str(scene.get("display_text") or "")
+    _punch = (_emo_now in ("shock", "angry")
+              or any(w in _text_now for w in
+                     ("ここが本番", "ここが重要", "結論", "実は逆",
+                      "まさか", "えっ、ちょっと待って", "！？")))
+    _shake = (_emo_now in ("shock", "angry", "sad")
+              and any(w in _text_now for w in
+                      ("絶望", "自己嫌悪", "衝撃", "最悪", "まさか",
+                       "逆効果", "崩壊")))
+    # トランジション: ブロック先頭（冒頭以外）は0.28秒スライドイン
+    _transition = (int(scene.get("_block_index", 0)) == 0 and idx > 0
+                   and not scene.get("brand"))
+    # タイミングSE: カウントアップ/グラフ完成/失敗を演出時刻に合わせる
+    _se_events = []
+    _se_dir = workdir
+    def _se_file(name):
+        path = os.path.join(_se_dir, f"se_{name}.wav")
+        return path if os.path.exists(path) else None
+    _vtype_now = str(scene.get("visual_type") or "").lower()
+    _dtype_now = str(scene.get("diagram_type") or "").lower()
+    if int(scene.get("_block_index", 0)) == 0 and (
+            _comp_now == "crowd" or _vtype_now in
+            ("crowd_sim", "dynamic_chart", "animated_chart")
+            or _dtype_now in ("chart", "number")):
+        tick = _se_file("count_tick")
+        done = _se_file("count_done")
+        if tick:
+            _se_events.append((tick, 0.12, 0.30))
+        if done:
+            _se_events.append(
+                (done, max(0.5, min(duration - 0.25, 2.1)), 0.5))
+    if _dtype_now == "chart" or _vtype_now == "dynamic_chart":
+        pop_done = _se_file("chart_pop")
+        if pop_done and int(scene.get("_block_index", 0)) == 0:
+            _se_events.append(
+                (pop_done, max(0.5, min(duration - 0.2, 2.35)), 0.45))
+    if _emo_now == "sad" and any(w in _text_now for w in
+                                  ("挫折", "失敗", "絶望", "寝落ち",
+                                   "やめてしま", "続かなかった")):
+        fail_se = _se_file("fail")
+        if fail_se:
+            _se_events.append((fail_se, 0.08, 0.5))
     if _comp_now in ("data_hero", "crowd", "prescription"):
         _focus_target = 0.5
     elif _speaker_now == "darake":
@@ -8155,8 +8612,33 @@ def make_anim_scene_segment(scene, idx, total, theme, section_title, workdir,
                 prog = max(0.0, min(1.0, ft / max(total_dur, 0.1)))
             prog = prog * prog * (3 - 2 * prog)  # smoothstep
             zoom = 1.0 + _zoom_amt * (prog if _push_in else 1.0 - prog)
+            if _punch:
+                # 0.35秒で1.20倍まで寄り、1.1秒かけて1.08倍へ戻す
+                if ft < 0.35:
+                    pp = ft / 0.35
+                    punch_zoom = 1.0 + 0.20 * (pp * pp * (3 - 2 * pp))
+                elif ft < 1.45:
+                    punch_zoom = 1.20 - 0.12 * ((ft - 0.35) / 1.1)
+                else:
+                    punch_zoom = 1.08
+                zoom = max(zoom, punch_zoom)
             focus_x = 0.5 + (_focus_target - 0.5) * min(1.0, ft / 1.2)
-            img = _camera_transform(img, zoom, focus_x, 0.51)
+            shake = (0, 0)
+            if _shake and fi < 3:
+                shake = [(14, -8), (-16, 7), (9, 4)][fi]
+            img = _camera_transform(img, zoom, focus_x, 0.51,
+                                    shake=shake)
+            if _transition and ft < 0.28:
+                # 右からスライドイン（見出し・字幕は後描きで固定）
+                from PIL import Image as _PILImage
+                pp = ft / 0.28
+                ease = 1.0 - (1.0 - pp) ** 3
+                dx = int((1.0 - ease) * 260)
+                if dx > 0:
+                    canvas = _PILImage.new("RGBA", (WIDTH, HEIGHT),
+                                           BG_TOP + (255,))
+                    canvas.paste(img, (dx, 0))
+                    img = canvas
             draw = ImageDraw.Draw(img, "RGBA")
             heading_scene = dict(
                 scene,
@@ -8175,7 +8657,8 @@ def make_anim_scene_segment(scene, idx, total, theme, section_title, workdir,
     _pipe_frames_to_ffmpeg(frames(), n_frames, audio_path, se_path,
                            total_dur, out_path, "アニメセグメント生成",
                            ken_burns=0,
-                           se_volume=se_volume, pad_dur=pause)
+                           se_volume=se_volume, pad_dur=pause,
+                           se_events=_se_events)
     return duration
 
 
@@ -8190,6 +8673,9 @@ def make_anim_chapter_segment(section_no, section_title, out_path, workdir):
         base.save(tmp_png)
         make_chapter_segment(tmp_png, os.path.join(workdir, "_card_tmp.mp4"),
                              workdir)  # 効果音ファイル生成を兼ねる
+    _whoosh = os.path.join(workdir, "se_whoosh.wav")
+    _chapter_events = [(_whoosh, 0.0, 0.4)] if os.path.exists(_whoosh) \
+        else []
     action = _POSE_TO_ACTION.get(pose, "idle")
     n_frames = max(1, int(math.ceil(CARD_SECONDS * ANIM_FPS)))
 
@@ -8208,10 +8694,21 @@ def make_anim_chapter_segment(section_no, section_title, out_path, workdir):
             draw_stick_anim(draw, cx + 300, ground, h, "point", ft,
                             flip=-1, character="hack", face="normal",
                             speaking=True)
+            if ft < 0.30:
+                # 章切替は下からスライドイン（0.3秒）
+                pp = ft / 0.30
+                ease = 1.0 - (1.0 - pp) ** 3
+                dy = int((1.0 - ease) * 220)
+                if dy > 0:
+                    canvas = Image.new("RGBA", (WIDTH, HEIGHT),
+                                       BG_TOP + (255,))
+                    canvas.paste(img, (0, dy))
+                    img = canvas
             yield img
 
     _pipe_frames_to_ffmpeg(frames(), n_frames, se_path, None,
-                           CARD_SECONDS, out_path, "章カード生成")
+                           CARD_SECONDS, out_path, "章カード生成",
+                           se_events=_chapter_events)
 
 
 def make_chapter_segment(card_png, out_path, workdir):
@@ -8232,14 +8729,26 @@ def make_chapter_segment(card_png, out_path, workdir):
              "-t", str(CARD_SECONDS), out_path], label="章カード生成")
 
 
-def make_bgm_loop(out_path, workdir):
-    """コード進行（Am-F-C-G）＋控えめなプラックの16秒ループBGMを生成する。"""
-    chords = [
-        [110.00, 220.00, 261.63, 329.63],   # Am
-        [87.31, 174.61, 220.00, 261.63],    # F
-        [130.81, 196.00, 261.63, 329.63],   # C
-        [98.00, 196.00, 246.94, 293.66],    # G
-    ]
+def make_bgm_loop(out_path, workdir, mood="hope"):
+    """16秒ループBGMを生成する（合成音源のみ・著作権問題なし）。
+
+    mood="tense": 導入・問題提起用のマイナー調で疎らなプラック。
+    mood="hope":  解決策・希望用のメジャー調で軽快なプラック。
+    """
+    if mood == "tense":
+        chords = [
+            [110.00, 220.00, 261.63, 329.63],   # Am
+            [82.41, 164.81, 246.94, 329.63],    # Em
+            [87.31, 174.61, 220.00, 261.63],    # F
+            [82.41, 164.81, 207.65, 246.94],    # E
+        ]
+    else:
+        chords = [
+            [130.81, 261.63, 329.63, 392.00],   # C
+            [98.00, 196.00, 246.94, 293.66],    # G
+            [110.00, 220.00, 261.63, 329.63],   # Am
+            [87.31, 174.61, 220.00, 349.23],    # F
+        ]
     chord_files = []
     for ci, freqs in enumerate(chords):
         path = os.path.join(workdir, f"chord_{ci}.wav")
@@ -8252,7 +8761,7 @@ def make_bgm_loop(out_path, workdir):
         cmd += ["-filter_complex", filt, "-map", "[a]", "-ar", "48000", path]
         run_cmd(cmd, label=f"BGMコード{ci}生成")
         chord_files.append(path)
-    pad = os.path.join(workdir, "bgm_pad.wav")
+    pad = os.path.join(workdir, f"bgm_pad_{mood}.wav")
     cmd = ["ffmpeg", "-y"]
     for p in chord_files:
         cmd += ["-i", p]
@@ -8261,7 +8770,13 @@ def make_bgm_loop(out_path, workdir):
             "-map", "[a]", "-ar", "48000", pad]
     run_cmd(cmd, label="BGMパッド結合")
 
-    notes = [440.00, 523.25, 659.25, 523.25, 587.33, 659.25, 783.99, 659.25]
+    if mood == "tense":
+        # 疎らで低いプラック（緊迫・ミステリアス）
+        notes = [329.63, 0, 392.00, 0, 349.23, 0, 329.63, 246.94]
+    else:
+        notes = [523.25, 659.25, 783.99, 659.25,
+                 587.33, 659.25, 783.99, 1046.50]
+    notes = [n if n else 55.0 for n in notes]
     cmd = ["ffmpeg", "-y"]
     for f in notes:
         cmd += ["-f", "lavfi", "-i", f"sine=frequency={f}:duration=0.6"]
@@ -8273,14 +8788,68 @@ def make_bgm_loop(out_path, workdir):
     filt = ";".join(parts) + ";" + "".join(labels) + \
         "amix=inputs=8:duration=longest:normalize=0,apad=whole_dur=16[pl]"
     cmd += ["-filter_complex", filt, "-map", "[pl]", "-ar", "48000",
-            os.path.join(workdir, "bgm_pluck.wav")]
+            os.path.join(workdir, f"bgm_pluck_{mood}.wav")]
     run_cmd(cmd, label="BGMプラック生成")
 
-    run_cmd(["ffmpeg", "-y", "-i", pad, "-i", os.path.join(workdir, "bgm_pluck.wav"),
+    run_cmd(["ffmpeg", "-y", "-i", pad,
+             "-i", os.path.join(workdir, f"bgm_pluck_{mood}.wav"),
              "-filter_complex",
              "[0:a][1:a]amix=inputs=2:duration=first:normalize=0[a]",
              "-map", "[a]", "-ar", "48000", "-t", "16", out_path],
             label="BGMループ完成")
+
+def bgm_mood_for_section(section_no):
+    """セクション→BGMムード。解決策（第6ブロック=section5）以降は希望側。"""
+    return "hope" if int(section_no or 0) >= 5 else "tense"
+
+
+def make_bgm_timeline(out_path, workdir, spans, total_dur):
+    """セクション区間ごとにBGMを切り替え、2秒クロスフェードでつなぐ。
+
+    spans: [(開始秒, 長さ秒, section_no), ...]（時系列順）。
+    連続する同ムード区間はまとめる。失敗時は単一ループに落とす。
+    """
+    merged = []
+    for start, dur, sec_no in spans:
+        mood = bgm_mood_for_section(sec_no)
+        if merged and merged[-1][2] == mood:
+            merged[-1] = (merged[-1][0],
+                          merged[-1][1] + dur, mood)
+        else:
+            merged.append((start, dur, mood))
+    if not merged:
+        merged = [(0.0, total_dur, "tense")]
+    loops = {}
+    for mood in {m for _, _, m in merged}:
+        path = os.path.join(workdir, f"bgm_loop_{mood}.wav")
+        make_bgm_loop(path, workdir, mood=mood)
+        loops[mood] = path
+    if len(merged) == 1:
+        run_cmd(["ffmpeg", "-y", "-stream_loop", "-1", "-i",
+                 loops[merged[0][2]], "-t", f"{total_dur:.3f}",
+                 "-ar", "48000", out_path], label="BGMタイムライン生成")
+        return out_path
+    cross = 2.0
+    cmd = ["ffmpeg", "-y"]
+    for _, _, mood in merged:
+        cmd += ["-stream_loop", "-1", "-i", loops[mood]]
+    parts = []
+    for i, (_, dur, _) in enumerate(merged):
+        seg_dur = dur + (cross if i < len(merged) - 1 else 0)
+        parts.append(f"[{i}:a]atrim=0:{seg_dur:.3f},"
+                     f"asetpts=PTS-STARTPTS[s{i}]")
+    filt = ";".join(parts)
+    prev = "s0"
+    for i in range(1, len(merged)):
+        out_label = "bgm" if i == len(merged) - 1 else f"x{i}"
+        filt += (f";[{prev}][s{i}]acrossfade=d={cross}:c1=tri:c2=tri"
+                 f"[{out_label}]")
+        prev = out_label
+    cmd += ["-filter_complex", filt, "-map", "[bgm]",
+            "-t", f"{total_dur:.3f}", "-ar", "48000", out_path]
+    run_cmd(cmd, label="BGMタイムライン生成（クロスフェード）")
+    return out_path
+
 
 # ---------------------------------------------------------------- 字幕 (SRT)
 def split_phrases(text, max_len=20):
@@ -8620,7 +9189,9 @@ def _make_supplement_scenes(data, need_chars, round_no=0):
                 "定型フレーズ（個人的には/正直、私は/私なら）は禁止。"
                 f"セリフ合計は約{need_chars}文字、"
                 f"{max(2, int(need_chars / 40))}シーン前後。"
-                "各シーンは speaker（darake/hack交互）、emotion、"
+                "各シーンは speaker（博士2〜3連続の解説にダラけ君の"
+"短い相槌・ツッコミを挟む自然なリズム。機械的な交互は"
+"禁止）、emotion、"
                 "heading（10文字以内）、chunks（display_text 12〜18文字と"
                 "tts_text 読みのペア）を持つこと。\n"
                 '出力はJSONのみ: {"scenes": [...]}')
@@ -9079,6 +9650,7 @@ def main():
     segments = []
     timeline = 0.0
     seg_idx = 0
+    bgm_spans = []  # (開始秒, 長さ秒, section) BGM切替用
 
     section_order = []
     for s in scenes:
@@ -9098,6 +9670,7 @@ def main():
             seg_idx += 1
             make_anim_chapter_segment(sec_no + 1, sec_title, card_seg, workdir)
             segments.append(card_seg)
+            bgm_spans.append((timeline, CARD_SECONDS, sec_no))
             timeline += CARD_SECONDS
 
         for scene in [s for s in scenes if s.get("section", 0) == sec_no]:
@@ -9146,6 +9719,7 @@ def main():
                 pause_after=pause_after, se_volume_override=se_vol)
             block_elapsed[bid] = scene["_block_offset"] + dur + pause_after
             segments.append(seg_path)
+            bgm_spans.append((timeline, dur + pause_after, sec_no))
             timeline += dur + pause_after
             if idx % 20 == 0:
                 log(f"シーン処理中: {idx + 1} / {len(scenes)}")
@@ -9161,8 +9735,12 @@ def main():
              "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
              joined], label="ffmpeg 結合")
 
-    bgm_path = os.path.join(workdir, "bgm_loop.wav")
-    make_bgm_loop(bgm_path, workdir)
+    bgm_path = os.path.join(workdir, "bgm_timeline.wav")
+    try:
+        make_bgm_timeline(bgm_path, workdir, bgm_spans, timeline)
+    except Exception as e:  # noqa: BLE001
+        log(f"警告: BGMタイムライン生成に失敗、単一ループへ: {str(e)[:120]}")
+        make_bgm_loop(bgm_path, workdir, mood="tense")
     mixed = os.path.join(workdir, "mixed.mp4")
     run_cmd(["ffmpeg", "-y", "-i", joined, "-stream_loop", "-1", "-i", bgm_path,
              "-filter_complex",
