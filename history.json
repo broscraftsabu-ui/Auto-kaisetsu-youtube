@@ -97,6 +97,26 @@
       "topic_id": null,
       "auto_approved": false,
       "voicevox_fallback_speakers": []
+    },
+    {
+      "date": "2026-12-12T17:08:00+09:00",
+      "theme": "気合と着手速度の逆説心理",
+      "title": "気合を入れて頑張る人ほど作業の開始が遅くなる理由と解決策",
+      "video_id": "0zrszDES-OA",
+      "privacy": "public",
+      "angle_type": "quiz_mystery",
+      "sub_topic": "やる気",
+      "intro_type": "relatable_struggle",
+      "published_at": "2026-12-12T08:08:00+00:00",
+      "view_count": 0,
+      "design": "clean_white",
+      "speaker": "Gemini TTS Algieba（ハック博士）/ Puck（ダラけ君）",
+      "thumb_pattern": "sandwich_vs",
+      "topic_id": 1,
+      "auto_approved": false,
+      "voicevox_fallback_speakers": [],
+      "history_recovered": true,
+      "history_recovered_note": "run #28で投稿済みだがhistoryコミット失敗のため2026-12-12に手動反映"
     }
   ],
   "stock": [
@@ -6621,7 +6641,7 @@
     },
     {
       "id": "stock-004",
-      "status": "approved",
+      "status": "used",
       "created_at": "2026-12-11T09:20:11.859323+00:00",
       "angle_type": "quiz_mystery",
       "sub_topic": "やる気",
@@ -9813,7 +9833,8 @@
           }
         ]
       },
-      "approved_at": "2026-12-11T11:23:07.299Z"
+      "approved_at": "2026-12-11T11:23:07.299Z",
+      "video_id": "0zrszDES-OA"
     },
     {
       "id": "stock-005",
@@ -47917,7 +47938,8 @@
             "b_label": "仕組みの対策"
           }
         ]
-      }
+      },
+      "approved_at": "2026-12-12T07:10:42.513Z"
     },
     {
       "id": "stock-016",
@@ -55202,7 +55224,7 @@
           "visual_idea": "crowd_sim: 100人のうち気合組がスタートで固まる様子を色分け",
           "category": "逆説データ型",
           "sub_topic": "やる気",
-          "status": "approved"
+          "status": "done"
         },
         {
           "id": 2,
@@ -56649,5 +56671,8 @@
       "reason": "ユーザーの指示で明朝のみ自動投稿なし（2026-12-11 18:29 JST）",
       "skipped_at": "2026-12-11T22:17:01.057221+00:00"
     }
+  ],
+  "topics_done": [
+    1
   ]
 }
