@@ -4548,6 +4548,11 @@ def _comp_split(img, draw, scene, index, t):
         is_speaking = (_spk == ("darake" if key == "a" else "hack"))
         if not is_speaking:
             action, sface = "nod", "normal"
+        if key == "b":
+            # VS右側（正しい真実・博士側）は常に自信満々・指差しの
+            # ポジティブ状態。前カット/セリフのネガティブ感情
+            # （汗・Zzz・うなだれ）を引き継がない（2026-12-12）
+            action, sface = "point", "happy"
         draw_stick_anim(draw, x_off + WIDTH // 4, char_ground, char_h,
                         action, t,
                         flip=1 if key == "a" else -1,
@@ -4802,14 +4807,22 @@ def _speaker_bubble(draw, scene, index, t, box, tail_x, tail_y):
     else:
         bubble = str(scene.get("surface_text") or "")
     # 要点・statement・見出しと同一文は二重表示しない
+    # 要点との重複は要点側で除去する（吹き出し＝話者の声を優先。
+    # ここで消すと吹き出し自体が出なくなる）
     shown = [str(scene.get("heading") or ""),
              str(scene.get("statement") or "")]
-    shown += [str(v) for v in (scene.get("points") or [])]
     if bubble and any(bubble.strip() == o.strip() for o in shown if o):
         bubble = ""
     if not bubble:
         return
     bx0, by0, bx1, by1 = box
+    # 左上タイトル（y44〜196）と絶対に被らないよう上端を下げ、
+    # テキストが収まる高さへ自動拡張する（枠からはみ出すバグ修正）
+    by0 = max(by0, 232)
+    _bf, _blines, _bsize = fit_text(draw, bubble, bx1 - bx0 - 72, 2, 56,
+                                     POINT_MIN_SIZE, "round")
+    by1 = max(by1, by0 + int(_bsize * 1.28) * len(_blines) + 36)
+    by1 = min(by1, 856)
     p = _ease_out(min(max(t - 0.25, 0) / 0.4, 1.0))
     if p <= 0:
         return
@@ -5162,13 +5175,18 @@ def _draw_prop_object(draw, kind, cx, ground, t):
             draw.line([bx + 268, yy - 22, bx + 425, yy], fill=(148, 163, 184),
                        width=9)
     elif kind == "exercise":
-        for sx, xx in ((-1, cx - 300), (1, cx + 300)):
-            yy = ground - 330 + bob
-            draw.line([xx - 90, yy, xx + 90, yy], fill=navy, width=22)
-            for dx in (-78, -42, 42, 78):
-                draw.rounded_rectangle([xx + dx - 20, yy - 78,
-                                        xx + dx + 20, yy + 78],
-                                       radius=12, fill=blue if dx < 0 else coral)
+        # ダンベルは1つだけ足元の床に横置き（浮いた2個は「H」に見える
+        # ため廃止、2026-12-12）。バー＋両端のプレート積層で一目で分かる形に
+        xx, yy = cx + 330, ground - 52
+        draw.ellipse([xx - 230, ground - 18, xx + 230, ground + 14],
+                     fill=(226, 232, 240))
+        draw.line([xx - 200, yy, xx + 200, yy], fill=navy, width=26)
+        for sx in (-1, 1):
+            for off, hh, col in ((150, 104, navy), (188, 82, blue),
+                                 (218, 58, coral)):
+                px = xx + sx * off
+                draw.rounded_rectangle([px - 24, yy - hh, px + 24, yy + hh],
+                                       radius=16, fill=col)
     elif kind == "coffee":
         px, py = cx + 275, ground - 330 + bob
         draw.polygon([(px - 120, py - 110), (px + 120, py - 110),
@@ -5276,22 +5294,43 @@ def _comp_prop_act(img, draw, scene, index, t):
     draw_stick_anim(draw, WIDTH - 205, 848, 330, "point", t, flip=-1,
                     face="normal", character="hack",
                     speaking=(speaker == "hack"))
-    # 要点1つだけ右上にマーカー付きで（文字量を絞って絵を主役に）
-    pts = _layout_points(scene, limit=1)
-    if pts and (pts[0] in str(scene.get("display_text") or "")
-                or pts[0] in str(scene.get("inner_text") or "")
-                or pts[0] in str(scene.get("surface_text") or "")
-                or pts[0] == str(scene.get("heading") or "")):
-        pts = []
+    # 要点1つだけ右上にマーカー付きで（文字量を絞って絵を主役に）。
+    # 吹き出し・セリフ・見出しと同じ文言は二重表示しない（正規化して
+    # 包含判定し、別の要点を選ぶ。無ければ小道具の状況ラベルを出す）
+    def _norm(s):
+        return re.sub(r"[\s、。…・!！?？「」『』]", "", str(s or ""))
+    _shown = [_norm(scene.get(k)) for k in
+              ("display_text", "inner_text", "surface_text", "heading",
+               "statement", "emphasis")]
+    pts = []
+    for _cand in _layout_points(scene, limit=4):
+        _nc = _norm(_cand)
+        if _nc and not any(_nc in s or s in _nc for s in _shown if s):
+            pts = [_cand]
+            break
+    if not pts:
+        _fallback = {"exercise": "筋トレ、3日で終了…",
+                     "smartphone": "スマホで寝落ち…",
+                     "futon": "布団から出られない…",
+                     "desk": "机に突っ伏す毎日…",
+                     "pizza": "つい食べすぎる…",
+                     "cookie": "お菓子が止まらない…",
+                     "alarm": "朝、起きられない…",
+                     "book": "本を開いて3分で終了…",
+                     "coffee": "コーヒーでごまかす…",
+                     "write": "メモだけ増えていく…"}
+        if kind in _fallback and _norm(_fallback[kind]) not in _shown:
+            pts = [_fallback[kind]]
     if pts:
         alpha = _elem_alpha(scene, 0, 2)
         if alpha > 0:
-            font, lines, size = fit_text(draw, pts[0], 560, 2, 64,
+            font, lines, size = fit_text(draw, pts[0], 470, 2, 64,
                                          POINT_MIN_SIZE, "heading")
             y = 250
             for line in lines:
                 w = tracked_text_w(draw, line, font, size)
-                x = WIDTH - 330 - w / 2
+                # 右端見切れ防止: 画面内マージン（80px）に完全収納
+                x = max(80, min(WIDTH - 80 - w, WIDTH - 345 - w / 2))
                 draw_marker(draw, x, y, w, size, kind="blue", alpha=alpha)
                 bbox = draw.textbbox((0, 0), line, font=font)
                 draw_tracked_text(draw, (x - bbox[0], y - bbox[1]), line,
@@ -5304,8 +5343,10 @@ def _comp_prop_act(img, draw, scene, index, t):
                         (WIDTH - 760, 430, WIDTH - 110, 520),
                         WIDTH - 205, 560)
     elif speaker == "darake":
-        _speaker_bubble(draw, scene, index, t, (150, 300, 790, 390),
-                        d_cx, ground - d_h * 1.05)
+        # 吹き出しは見出しの下・ダラけ君の左上（タイトルと被らず、
+        # 頭にも重ならない位置。尻尾は頭の横へ）
+        _speaker_bubble(draw, scene, index, t, (130, 245, 760, 335),
+                        d_cx - 20, ground - d_h * 0.66)
 
 def _comp_variety(img, draw, scene, index, t, duration, workdir, theme,
                   comp):
@@ -8165,10 +8206,11 @@ def make_se_files(workdir):
              "-f", "lavfi", "-i", "sine=frequency=196:duration=0.6",
              "-f", "lavfi", "-i", "sine=frequency=392:duration=0.45",
              "-filter_complex",
-             "[0:a]volume='1.0*exp(-6*t)':eval=frame[a0];"
-             "[1:a]volume='0.55*exp(-8*t)':eval=frame[a1];"
-             "[2:a]volume='0.30*exp(-10*t)':eval=frame[a2];"
-             "[a0][a1][a2]amix=inputs=3:duration=longest:normalize=0[a]",
+             "[0:a]volume='1.25*exp(-6*t)':eval=frame[a0];"
+             "[1:a]volume='0.70*exp(-8*t)':eval=frame[a1];"
+             "[2:a]volume='0.45*exp(-10*t)':eval=frame[a2];"
+             "[a0][a1][a2]amix=inputs=3:duration=longest:normalize=0,"
+             "alimiter=limit=0.95[a]",
              "-map", "[a]", "-ar", "48000", count_done],
             label="SE count_done 生成")
     out["count_done"] = count_done
@@ -8578,7 +8620,7 @@ def make_anim_scene_segment(scene, idx, total, theme, section_title, workdir,
             _se_events.append((tick, 0.12, 0.30))
         if done:
             _se_events.append(
-                (done, max(0.5, min(duration - 0.25, 2.1)), 0.5))
+                (done, max(0.5, min(duration - 0.25, 2.1)), 0.9))  # 到達アクセント強化
     if _dtype_now == "chart" or _vtype_now == "dynamic_chart":
         pop_done = _se_file("chart_pop")
         if pop_done and int(scene.get("_block_index", 0)) == 0:
