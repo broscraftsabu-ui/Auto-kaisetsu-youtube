@@ -200,6 +200,26 @@ SOFT = THEMES[CUR_THEME]["soft"]
 CREAM = THEMES[CUR_THEME]["cream"]
 HEAD = THEMES[CUR_THEME]["head"]
 
+# キャラ色・役割の完全固定（2026-12-12 根本刷新）:
+# ダラけ君=常にチャコールグレー #475569・電球なし・左 /
+# ハック博士=常にディープネイビー #0F172A・電球＋眼鏡・右。
+# ダーク反転時のみ視認性のため明度を上げた同系統色を使う
+# （グレーのダラけ君 / 白に近いハック博士、の区別は維持）。
+DARA_INK = (71, 85, 105)
+HACK_INK = (15, 23, 42)
+DARA_INK_DARK = (148, 163, 184)
+HACK_INK_DARK = (248, 250, 252)
+
+
+def _char_ink(character):
+    """キャラ固定色を返す（呼び出し側の ink 指定より優先）。"""
+    dark = CUR_THEME == "dark_navy"
+    if character == "dara":
+        return DARA_INK_DARK if dark else DARA_INK
+    if character == "hack":
+        return HACK_INK_DARK if dark else HACK_INK
+    return None
+
 
 def apply_theme(name, quiet=False):
     """カラーテーマを切り替える（章ごとに呼ばれるため同名は無操作）。"""
@@ -312,6 +332,9 @@ _FONT_URLS = {
     "xbold": "https://raw.githubusercontent.com/google/fonts/main/ofl/mplus1p/MPLUS1p-ExtraBold.ttf",
     "bold": "https://raw.githubusercontent.com/google/fonts/main/ofl/mplus1p/MPLUS1p-Bold.ttf",
     "regular": "https://raw.githubusercontent.com/google/fonts/main/ofl/mplus1p/MPLUS1p-Regular.ttf",
+    # 数値用極太欧文 Montserrat ExtraBold（可変フォントを800で固定）。
+    # 既存フォントと同じく実行時ダウンロードなのでActionsでも使える。
+    "num": "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf",
 }
 _FONT_FILES = {}
 _FALLBACK_FONT = None
@@ -372,7 +395,13 @@ def get_font(size, weight="bold"):
     path = _FONT_FILES.get(weight) or _FONT_FILES.get("bold") or _FALLBACK_FONT
     if path is None:
         return ImageFont.load_default()
-    return ImageFont.truetype(path, size)
+    font = ImageFont.truetype(path, size)
+    if weight == "num":
+        try:
+            font.set_variation_by_axes([800])  # Montserrat ExtraBold
+        except Exception:
+            pass
+    return font
 
 
 # ---------------------------------------------------------------- テキスト計測
@@ -926,67 +955,42 @@ def draw_brain_icon(draw, cx, cy, r):
 # ---------------------------------------------------------------- 独自ブランド要素
 def draw_character_marks(draw, head_cx, head_cy, r, character, ink, t=0.0,
                          face=None):
-    """看板キャラのトレードマークを頭に描く。
+    """看板キャラの区別アイコン（最小限）。
 
-    hack=ハック博士（アンテナ＋光る電球＋メガネ）/
-    dara=ダラけ君（汗＋困り眉、笑顔時はキラキラ）。
+    hack=頭上のミニマル電球＋白い眼鏡 / dara=汗1〜2個のみ。
+    黄色集中線・キラキラ・困り眉は廃止。ink は顔面側の色
+    （塗りつぶし頭の上では白系）を受け取る。
     """
     if character == "hack":
-        # アンテナ＋電球（明滅）
+        # ミニマル電球: 短い茎＋小さな円（放射線なし）
         top_y = head_cy - r
-        draw.line([head_cx, top_y, head_cx, top_y - r * 0.55],
-                  fill=ink, width=max(4, int(r * 0.14)))
-        br = r * 0.26 * (1 + 0.08 * math.sin(t * 5.0))
-        by = top_y - r * 0.55 - br * 0.8
-        for k in range(8):
-            ang = 2 * math.pi * k / 8 + 0.4
-            draw.line([(head_cx + (br + 4) * math.cos(ang),
-                        by + (br + 4) * math.sin(ang)),
-                       (head_cx + (br + r * 0.13) * math.cos(ang),
-                        by + (br + r * 0.13) * math.sin(ang))],
-                      fill=BLUE, width=max(3, int(r * 0.07)))
+        br = r * 0.24
+        by = top_y - r * 0.34 - br
+        draw.line([head_cx, top_y, head_cx, by + br],
+                  fill=ink, width=max(3, int(r * 0.09)))
         draw.ellipse([head_cx - br, by - br, head_cx + br, by + br],
-                     fill=(255, 255, 255), outline=BLUE,
-                     width=max(3, int(r * 0.09)))
-        # メガネ
-        ex, ey, gr = r * 0.37, head_cy - r * 0.10, r * 0.34
-        for s in (-1, 1):
-            bx = head_cx + s * ex
-            draw.ellipse([bx - gr, ey - gr * 0.85, bx + gr, ey + gr * 0.85],
-                         outline=ink, width=max(3, int(r * 0.10)))
+                     fill=BLUE, outline=ink, width=max(2, int(r * 0.06)))
+        # 眼鏡（白い細枠）
+        ex, ey, gr = r * 0.38, head_cy - r * 0.08, r * 0.32
+        for sgn in (-1, 1):
+            bx = head_cx + sgn * ex
+            draw.ellipse([bx - gr, ey - gr * 0.82, bx + gr, ey + gr * 0.82],
+                         outline=ink, width=max(3, int(r * 0.09)))
         draw.line([head_cx - ex + gr, ey, head_cx + ex - gr, ey],
-                  fill=ink, width=max(3, int(r * 0.10)))
-    elif character == "dara":
-        if face == "happy":
-            # キラキラ（解決後の笑顔）
-            for k, (dx, dy) in enumerate(((-1.25, -0.9), (1.25, -0.9),
-                                          (-1.45, 0.1), (1.45, 0.1))):
-                px = head_cx + dx * r
-                py = head_cy + dy * r + math.sin(t * 4 + k) * r * 0.08
-                s = r * 0.20
-                draw.line([px - s, py, px + s, py], fill=BLUE,
-                          width=max(3, int(r * 0.09)))
-                draw.line([px, py - s, px, py + s], fill=BLUE,
-                          width=max(3, int(r * 0.09)))
-        else:
-            # 困り眉＋汗
-            ex, ey = r * 0.37, head_cy - r * 0.10
-            for s in (-1, 1):
-                bx = head_cx + s * ex
-                draw.line([bx - s * r * 0.30, ey - r * 0.52,
-                           bx + s * r * 0.28, ey - r * 0.34],
-                          fill=ink, width=max(3, int(r * 0.11)))
-            for s in (-1, 1):
-                sx = head_cx + s * r * 1.22
-                sy = head_cy - r * 0.35 + ((t * 0.7 + (0.5 if s > 0 else 0))
-                                           % 1.0) * r * 0.7
-                sr = r * 0.20
-                draw.polygon([(sx, sy - sr * 1.5),
-                              (sx - sr * 0.8, sy + sr * 0.4),
-                              (sx + sr * 0.8, sy + sr * 0.4)],
-                             fill=(96, 165, 250))
-                draw.ellipse([sx - sr * 0.8, sy, sx + sr * 0.8,
-                              sy + sr * 1.4], fill=(96, 165, 250))
+                  fill=ink, width=max(3, int(r * 0.09)))
+    elif character == "dara" and face != "happy":
+        # 汗1〜2個だけ（眉・キラキラは描かない）
+        for sgn in (-1, 1):
+            sx = head_cx + sgn * r * 1.18
+            sy = head_cy - r * 0.42 + ((t * 0.7 + (0.5 if sgn > 0 else 0))
+                                       % 1.0) * r * 0.55
+            sr = r * 0.17
+            draw.polygon([(sx, sy - sr * 1.5),
+                          (sx - sr * 0.8, sy + sr * 0.4),
+                          (sx + sr * 0.8, sy + sr * 0.4)],
+                         fill=(96, 165, 250))
+            draw.ellipse([sx - sr * 0.8, sy, sx + sr * 0.8,
+                          sy + sr * 1.4], fill=(96, 165, 250))
 
 
 def draw_channel_badge(draw, cx, cy, r):
@@ -1614,10 +1618,13 @@ def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False,
     m = -1 if flip else 1
     ink = ink or INK
     head_fill = head or HEAD
+    if character in ("dara", "hack") and globals().get("_UNIFIED_VIDEO", True):
+        ink = _char_ink(character)  # 色・役割は完全固定（逆転禁止）
+        head_fill = ink  # 単色塗りつぶし丸頭（シルエット）
     r = h * 0.19
     lw = max(15, int(h * 0.06))  # 極太マジック風ライン（従来の約2.5倍）
     _record_figure((cx - h * 0.45, top - h * 0.20, cx + h * 0.45, top + h),
-                   "stick")
+                   "stick", character=character, ink=ink)
     head_cy = top + r
     body_top = top + 2 * r
     body_len = h * 0.30
@@ -1684,109 +1691,30 @@ def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False,
     # 頭
     draw.ellipse([cx - r, top, cx + r, top + 2 * r], fill=head_fill, outline=ink, width=lw)
 
-    # 表情
-    ex = r * 0.37
-    ey = head_cy - r * 0.10
-    er = max(3.0, r * 0.10)
+    # 顔はシルエット＋小さい白丸の目のみ。感情はポーズ（腕・脚・首の
+    # 角度）と記号で表す。白目・点瞳・Oの口・眉は廃止。
+    eye_col = (248, 250, 252)
+    ex = r * 0.36
+    ey = head_cy - r * 0.08
+    er = max(3.0, r * 0.11)
     if pose == "happy":
-        for s in (-1, 1):
-            bx = cx + s * ex
-            draw.arc([bx - er * 1.7, ey - er * 1.2, bx + er * 1.7, ey + er * 1.6],
-                     start=180, end=360, fill=ink, width=max(3, int(lw * 0.7)))
-        draw.arc([cx - r * 0.42, head_cy + r * 0.05, cx + r * 0.42,
-                  head_cy + r * 0.75], start=0, end=180, fill=ink,
-                 width=max(3, int(lw * 0.7)))
-    elif pose in ("surprise", "shock"):
-        for s in (-1, 1):
-            bx = cx + s * ex
-            rr = er * (2.0 if pose == "shock" else 1.7)
-            draw.ellipse([bx - rr * 0.7, ey - rr, bx + rr * 0.7, ey + rr],
-                         outline=ink, width=max(3, int(lw * 0.6)))
-            draw.line([bx - er * 1.6, ey - r * 0.52, bx + er * 1.6,
-                       ey - r * 0.62], fill=ink, width=max(3, int(lw * 0.6)))
-        mr = r * (0.30 if pose == "shock" else 0.20)
-        draw.ellipse([cx - mr * 0.7, head_cy + r * 0.34, cx + mr * 0.7,
-                      head_cy + r * 0.34 + mr * 1.5], fill=ink)
-    elif pose == "smug":
-        for s in (-1, 1):
-            bx = cx + s * ex
-            draw.line([bx - er * 1.8, ey, bx + er * 1.8, ey], fill=ink,
-                      width=max(3, int(lw * 0.7)))
-        draw.arc([cx - r * 0.1, head_cy + r * 0.18, cx + r * 0.55,
-                  head_cy + r * 0.62], start=300, end=120, fill=ink,
-                 width=max(3, int(lw * 0.7)))
-    elif pose == "troubled":
-        for s in (-1, 1):
-            bx = cx + s * ex
-            draw.line([bx - er * 1.5, ey - er, bx + er * 0.2, ey + er * 0.4],
-                      fill=ink, width=max(3, int(lw * 0.7)))
-            draw.line([bx + er * 0.2, ey + er * 0.4, bx - er * 1.5, ey + er * 1.6],
-                      fill=ink, width=max(3, int(lw * 0.7)))
-        pts = [(cx - r * 0.4 + i * r * 0.13,
-                head_cy + r * 0.48 + (r * 0.10 if i % 2 else -r * 0.02))
-               for i in range(7)]
-        draw.line(pts, fill=ink, width=max(3, int(lw * 0.6)))
-    elif pose == "think":
-        for s in (-1, 1):
-            bx = cx + s * ex
-            draw.ellipse([bx - er, ey - er * 1.6, bx + er, ey - er * 0.6], fill=ink)
-        draw.line([cx - r * 0.3, head_cy + r * 0.5, cx + r * 0.3,
-                   head_cy + r * 0.5], fill=ink, width=max(3, int(lw * 0.6)))
-    elif pose == "question":
-        for s in (-1, 1):
-            bx = cx + s * ex
-            draw.ellipse([bx - er, ey - er, bx + er, ey + er], fill=ink)
-        draw.line([cx - ex - er, ey - r * 0.42, cx - ex + er * 1.6,
-                   ey - r * 0.5], fill=ink, width=max(3, int(lw * 0.6)))
-        draw.line([cx + ex - er * 1.6, ey - r * 0.34, cx + ex + er,
-                   ey - r * 0.42], fill=ink, width=max(3, int(lw * 0.6)))
-        draw.ellipse([cx - r * 0.14, head_cy + r * 0.3, cx + r * 0.14,
-                      head_cy + r * 0.58], outline=ink, width=max(3, int(lw * 0.6)))
-    elif pose == "peek":
-        for s in (-1, 1):
-            bx = cx + s * ex + m * er * 0.9
-            draw.ellipse([bx - er, ey - er, bx + er, ey + er], fill=ink)
-            draw.line([bx - er * 1.7, ey - r * 0.46, bx + er * 1.7,
-                       ey - r * 0.54], fill=ink, width=max(3, int(lw * 0.6)))
-        draw.ellipse([cx - r * 0.13, head_cy + r * 0.32, cx + r * 0.13,
-                      head_cy + r * 0.58], outline=ink, width=max(3, int(lw * 0.6)))
-    elif pose == "headache":
-        for s in (-1, 1):
-            bx = cx + s * ex
-            draw.line([bx - er * 1.5, ey - er, bx + er * 0.2, ey + er * 0.4],
-                      fill=ink, width=max(3, int(lw * 0.7)))
-            draw.line([bx + er * 0.2, ey + er * 0.4, bx - er * 1.5, ey + er * 1.6],
-                      fill=ink, width=max(3, int(lw * 0.7)))
-        pts = [(cx - r * 0.4 + i * r * 0.13,
-                head_cy + r * 0.48 + (r * 0.10 if i % 2 else -r * 0.02))
-               for i in range(7)]
-        draw.line(pts, fill=ink, width=max(3, int(lw * 0.6)))
-    elif pose == "shout":
-        for s in (-1, 1):
-            bx = cx + s * ex
-            draw.ellipse([bx - er * 1.2, ey - er * 1.2, bx + er * 1.2,
-                          ey + er * 1.2], fill=ink)
-        draw.ellipse([cx - r * 0.30, head_cy + r * 0.22, cx + r * 0.30,
-                      head_cy + r * 0.78], fill=ink)
-    elif pose == "sly":  # ニヤリ: 半目＋大きなニヤけ口＋片眉上げ
-        for s in (-1, 1):
-            bx = cx + s * ex
-            draw.line([bx - er * 1.8, ey, bx + er * 1.8, ey], fill=ink,
-                      width=max(3, int(lw * 0.7)))
-        draw.line([cx - ex - er, ey - r * 0.40, cx - ex + er * 1.6,
-                   ey - r * 0.52], fill=ink, width=max(3, int(lw * 0.6)))
-        draw.arc([cx - r * 0.52, head_cy + r * 0.05, cx + r * 0.52,
-                  head_cy + r * 0.72], start=0, end=180, fill=ink,
-                 width=max(3, int(lw * 0.8)))
-    else:  # explain / point / idea
-        for s in (-1, 1):
-            bx = cx + s * ex
-            draw.ellipse([bx - er, ey - er, bx + er, ey + er], fill=ink)
-        draw.arc([cx - r * 0.4, head_cy + r * 0.02, cx + r * 0.4,
-                  head_cy + r * 0.66], start=0, end=180, fill=ink,
-                 width=max(3, int(lw * 0.7)))
-
-    draw_character_marks(draw, cx, head_cy, r, character, ink,
+        for sgn in (-1, 1):
+            bx = cx + sgn * ex
+            draw.arc([bx - er * 1.6, ey - er * 1.2, bx + er * 1.6,
+                      ey + er * 1.6], start=180, end=360, fill=eye_col,
+                     width=max(3, int(lw * 0.55)))
+    elif pose in ("troubled", "headache", "smug", "sly"):
+        for sgn in (-1, 1):  # 目を伏せた短い線
+            bx = cx + sgn * ex
+            draw.line([bx - er * 1.4, ey + er * 0.4, bx + er * 1.4,
+                       ey + er * 0.4], fill=eye_col,
+                      width=max(3, int(lw * 0.55)))
+    else:
+        rr = er * (1.5 if pose in ("surprise", "shock", "shout") else 1.0)
+        for sgn in (-1, 1):
+            bx = cx + sgn * ex + m * er * 0.5
+            draw.ellipse([bx - rr, ey - rr, bx + rr, ey + rr], fill=eye_col)
+    draw_character_marks(draw, cx, head_cy, r, character, eye_col,
                          face="happy" if pose == "happy" else None)
     # 小道具
     if prop == "magnifier":
@@ -2007,95 +1935,27 @@ def _seg(draw, p1, p2, p3, fill, width):
 
 def _draw_face(draw, cx, cy, r, face, ink, t, look_dx=0, look_dy=0,
                speaking=True):
-    ex, ey, er = r * 0.37, cy - r * 0.10 + look_dy, max(4.0, r * 0.13)
-    lw = max(6, int(r * 0.17))  # 表情パーツも極太に
-    # 太眉（表情ごとに角度を変える）
-    brow_dy = {"surprise": -r * 0.62, "happy": -r * 0.52,
-               "troubled": -r * 0.40, "tired": -r * 0.36}.get(face, -r * 0.48)
+    """シルエット頭の顔: 小さい白丸の目のみ（ink=白系を受け取る）。
+
+    白目・点瞳・口・眉・怒りマーク・放射線は廃止。感情はポーズと
+    記号（汗・電球・！）で表現する。話者判別は微拡大＋吹き出し＋
+    ジェスチャーで行う（口パクは使わない）。
+    """
+    ex, ey, er = r * 0.36, cy - r * 0.08 + look_dy, max(3.5, r * 0.11)
+    blink = (t % 3.4) < 0.12 and face in ("normal", "think", "question")
     for sgn in (-1, 1):
         bx = cx + sgn * ex + look_dx
-        tilt = ((r * 0.10 if face == "troubled" else -r * 0.11)
-                if face in ("troubled", "tired") else -r * 0.05) * sgn
-        draw.line([bx - er * 1.9, ey + brow_dy + tilt,
-                   bx + er * 1.9, ey + brow_dy - tilt], fill=ink, width=lw)
-    if face == "happy":  # キラキラ目
-        for sgn in (-1, 1):
-            bx = cx + sgn * ex + look_dx
-            sr = er * 1.15
-            draw.polygon([(bx, ey - sr), (bx + sr * 0.32, ey - sr * 0.32),
-                          (bx + sr, ey), (bx + sr * 0.32, ey + sr * 0.32),
-                          (bx, ey + sr), (bx - sr * 0.32, ey + sr * 0.32),
-                          (bx - sr, ey), (bx - sr * 0.32, ey - sr * 0.32)],
-                         fill=BLUE)
-    if face in ("troubled",):  # 怒りマーク
-        ax, ay, ar = cx + r * 0.92, cy - r * 0.95, r * 0.30
-        for k in range(4):
-            ang = math.pi / 4 + k * math.pi / 2
-            draw.arc([ax - ar, ay - ar, ax + ar, ay + ar],
-                     start=math.degrees(ang) - 42,
-                     end=math.degrees(ang) + 42, fill=RED,
-                     width=max(5, int(r * 0.13)))
-    if face in ("surprise", "tired"):  # ガーン線（頭の上から放射）
-        for k in range(7):
-            ang = math.radians(200 + k * 23)
-            x1 = cx + math.cos(ang) * r * 1.18
-            y1 = cy + math.sin(ang) * r * 1.18
-            x2 = cx + math.cos(ang) * r * 1.52
-            y2 = cy + math.sin(ang) * r * 1.52
-            draw.line([x1, y1, x2, y2], fill=(100, 116, 139),
-                      width=max(4, int(r * 0.10)))
-    blink = (t % 3.4) < 0.12 and face in ("normal", "think", "question")
-    for s in (-1, 1):
-        bx = cx + s * ex + look_dx
-        if blink or face == "smug":
-            draw.line([bx - er * 1.7, ey, bx + er * 1.7, ey], fill=ink, width=lw)
+        if blink or face in ("smug", "troubled", "tired"):
+            draw.line([bx - er * 1.4, ey + er * 0.3, bx + er * 1.4,
+                       ey + er * 0.3], fill=ink,
+                      width=max(3, int(r * 0.09)))
         elif face == "happy":
-            draw.arc([bx - er * 1.7, ey - er * 1.3, bx + er * 1.7, ey + er * 1.5],
-                     start=180, end=360, fill=ink, width=lw)
-        elif face in ("surprise",):
-            draw.ellipse([bx - er * 1.2, ey - er * 1.7, bx + er * 1.2, ey + er * 1.7],
-                         outline=ink, width=lw)
-            draw.ellipse([bx - er * 0.5, ey - er * 0.5, bx + er * 0.5, ey + er * 0.5],
-                         fill=ink)
-            draw.line([bx - er * 1.6, ey - r * 0.52, bx + er * 1.6, ey - r * 0.64],
-                      fill=ink, width=lw)
-        elif face == "troubled":
-            draw.line([bx - er * 1.5, ey - er * 1.2, bx + er * 0.4, ey + er * 0.5],
-                      fill=ink, width=lw)
-            draw.line([bx + er * 0.4, ey + er * 0.5, bx - er * 1.5, ey + er * 1.7],
-                      fill=ink, width=lw)
-        elif face == "tired":
-            draw.arc([bx - er * 1.6, ey - er * 1.8, bx + er * 1.6, ey + er * 0.6],
-                     start=20, end=160, fill=ink, width=lw)
-            draw.ellipse([bx - er * 0.7, ey - er * 0.2, bx + er * 0.7, ey + er * 0.9],
-                         fill=ink)
+            draw.arc([bx - er * 1.6, ey - er * 1.2, bx + er * 1.6,
+                      ey + er * 1.6], start=180, end=360, fill=ink,
+                     width=max(3, int(r * 0.09)))
         else:
-            draw.ellipse([bx - er, ey - er, bx + er, ey + er], fill=ink)
-    my = cy + r * 0.42 + look_dy
-    if face == "happy":
-        draw.arc([cx - r * 0.42, cy + r * 0.08, cx + r * 0.42, cy + r * 0.78],
-                 start=0, end=180, fill=ink, width=lw)
-    elif face == "surprise":
-        draw.ellipse([cx - r * 0.17, my - r * 0.1, cx + r * 0.17, my + r * 0.34],
-                     fill=ink)
-    elif face in ("troubled", "tired"):
-        pts = [(cx - r * 0.38 + i * r * 0.13,
-                my + (r * 0.09 if i % 2 else -r * 0.02)) for i in range(7)]
-        draw.line(pts, fill=ink, width=lw)
-    elif face == "question":
-        draw.ellipse([cx - r * 0.13, my - r * 0.12, cx + r * 0.13, my + r * 0.16],
-                     outline=ink, width=lw)
-    elif face == "smug":
-        draw.arc([cx - r * 0.05, cy + r * 0.16, cx + r * 0.55, cy + r * 0.64],
-                 start=300, end=120, fill=ink, width=lw)
-    elif face == "think":
-        draw.line([cx - r * 0.28, my, cx + r * 0.28, my], fill=ink, width=lw)
-    elif speaking:  # normal: 話している時だけ口が開閉
-        open_h = r * (0.10 + 0.10 * abs(math.sin(t * 7.0)))
-        draw.ellipse([cx - r * 0.20, my - open_h, cx + r * 0.20, my + open_h],
-                     fill=ink)
-    else:  # 聞いている側は口を閉じる
-        draw.line([cx - r * 0.20, my, cx + r * 0.20, my], fill=ink, width=lw)
+            rr = er * (1.5 if face == "surprise" else 1.0)
+            draw.ellipse([bx - rr, ey - rr, bx + rr, ey + rr], fill=ink)
 
 
 def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
@@ -2106,6 +1966,9 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
     """
     ink = ink or INK
     head_fill = head or HEAD
+    if character in ("dara", "hack") and globals().get("_UNIFIED_VIDEO", True):
+        ink = _char_ink(character)  # 色・役割は完全固定（逆転禁止）
+        head_fill = ink  # 単色塗りつぶし丸頭（シルエット）
     if speaking:
         h = h * 1.045  # 話者だけ微拡大（地面固定）して発話者を判別しやすく
     m = 1 if flip >= 0 else -1
@@ -2178,7 +2041,8 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
             fx1 = cx + h * 0.60
         else:
             fx0 = cx - h * 0.60
-    _record_figure((fx0, fy0, fx1, ground + 8), "stick")
+    _record_figure((fx0, fy0, fx1, ground + 8), "stick",
+                   character=character, ink=ink)
 
     hip_y = ground - (h * 0.30 if sitting else h * 0.42) + bob - jump
     sh_y = hip_y - h * 0.26
@@ -2310,13 +2174,11 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
         shake = math.sin(t * 30) * h * 0.01 * math.exp(-t * 0.8)
         arm_to(1, (sh_x + m * arm * 0.78 + shake, sh_y - arm * 0.8), h * 0.02)
         arm_to(-1, (sh_x - m * arm * 0.78 - shake, sh_y - arm * 0.8), h * 0.02)
-        extra = "exclaim"
     elif action == "point":
         bounce = math.sin(t * math.pi * 2 * 0.9) * h * 0.02
         hand = arm_to(1, (sh_x + m * arm * 1.02, sh_y - arm * 0.18 + bounce),
                       h * 0.01)
         arm_to(-1, (cx - m * h * 0.16, hip_y - h * 0.02), -h * 0.09)
-        extra = ("sparkle", hand)
     elif action == "phone":
         tap = abs(math.sin(t * 6.0)) * h * 0.012
         hx, hy = sh_x + m * h * 0.17, sh_y + h * 0.20
@@ -2345,9 +2207,15 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
         arm_to(-1, (cx - m * h * 0.05, hip_y - h * 0.06), -h * 0.10)
         extra = "question_mark"
     elif action == "tired":
-        sway = math.sin(t * 1.6) * h * 0.02
-        arm_to(1, (sh_x + m * arm * 0.50 + sway, sh_y + arm * 0.95), h * 0.02)
-        arm_to(-1, (sh_x - m * arm * 0.50 + sway, sh_y + arm * 0.95), h * 0.02)
+        if face == "troubled":  # 頭を抱えるポーズで感情を表す
+            arm_to(1, (head_cx + r * 1.05, head_cy - r * 0.25), h * 0.06)
+            arm_to(-1, (head_cx - r * 1.05, head_cy - r * 0.25), -h * 0.06)
+        else:  # うなだれて腕を下ろす
+            sway = math.sin(t * 1.6) * h * 0.02
+            arm_to(1, (sh_x + m * arm * 0.50 + sway, sh_y + arm * 0.95),
+                   h * 0.02)
+            arm_to(-1, (sh_x - m * arm * 0.50 + sway, sh_y + arm * 0.95),
+                   h * 0.02)
         extra = "zzz"
     elif action == "nod":  # 聞き役は腕を下げてうなずく
         arm_to(1, (sh_x + m * arm * 0.42, sh_y + arm * 0.82), h * 0.04)
@@ -2359,22 +2227,16 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
         arm_to(-1, (sh_x - m * arm * 0.66, sh_y + arm * (0.30 - 0.28 * max(-g, 0))),
                h * 0.05)
 
-    # --- 頭・表情 ---
+    # --- 頭（単色塗りつぶしシルエット＋小さい白丸の目） ---
     draw.ellipse([head_cx - r, head_cy - r, head_cx + r, head_cy + r],
-                 fill=head_fill, outline=ink, width=lw)
-    # 顔パーツは頭の明るさに応じて反転（白い頭に白い顔、を防ぐ）
-    lum = 0.299 * head_fill[0] + 0.587 * head_fill[1] + 0.114 * head_fill[2]
-    face_ink = (17, 24, 39) if lum > 140 else (255, 255, 255)
+                 fill=head_fill)
+    face_ink = (248, 250, 252)
     _draw_face(draw, head_cx, head_cy, r, face, face_ink, t,
                look_dx=m * r * 0.08, look_dy=look_dy, speaking=speaking)
     draw_character_marks(draw, head_cx, head_cy, r, character, face_ink,
                          t=t, face=face)
-    if speaking:
-        # 口の開閉（話していることが一目で分かる）
-        open_h = r * (0.10 + 0.22 * abs(math.sin(t * 9.0)))
-        my = head_cy + r * 0.42 + look_dy
-        draw.ellipse([head_cx - r * 0.22, my - open_h,
-                      head_cx + r * 0.22, my + open_h], fill=face_ink)
+    # 話者判別: 微拡大（speaking時にh×1.045）＋吹き出し＋ジェスチャー。
+    # 口は描かない。
 
     # --- 小道具・エフェクト ---
     if extra == "confetti":
@@ -2389,10 +2251,9 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
                       fill=cols[k % len(cols)], width=max(3, lw - 2))
     elif extra == "exclaim":
         pop = _ease_out(min(t / 0.35, 1.0))
-        f = get_font(max(12, int(h * 0.42 * pop)), "black")
+        f = get_font(max(12, int(h * 0.34 * pop)), "num")
         draw.text((head_cx + r + h * 0.04, head_cy - r - h * 0.16), "!",
-                  font=f, fill=RED, stroke_width=max(2, int(h * 0.008)),
-                  stroke_fill=(255, 255, 255))
+                  font=f, fill=RED)
     elif extra == "question_mark":
         f = get_font(int(h * 0.40), "black")
         bob_q = math.sin(t * 3.0) * h * 0.02
@@ -2839,17 +2700,21 @@ def draw_flow_light(draw, scene, box, steps_mode=False):
                            _fade_color(WHITE, alpha),
                            weight="black", kind="label")
                 tx0 = x0 + 104
-            draw.rounded_rectangle([tx0, y + dy, x1, y + bh + dy], radius=18,
-                                   fill=_fade_color(fill, alpha),
-                                   outline=_fade_color(outline, alpha),
-                                   width=6 if latest else 4)
-            font, lines, size = fit_text(draw, label, (x1 - tx0) - 56, 1, 58,
-                                         POINT_MIN_SIZE, "xbold")
+            font, lines, size = fit_text(draw, label, (x1 - tx0) - 56, 1, 64,
+                                         POINT_MIN_SIZE, "black")
+            if latest:
+                tw0 = max((text_w(draw, ln, font) for ln in lines),
+                          default=0)
+                mx = tx0 + ((x1 - tx0) - tw0) / 2
+                my = y + dy + bh / 2 + size * 0.30
+                draw.line([mx - 10, my, mx + tw0 + 10, my],
+                          fill=(37, 99, 235, int(110 * alpha)),
+                          width=int(size * 0.36))
             ty = y + dy + (bh - len(lines) * int(size * 1.28)) // 2
             for line in lines:
                 w = text_w(draw, line, font)
                 draw_label(draw, (tx0 + ((x1 - tx0) - w) / 2, ty), line, size,
-                           _fade_color(INK, alpha), weight="xbold", kind="point")
+                           _fade_color(INK, alpha), weight="black", kind="point")
                 ty += int(size * 1.28)
             if i + 1 < n:
                 a_alpha = _elem_alpha(scene, i + 1, n)
@@ -2877,12 +2742,12 @@ def draw_number_light(draw, scene, box):
         dy = _elem_slide(scene, i, len(nums))
         by = y0 + i * block_h + dy
         value = str(item.get("value", ""))
-        font, lines, size = fit_text(draw, value, x1 - x0 - 40, 1, 148,
-                                     HEADING_MIN_SIZE, "black")
+        font, lines, size = fit_text(draw, value, x1 - x0 - 40, 1, 260,
+                                     HEADING_MIN_SIZE, "num")
         w = text_w(draw, lines[0], font)
         draw_label(draw, (x0 + ((x1 - x0) - w) / 2, by + 10), lines[0],
-                   size, _fade_color(RED, alpha), weight="black", stroke=2,
-                   stroke_fill=_fade_color(INK, alpha), kind="heading")
+                   size, _fade_color(RED, alpha), weight="num",
+                   kind="heading")
         label = str(item.get("label", ""))
         if label:
             f_lab, llines, _lsz = fit_text(draw, label, x1 - x0 - 40, 1, 50,
@@ -2986,26 +2851,35 @@ def draw_chart_light(img, scene, box, workdir):
 
 
 def draw_statement_light(draw, scene, box):
+    """セリフ・強調は中央に極太文字を大きく、マーカー線で強調する。
+
+    見出しと同一文の場合は二重表示を避けて描かない（見出し側で表示）。
+    """
     x0, y0, x1, y1 = box
     text = str(scene.get("statement") or scene.get("heading") or "")
-    font, lines, size = fit_text(draw, text, x1 - x0 - 56, 3, 92,
+    if text.strip() == str(scene.get("heading") or "").strip():
+        text = str(scene.get("emphasis") or "")
+        if not text or text.strip() == str(scene.get("heading") or "").strip():
+            return
+    font, lines, size = fit_text(draw, text, x1 - x0 - 40, 3, 150,
                                  HEADING_MIN_SIZE, "black")
-    total_h = len(lines) * int(size * 1.3)
+    total_h = len(lines) * int(size * 1.28)
     ty = y0 + (y1 - y0 - total_h) // 2
     for i, line in enumerate(lines):
         alpha = _elem_alpha(scene, i, len(lines))
         if alpha > 0:
             dy = _elem_slide(scene, i, len(lines))
             w = text_w(draw, line, font)
-            draw_label(draw, (x0 + (x1 - x0 - w) / 2, ty + dy), line, size,
-                       _fade_color(INK, alpha), weight="black", kind="heading")
-        ty += int(size * 1.3)
-    u_alpha = _elem_alpha(scene, len(lines) - 1, len(lines)) if lines else 0
-    if u_alpha > 0:
-        draw.rectangle([x0 + (x1 - x0) // 2 - 90, ty + 14,
-                        x0 + (x1 - x0) // 2 + 90, ty + 22],
-                       fill=_fade_color(GOLD, u_alpha))
-
+            lx = x0 + (x1 - x0 - w) / 2
+            if i == len(lines) - 1:
+                my = ty + dy + size * 1.04
+                draw.line([lx - 16, my, lx + w + 16, my],
+                          fill=(239, 68, 68, int(120 * alpha)),
+                          width=int(size * 0.22))
+            draw_label(draw, (lx, ty + dy), line, size,
+                       _fade_color(INK, alpha), weight="black",
+                       kind="heading")
+        ty += int(size * 1.28)
 
 
 # ---------------------------------------------------------------- 新図解（立体・断面・年表）
@@ -3034,7 +2908,7 @@ def draw_iso(draw, scene, box):
     slot = (x1 - x0) / n
     bw = slot * 0.52
     depth = 30
-    f_val = get_font(46, "black")
+    f_val = get_font(84, "num")
     f_lab = get_font(LABEL_MIN_SIZE, "bold")
     base_cols = [BLUE, (148, 163, 184), (203, 213, 225), (96, 165, 250)]
     for i in range(shown):
@@ -3190,8 +3064,7 @@ def _mini_stick(draw, cx, ground, h, color, bounce=0.0):
     cy = ground - h + bounce
     r = h * 0.16
     lw = max(4, int(h * 0.07))
-    draw.ellipse([cx - r, cy, cx + r, cy + 2 * r], fill=(255, 255, 255),
-                 outline=color, width=lw)
+    draw.ellipse([cx - r, cy, cx + r, cy + 2 * r], fill=color)
     sh_y = cy + 2 * r + h * 0.04
     hip_y = ground - h * 0.34 + bounce
     draw.line([cx, sh_y, cx, hip_y], fill=color, width=lw)
@@ -3204,8 +3077,9 @@ def _mini_stick(draw, cx, ground, h, color, bounce=0.0):
 
 
 def draw_crowd_sim(draw, scene, box, t, duration):
-    """群衆シミュレーション: 50人のミニ棒人間が割合に応じて色分けされ、
-    該当グループが跳ねながら分かれていく。"""
+    """群衆可視化（フルブリード）: 左半分に50人（該当=コーラルレッド、
+    残り=薄グレー）、右半分に画面高さ約40%の巨大％＋太字結論を直接置く。
+    カード枠には閉じ込めない。"""
     x0, y0, x1, y1 = box
     percent = scene.get("crowd_percent")
     if percent is None:
@@ -3219,29 +3093,49 @@ def draw_crowd_sim(draw, scene, box, t, duration):
     hit_n = int(round(total_n * percent / 100.0))
     prog = _ease_out(min(max(t - 0.2, 0) / max(duration * 0.6, 1.2), 1.0))
     shown_hit = int(round(hit_n * prog))
+    wide = (x1 - x0) > 1100
+    if wide:
+        gx0, gx1 = x0, x0 + (x1 - x0) * 0.52
+        gy0, gy1 = y0 + 10, y1 - 10
+    else:
+        gx0, gx1 = x0, x1
+        gy0, gy1 = y0, y0 + (y1 - y0) * 0.62
     cols, rows = 10, 5
-    cell_w = (x1 - x0 - 40) / cols
-    cell_h = (y1 - y0 - 150) / rows
+    cell_w = (gx1 - gx0) / cols
+    cell_h = (gy1 - gy0) / rows
     for i in range(total_n):
         col, row = i % cols, i // cols
-        cx = x0 + 20 + cell_w * (col + 0.5)
-        ground = y0 + 20 + cell_h * (row + 0.92)
+        cx = gx0 + cell_w * (col + 0.5)
+        ground = gy0 + cell_h * (row + 0.94)
         is_hit = i < shown_hit
-        # 該当グループは少し左へ寄って跳ねる（グループ分離）
-        shift = -14 * prog if is_hit else 10 * prog
-        bounce = -abs(math.sin(t * 5.0 + i * 0.7)) * 10 if is_hit else 0.0
+        bounce = -abs(math.sin(t * 5.0 + i * 0.7)) * 8 if is_hit else 0.0
         color = RED if is_hit else (203, 213, 225)
-        _mini_stick(draw, cx + shift, ground, cell_h * 0.78, color, bounce)
-    # カウントアップ表示（下部帯）
+        _mini_stick(draw, cx, ground, cell_h * 0.82, color, bounce)
+    # 右半分: 巨大％（Montserrat ExtraBold）＋結論
     count = int(round(percent * prog))
     label = str(scene.get("crowd_label") or "当てはまる人")
-    lab_alpha = _ease_out(min(max(t, 0) / 0.4, 1.0))
-    if lab_alpha > 0:
-        draw_text_safe(draw, f"{label} {count}%",
-                       (x0 + 20, y1 - 118, x1 - 20, y1 - 8),
-                       _fade_color(RED, lab_alpha), 84, stroke=6,
-                       stroke_fill=_fade_color(BG_TOP, lab_alpha),
-                       min_size=HEADING_MIN_SIZE, kind="heading")
+    if wide:
+        tx0, tx1 = x0 + (x1 - x0) * 0.55, x1
+        ty0, ty1 = y0, y1
+    else:
+        tx0, tx1 = x0, x1
+        ty0, ty1 = gy1, y1
+    pct_text = f"{count}%"
+    size = int(HEIGHT * 0.40)
+    font = get_font(size, "num")
+    while text_w(draw, pct_text, font) > (tx1 - tx0) and size > 120:
+        size -= 12
+        font = get_font(size, "num")
+    tw = text_w(draw, pct_text, font)
+    px = tx0 + ((tx1 - tx0) - tw) / 2
+    py = ty0 + ((ty1 - ty0) - size * 1.55) / 2
+    bbox = draw.textbbox((px, py), pct_text, font=font)
+    draw.text((px, py), pct_text, font=font, fill=RED)
+    _record_text_ink(bbox, size, "heading", pct_text)
+    draw_text_safe(draw, label, (tx0, py + size * 1.12, tx1,
+                                 py + size * 1.12 + 110),
+                   INK, 84, weight="black",
+                   min_size=HEADING_MIN_SIZE, kind="heading")
 
 
 def _bar_color(value, vmax, label=""):
@@ -3277,24 +3171,45 @@ def draw_dynamic_chart(draw, scene, box, t, duration):
         if pi <= 0:
             continue
         alpha = _elem_alpha(scene, i, n)
-        bh = max(0.0, (gy1 - y0 - 104) * (v / vmax) * _bounce_ease(pi))
-        bx = gx0 + slot * i + slot * 0.18
-        draw.rectangle([bx, gy1 - bh, bx + slot * 0.64, gy1],
-                       fill=_fade_color(_bar_color(v, vmax, labels[i]),
-                                        alpha))
+        bh = max(0.0, (gy1 - y0 - 300) * (v / vmax) * _bounce_ease(pi))
+        bx = gx0 + slot * i + slot * 0.16
+        bw = slot * 0.68
+        if bh > 4:
+            draw.rounded_rectangle(
+                [bx, gy1 - bh, bx + bw, gy1],
+                radius=int(min(36, bw * 0.16)),
+                fill=_fade_color(_bar_color(v, vmax, labels[i]), alpha))
+            draw.rectangle([bx, gy1 - min(bh, 36), bx + bw, gy1],
+                           fill=_fade_color(_bar_color(v, vmax, labels[i]),
+                                            alpha))
         count = v * _ease_out(pi)
         txt = f"{count:.0f}" if abs(v - round(v)) < 0.01 else f"{count:.1f}"
         draw_text_safe(draw, txt,
-                       (bx - 30, max(y0, gy1 - bh - 96),
-                        bx + slot * 0.64 + 30, max(y0, gy1 - bh - 8)),
-                       _fade_color(INK, alpha), 64, stroke=5,
-                       stroke_fill=_fade_color(BG_TOP, alpha),
+                       (bx - 40, max(y0, gy1 - bh - 140),
+                        bx + bw + 40, max(y0, gy1 - bh - 10)),
+                       _fade_color(INK, alpha), 120, weight="num",
                        min_size=HEADING_MIN_SIZE, kind="heading")
         draw_text_safe(draw, labels[i],
                        (bx - slot * 0.1, gy1 + 14, bx + slot * 0.8, gy1 + 118),
                        _fade_color(INK, alpha), 48, weight="xbold", max_lines=2,
                        min_size=POINT_MIN_SIZE, kind="point")
-    draw.line([gx0 - 10, gy1, x1 - 30, gy1], fill=INK, width=5)
+    draw.line([gx0 - 10, gy1, x1 - 30, gy1], fill=INK, width=6)
+    # 2本の差が小さい時は手書き風矢印＋注釈で「差はわずか」を強調
+    if n == 2 and _elem_raw_alpha(scene, 1, n) > 0.6:
+        diff = abs(values[0] - values[1])
+        if diff <= max(vmax * 0.08, 2):
+            # 棒の間の空間に注釈＋両向き矢印（数値に被せない）
+            mid_x = gx0 + slot
+            ay = y0 + 96
+            draw.line([mid_x - 90, ay, mid_x + 90, ay], fill=RED, width=9)
+            draw.polygon([(mid_x - 90, ay), (mid_x - 56, ay - 18),
+                          (mid_x - 56, ay + 18)], fill=RED)
+            draw.polygon([(mid_x + 90, ay), (mid_x + 56, ay - 18),
+                          (mid_x + 56, ay + 18)], fill=RED)
+            draw_text_safe(draw, f"差はわずか{diff:g}！",
+                           (mid_x - 260, ay - 104, mid_x + 260, ay - 8),
+                           RED, 72, weight="black",
+                           min_size=HEADING_MIN_SIZE, kind="heading")
 
 
 def draw_camera_pan(img, draw, scene, box, t, duration, index):
@@ -3470,15 +3385,21 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
             raw, alpha = _calpha(i)
             if raw <= 0:
                 continue
-            bh = (y1 - y0 - 230) * (v / vmax) * raw  # 値ラベル帯を上に確保
-            bx = gx0 + slot * i + slot * 0.18
-            draw.rectangle([bx, gy1 - bh, bx + slot * 0.64, gy1],
-                           fill=_fade_color(cols[i % len(cols)], alpha))
+            bh = (y1 - y0 - 260) * (v / vmax) * raw  # 値ラベル帯を上に確保
+            bx = gx0 + slot * i + slot * 0.16
+            bw = slot * 0.68
+            if bh > 4:
+                draw.rounded_rectangle(
+                    [bx, gy1 - bh, bx + bw, gy1],
+                    radius=int(min(36, bw * 0.16)),
+                    fill=_fade_color(cols[i % len(cols)], alpha))
+                draw.rectangle([bx, gy1 - min(bh, 36), bx + bw, gy1],
+                               fill=_fade_color(cols[i % len(cols)], alpha))
             txt = f"{v:g}"
             w = text_w(draw, txt, f_val)
-            tx = max(x0, min(bx + (slot * 0.64 - w) / 2, x1 - w))
-            draw_label(draw, (tx, max(y0, gy1 - bh - 62)), txt, 46,
-                       _fade_color(INK, alpha), weight="black", kind="label")
+            tx = max(x0, min(bx + (bw - w) / 2, x1 - w))
+            draw_label(draw, (tx, max(y0, gy1 - bh - 104)), txt, 84,
+                       _fade_color(INK, alpha), weight="num", kind="heading")
             lfont, llines, _lsz = fit_text(draw, labels[i],
                                            max(140, slot - 16), 2,
                                            44, LABEL_MIN_SIZE, "bold")
@@ -3587,8 +3508,9 @@ def _record_text_ink(box, size, kind, text):
                             "kind": kind, "text": str(text)[:40]})
 
 
-def _record_figure(box, kind):
-    FRAME_FIGURE_BOXES.append({"box": tuple(box), "kind": kind})
+def _record_figure(box, kind, character=None, ink=None):
+    FRAME_FIGURE_BOXES.append({"box": tuple(box), "kind": kind,
+                               "character": character, "ink": ink})
 
 
 def draw_label(draw, xy, text, size, fill, weight="bold", stroke=0,
@@ -4320,10 +4242,10 @@ _SECTION_TAGS = ["HOOK", "DATA", "SIMULATION", "MECHANISM", "NG DATA",
 
 
 def _draw_heading(draw, scene, fill=None, stroke_fill=None):
-    """見出しは上部専用ゾーン（y44〜196）。縦アクセントバー＋
-    小さな英語カテゴリタグでデザイン化する。強調バッジがある時は
-    右上スペースを空けるため見出し幅を制限する。"""
-    heading = str(scene.get("heading") or "")[:10]  # 上部見出しは10文字以内
+    """見出しは定型ヘッダー（タグ＋縦バー）を廃止し、極太の大文字だけを
+    空間に直接置く。中央テキストとの二重表示は _layout_points 側で
+    見出しと同一の文を除いて防ぐ。"""
+    heading = str(scene.get("heading") or "")[:10]
     if not heading:
         return
     alpha = _elem_raw_alpha(scene, 0, 4)
@@ -4331,58 +4253,40 @@ def _draw_heading(draw, scene, fill=None, stroke_fill=None):
         return
     dy = _elem_slide(scene, 0, 4, dist=14)
     ink = fill or INK
-    # 縦アクセントバー（ブルー）
-    draw.rounded_rectangle([SAFE_MARGIN, 52 + dy, SAFE_MARGIN + 14,
-                            188 + dy], radius=7,
-                           fill=_fade_color(BLUE, alpha))
-    # カテゴリタグ（英語・小）
-    try:
-        tag = _SECTION_TAGS[min(int(scene.get("section", 0) or 0),
-                                len(_SECTION_TAGS) - 1)]
-    except (TypeError, ValueError):
-        tag = "BRAIN HACK"
-    tag_font = get_font(30, "xbold")
-    draw.text((SAFE_MARGIN + 34, 48 + dy), " ".join(tag),
-              font=tag_font, fill=_fade_color(BLUE, alpha))
-    head_x1 = 1140 if str(scene.get("emphasis") or "") else WIDTH - SAFE_MARGIN
     draw_text_safe(draw, heading,
-                   (SAFE_MARGIN + 34, 92 + dy, head_x1, 196 + dy),
-                   _fade_color(ink, alpha), 84, align="left",
+                   (SAFE_MARGIN, 56 + dy, WIDTH - SAFE_MARGIN, 196 + dy),
+                   _fade_color(ink, alpha), 104, align="left",
+                   weight="black",
                    stroke=6 if stroke_fill else 0,
                    stroke_fill=_fade_color(stroke_fill, alpha),
                    min_size=HEADING_MIN_SIZE, kind="heading")
 
 
 def _emphasis_stamp(img, draw, scene, cx, cy, t):
-    """強調語バッジは右上（y84〜156）に置く。
-
-    画面下部20%（y864〜）は字幕専用セーフゾーンのため、バッジ・
-    ラベル等のテキスト要素を入れない。見出しは幅制限で衝突回避。
-    """
-    text = str(scene.get("emphasis") or "")
+    """強調語は赤ピルバッジを廃止。見出し・要点・statement と重複しない
+    場合だけ、内容エリア下部にマーカー線付きの大きな文字で置く。"""
+    text = str(scene.get("emphasis") or "").strip()
     if not text:
+        return
+    others = [str(scene.get("heading") or ""),
+              str(scene.get("statement") or "")]
+    others += [str(v) for v in (scene.get("points") or [])]
+    others += [str(v) for v in (scene.get("items") or [])]
+    if any(text == o.strip() or text in o for o in others if o):
         return
     pop = _ease_out(min(t / 0.4, 1.0))
     if pop <= 0.5:
         return
-    size_req = max(POINT_MIN_SIZE, int(58 * pop))
-    font, lines, size = fit_text(draw, text, 560, 1, size_req,
+    font, lines, size = fit_text(draw, text, 1200, 1, 72,
                                  POINT_MIN_SIZE, "black")
     line = lines[0] if lines else text
     tw = text_w(draw, line, font)
-    bw = min(660, tw + 72)
-    bx1 = WIDTH - SAFE_MARGIN
-    bx0 = bx1 - bw
-    by0, by1 = 84, 156
-    draw.rounded_rectangle([bx0, by0, bx1, by1], radius=20,
-                           fill=(239, 68, 68), outline=(255, 255, 255),
-                           width=6)
-    bbox = draw.textbbox((0, 0), line, font=font)
-    tx = bx0 + (bw - (bbox[2] - bbox[0])) / 2 - bbox[0]
-    ty = by0 + (by1 - by0 - (bbox[3] - bbox[1])) / 2 - bbox[1]
-    draw.text((tx, ty), line, font=font, fill=(255, 255, 255))
-    _record_text_ink((tx + bbox[0], ty + bbox[1], tx + bbox[2],
-                      ty + bbox[3]), size, "point", line)
+    x = (WIDTH - tw) / 2
+    y = 762
+    # 蛍光マーカー風ライン（文字の下半分に太線）
+    draw.line([x - 14, y + size * 0.82, x + tw + 14, y + size * 0.82],
+              fill=(239, 68, 68, 150), width=int(size * 0.34))
+    draw_label(draw, (x, y), line, size, INK, weight="black", kind="point")
 
 
 def _comp_split(img, draw, scene, index, t):
@@ -4424,9 +4328,6 @@ def _comp_split(img, draw, scene, index, t):
             action, sface = "nod", "normal"
         draw_stick_anim(draw, x_off + WIDTH // 4, 600, 240, action, t,
                         flip=1 if key == "a" else -1,
-                        ink=(30, 41, 59) if is_speaking
-                        else (148, 163, 184),
-                        head=(255, 255, 255),
                         face=sface,
                         character="dara" if key == "a" else "hack",
                         speaking=is_speaking)
@@ -4568,6 +4469,11 @@ def _layout_points(scene, limit=4):
                 vals.append(v)
             if len(vals) >= 3:
                 break
+    # 見出しとの二重表示禁止: 見出しと同一/包含の文は除く
+    heading = str(scene.get("heading") or "").strip()
+    if heading and len(vals) > 1:
+        vals = [v for v in vals
+                if v.strip() != heading and heading not in v] or vals
     # 重複除去（順序維持）
     seen, out = set(), []
     for v in vals:
@@ -4625,12 +4531,14 @@ def _speaker_bubble(draw, scene, index, t, box, tail_x, tail_y):
     if speaker == "darake":
         bubble = str(scene.get("inner_text")
                      or scene.get("surface_text") or "")
-        if not bubble and scene.get("points"):
-            bubble = str(scene["points"][0])
     else:
-        bubble = str(scene["points"][0]) if scene.get("points") else ""
-    if not bubble:
-        bubble = str(scene.get("statement") or scene.get("heading") or "")
+        bubble = str(scene.get("surface_text") or "")
+    # 要点・statement・見出しと同一文は二重表示しない
+    shown = [str(scene.get("heading") or ""),
+             str(scene.get("statement") or "")]
+    shown += [str(v) for v in (scene.get("points") or [])]
+    if bubble and any(bubble.strip() == o.strip() for o in shown if o):
+        bubble = ""
     if not bubble:
         return
     bx0, by0, bx1, by1 = box
@@ -4658,38 +4566,42 @@ def _speaker_bubble(draw, scene, index, t, box, tail_x, tail_y):
 
 
 def _point_card(draw, scene, i, n, box, number=True, fill=None):
-    """要点カードを順番表示（フェード＋スライド）で描く。"""
+    """要点をカード枠なしで空間に直接置く（脱・パワポ）。
+
+    番号は小さな円、文字は大きく左寄せ。最新要素だけマーカー線で
+    ハイライトし、既出は少し落とす（順番表示は維持）。
+    """
     x0, y0, x1, y1 = box
     alpha = _elem_alpha(scene, i, n)
     if alpha <= 0:
-        # 未出現スロットは薄い枠だけ残し、レイアウトを保つ
-        draw.rounded_rectangle([x0, y0, x1, y1], radius=22,
-                               fill=_blend(SOFT, BG_TOP, 0.5),
-                               outline=_blend(SUBINK, BG_TOP, 0.6), width=4)
         return
     dy = _elem_slide(scene, i, n)
     latest = (i == _elem_latest(scene, n))
-    draw.rounded_rectangle(
-        [x0, y0 + dy, x1, y1 + dy], radius=22,
-        fill=_fade_color(fill or (CREAM if latest else WHITE), alpha),
-        outline=_fade_color(GOLD if latest else BLUE, alpha),
-        width=8 if latest else 5)
-    tx0 = x0 + 28
+    tx0 = x0
     if number:
-        cx_n, cy_n = x0 + 62, (y0 + y1) // 2 + dy
+        cx_n, cy_n = x0 + 44, (y0 + y1) // 2 + dy
         draw.ellipse([cx_n - 40, cy_n - 40, cx_n + 40, cy_n + 40],
-                     fill=_fade_color(GOLD if latest else BLUE, alpha),
-                     outline=_fade_color((17, 24, 39), alpha), width=5)
+                     fill=_fade_color(BLUE if latest else SUBINK, alpha))
         draw_text_safe(draw, str(i + 1),
                        (cx_n - 38, cy_n - 38, cx_n + 38, cy_n + 38),
-                       _fade_color((255, 255, 255), alpha), 50, stroke=3,
-                       stroke_fill=_fade_color((17, 24, 39), alpha),
+                       _fade_color((255, 255, 255), alpha), 50,
+                       weight="num",
                        min_size=POINT_MIN_SIZE, kind="point")
-        tx0 = x0 + 124
+        tx0 = x0 + 112
     pts = _layout_points(scene, limit=max(n, 1))
     text = pts[i] if i < len(pts) else ""
-    draw_text_safe(draw, text, (tx0, y0 + 10 + dy, x1 - 24, y1 - 10 + dy),
-                   _fade_color(INK, alpha), 56, align="left", max_lines=2,
+    if latest and text:
+        # マーカー風ハイライト（文字の下半分）
+        font, lines, size = fit_text(draw, text, x1 - tx0 - 24, 2, 64,
+                                     POINT_MIN_SIZE, "black")
+        tw = max((text_w(draw, ln, font) for ln in lines), default=0)
+        my = y0 + (y1 - y0) / 2 + dy + size * 0.28
+        draw.line([tx0 - 8, my, tx0 + tw + 8, my],
+                  fill=(37, 99, 235, int(110 * alpha)),
+                  width=int(size * 0.36))
+    draw_text_safe(draw, text, (tx0, y0 + 6 + dy, x1 - 16, y1 - 6 + dy),
+                   _fade_color(INK, alpha), 64, align="left", max_lines=2,
+                   weight="black",
                    min_size=POINT_MIN_SIZE, kind="point")
 
 
@@ -4735,9 +4647,11 @@ def _draw_visual_content(img, draw, scene, index, t, duration, workdir,
 
 
 def _panel(draw, box, fill=None, outline=None, width=6, radius=26):
-    draw.rounded_rectangle(list(box), radius=radius,
-                           fill=fill or WHITE,
-                           outline=outline or INK, width=width)
+    """角丸カード枠は原則廃止（フルブリード）。互換のため何も描かない。
+
+    処方箋コーナーのカルテは _comp_prescription が直接描くため不変。
+    """
+    return
 
 
 def _comp_variety(img, draw, scene, index, t, duration, workdir, theme,
@@ -4754,11 +4668,8 @@ def _comp_variety(img, draw, scene, index, t, duration, workdir, theme,
     if comp in ("data_hero", "crowd"):
         # データ主役: 中央〜全体8割を巨大数字・グラフ・群衆に使い、
         # キャラは隅に小さく置く
-        _panel(draw, (170, 205, WIDTH - 170, 850),
-               outline=(203, 213, 225) if CUR_THEME == "unified"
-               else (51, 65, 85), width=4)
         _draw_visual_content(img, draw, scene, index, t, duration,
-                             workdir, theme, (205, 228, WIDTH - 205, 828))
+                             workdir, theme, (175, 215, WIDTH - 175, 845))
         draw = _redraw(img)
         _char_pair(draw, scene, index, t, (128, 850, 195),
                    (WIDTH - 128, 850, 195))
@@ -4778,11 +4689,8 @@ def _comp_variety(img, draw, scene, index, t, duration, workdir, theme,
         _char_pair(draw, scene, index, t, (430, 850, 520),
                    (WIDTH - 215, 850, 285))
         # 要点カード（右側・順番表示）
-        _panel(draw, (845, 385, 1495, 850),
-               outline=(203, 213, 225) if CUR_THEME == "unified"
-               else (51, 65, 85), width=4)
         _draw_visual_content(img, draw, scene, index, t, duration,
-                             workdir, theme, (875, 410, 1465, 825))
+                             workdir, theme, (860, 400, 1560, 845))
         draw = _redraw(img)
         if speaker == "darake":
             _speaker_bubble(draw, scene, index, t, (105, 200, 800, 290),
@@ -4793,7 +4701,8 @@ def _comp_variety(img, draw, scene, index, t, duration, workdir, theme,
                             WIDTH - 215, 430)
     else:
         raise ValueError(f"unknown composition: {comp}")
-    _emphasis_stamp(img, draw, scene, WIDTH // 2, 120, t)
+    if comp == "closeup":
+        _emphasis_stamp(img, draw, scene, WIDTH // 2, 120, t)
 
 
 def _redraw(img):
@@ -4824,33 +4733,34 @@ def render_slide(scene, index, total, theme, section_title, out_path, workdir,
 
 
 def render_chapter_card(section_no, section_title, out_path, anim_base=False):
+    """章カードは文字と図形のみ（キャラの見切れ・定型タグは廃止）。"""
     from PIL import ImageDraw
     apply_theme("unified", quiet=True)
     img = bg_image().convert("RGBA")
     draw = ImageDraw.Draw(img, "RGBA")
     draw_bg_pattern(draw, section_no)
-    tag = _SECTION_TAGS[min(max(section_no - 1, 0),
-                            len(_SECTION_TAGS) - 1)]
-    tag_font = get_font(34, "xbold")
-    tw = text_w(draw, " ".join(tag), tag_font)
-    draw.text(((WIDTH - tw) / 2, 300), " ".join(tag), font=tag_font,
-              fill=BLUE)
-    font, lines, size = fit_text(draw, section_title, 1500, 2, 118,
+    # 章番号を巨大な淡色数字として背景に置く
+    num_font = get_font(520, "num")
+    num = str(section_no)
+    nw = text_w(draw, num, num_font)
+    draw.text(((WIDTH - nw) / 2, 150), num, font=num_font,
+              fill=(226, 232, 240, 160))
+    font, lines, size = fit_text(draw, section_title, 1560, 2, 150,
                                  HEADING_MIN_SIZE, "black")
-    y = 380
+    total_h = len(lines) * int(size * 1.3)
+    y = (HEIGHT - total_h) // 2 - 40
     for line in lines:
         w = text_w(draw, line, font)
+        # マーカー線
+        my = y + size * 1.06
+        draw.line([(WIDTH - w) / 2 - 18, my, (WIDTH + w) / 2 + 18, my],
+                  fill=(37, 99, 235, 110), width=int(size * 0.20))
         draw_label(draw, ((WIDTH - w) / 2, y), line, size, INK,
                    weight="black", kind="heading")
         y += int(size * 1.3)
-    draw.rectangle([WIDTH // 2 - 110, y + 8, WIDTH // 2 + 110, y + 18],
+    draw.rectangle([WIDTH // 2 - 130, y + 26, WIDTH // 2 + 130, y + 40],
                    fill=BLUE)
     pose = SECTION_POSES[(section_no - 1) % len(SECTION_POSES)]
-    if not anim_base:
-        draw_stick_anim(draw, WIDTH // 2 - 300, y + 300, 240, "question",
-                        0.6, flip=1, character="dara", face="question")
-        draw_stick_anim(draw, WIDTH // 2 + 300, y + 300, 240, "point",
-                        0.6, flip=-1, character="hack", face="normal")
     if out_path:
         img.convert("RGB").save(out_path)
     return img, (WIDTH // 2, y + 300, 240, pose)
@@ -7555,8 +7465,8 @@ def render_scene_frame(base_img, scene, index, total, section_title, t,
     draw = ImageDraw.Draw(img, "RGBA")
     try:
         if comp == "prescription":
-            if overlay:
-                _draw_heading(draw, scene)
+            # カルテ側にタイトルがあるため見出しは二重表示しない
+            pass
             _comp_prescription(img, draw, scene, index, vt)
             draw = ImageDraw.Draw(img, "RGBA")
         elif comp == "split":
