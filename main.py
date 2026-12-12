@@ -127,7 +127,9 @@ DIALOGUE_SPEAKERS = {
                "style": ("明るく感情豊かな若い声で、少し速めで元気な口調。"
                          "驚きやツッコミは大げさなくらい感情を込めて、"
                          "はっきり聞き取りやすく"),
-               "vv_name": "四国めたん", "vv_id": 2},
+               # VOICEVOXフォールバックでもダラけ君（俺）に高い女性声を
+               # 割り当てない（2026-12-12恒久対策）: 少年系の白上虎太郎。
+               "vv_name": "白上虎太郎", "vv_id": 12},
     "hack": {"label": "ハック博士", "voice": "Algieba",
              "style": ("落ち着いた解説ナレーションで、はっきり聞き取りやすく、"
                        "標準より少しだけ速め（1.05倍程度）のペースで、"
@@ -1688,7 +1690,62 @@ def assign_visual_blocks(scenes, block_size=4):
             sc["_block_heading"] = heading
             if len(block) > 1:
                 sc["_block_canvas"] = canvas
+    _assign_animation_state(scenes)
     return scenes
+
+
+def _anim_state_key(scene):
+    """カウントアップ/ゲージ系図解の同一性キー（値まで含む）。"""
+    canvas = scene.get("_block_canvas") or {}
+    def _get(k):
+        return scene.get(k) if scene.get(k) not in (None, "", []) \
+            else canvas.get(k)
+    vtype = str(_get("visual_type") or "").lower()
+    dtype = str(_get("diagram_type") or "").lower()
+    if vtype == "crowd_sim" or _get("crowd_percent") is not None:
+        return ("crowd", _get("crowd_percent"),
+                tuple(_get("chart_values") or []))
+    if vtype in ("dynamic_chart", "animated_chart") or dtype == "chart":
+        return ("chart", tuple(_get("chart_labels") or []),
+                tuple(_get("chart_values") or []))
+    if dtype == "section" or vtype == "cross_section":
+        layers = _get("layers") or []
+        text = " ".join(str(l.get("label", "")) + str(l.get("note", ""))
+                        for l in layers if isinstance(l, dict))
+        if any(w in text for w in ("充電", "電池", "バッテリー",
+                                   "枯渇", "満充電")):
+            return ("battery", text)
+    return None
+
+
+def _assign_animation_state(scenes):
+    """同じ図解が連続するカットで数値が0等に逆戻りしないよう、
+    前カットの到達状態を引き継ぐ（2026-12-12恒久対策）。
+
+    - crowd/chart: 直前シーンと同一キーなら _countup_from=1.0
+      （到達済みから開始し、再カウントアップしない）
+    - battery: 直前が同じバッテリー図なら開始%を前カット終了値にし、
+      単調減少を保証する
+    """
+    prev_key = None
+    prev_battery_end = None
+    for sc in scenes:
+        key = _anim_state_key(sc)
+        if key is not None and key == prev_key:
+            if key[0] in ("crowd", "chart"):
+                sc["_countup_from"] = 1.0
+            elif key[0] == "battery" and prev_battery_end is not None:
+                sc["_battery_from_pct"] = prev_battery_end
+        if key is not None and key[0] == "battery":
+            # このシーン終了時点の%をブロック内位置から近似する
+            size = max(1, int(sc.get("_block_size", 1) or 1))
+            idx = int(sc.get("_block_index", 0) or 0)
+            start = float(sc.get("_battery_from_pct", 100.0))
+            frac = (idx + 1) / size
+            prev_battery_end = start + (20.0 - start) * frac
+        else:
+            prev_battery_end = None
+        prev_key = key
 
 
 def _comp_prescription(img, draw, scene, index, t):
@@ -2125,7 +2182,8 @@ def _draw_face(draw, cx, cy, r, face, ink, t, look_dx=0, look_dy=0,
 
 
 def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
-                    head=None, face=None, character=None, speaking=False):
+                    head=None, face=None, character=None, speaking=False,
+                    zzz_top_limit=None):
     """関節のある棒人間を action に合わせてアニメーション描画する。
 
     cx=中心x, ground=地面y, h=全高, t=シーン開始からの秒数。
@@ -2444,7 +2502,11 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
         for k in range(3):
             p = ((t * 0.35 + k / 3) % 1.0)
             f = get_font(int(h * (0.09 + p * 0.08)), "black")
-            draw.text((head_cx + r + p * h * 0.16, head_cy - r - p * h * 0.24),
+            _zy = head_cy - r - p * h * 0.24
+            if zzz_top_limit is not None:
+                # 見出し帯（VS画面 y208〜300）と被らないよう下限で止める
+                _zy = max(_zy, zzz_top_limit)
+            draw.text((head_cx + r + p * h * 0.16, _zy),
                       "Z", font=f, fill=SUBINK)
         # 汗
         sy = head_cy - r * 0.4 + ((t * 0.8) % 1.0) * h * 0.16
@@ -2853,6 +2915,29 @@ def draw_flow_light(draw, scene, box, steps_mode=False):
     if not items:
         items = _concrete_fallbacks(scene)[:3]
     n = len(items)
+    if n == 1:
+        # 1項目だけの時は丸番号①を消し、単語1つがポツンと浮く
+        # スカスカ画面を禁止する: 左に具体モチーフ、右に大きく項目
+        # （2026-12-12恒久対策）
+        _motif = infer_motif(scene)
+        _mcx, _mcy = x0 + (x1 - x0) * 0.30, (y0 + y1) // 2
+        draw.ellipse([_mcx - 300, _mcy - 300, _mcx + 300, _mcy + 300],
+                     fill=_blend(BG_TOP, (219, 234, 254), 0.55))
+        draw_motif(draw, _motif, _mcx, _mcy, 460,
+                   t=float(scene.get("_scene_t") or 0))
+        _tx0 = x0 + (x1 - x0) * 0.52
+        _font, _lines, _size = fit_text(
+            draw, items[0], x1 - _tx0 - 40, 3, 110,
+            HEADING_MIN_SIZE, "heading")
+        _ty = (y0 + y1) // 2 - len(_lines) * int(_size * 1.28) // 2
+        for _li, _ln in enumerate(_lines):
+            if _li == len(_lines) - 1:
+                draw_marker(draw, _tx0, _ty, text_w(draw, _ln, _font),
+                            _size, kind="blue")
+            draw_label(draw, (_tx0, _ty), _ln, _size, INK,
+                       weight="heading", kind="heading")
+            _ty += int(_size * 1.28)
+        return
     shown = _elem_shown(scene, n)
     latest_i = _elem_latest(scene, n)
     gap = 28 if n >= 4 else 52
@@ -3161,7 +3246,10 @@ def draw_section(draw, scene, box):
     if battery:
         # ゲージはブロック進行で100%→20%へ減り、20%付近で赤点滅
         prog = _reveal_progress(scene)
-        pct = int(round(100 - 80 * _ease_out(prog)))
+        _b_from = float(scene.get("_battery_from_pct", 100.0) or 100.0)
+        # 前カット終了値から単調減少させる（100%への逆戻り禁止）
+        pct = int(round(_b_from + (20.0 - _b_from) * _ease_out(prog)))
+        pct = max(0, min(int(round(_b_from)), pct))
         bw, bh = min(980, x1 - x0 - 320), 300
         bx0, by0 = cx - bw // 2, cy - bh // 2 - 40
         navy = (15, 23, 42)
@@ -3350,7 +3438,8 @@ def draw_crowd_sim(draw, scene, box, t, duration):
     # シーン内時刻を使う（2026-12-12: 30%表示の前倒し）。
     _st = scene.get("_scene_t")
     _st = t if _st is None else float(_st)
-    prog = _ease_out(min(max(_st, 0) / 1.1, 1.0))
+    prog = max(float(scene.get("_countup_from", 0.0) or 0.0),
+               _ease_out(min(max(_st, 0) / 1.1, 1.0)))
     shown_hit = int(round(hit_n * prog))
     wide = (x1 - x0) > 1100
     if wide:
@@ -3436,6 +3525,7 @@ def draw_dynamic_chart(draw, scene, box, t, duration):
             pi = _elem_raw_alpha(scene, i, n)
         else:
             pi = _ease_out((float(_st) - i * 0.25) / 0.9)
+        pi = max(float(scene.get("_countup_from", 0.0) or 0.0), pi)
         if pi <= 0:
             continue
         alpha = min(1.0, pi * 3)
@@ -4717,7 +4807,8 @@ def _comp_split(img, draw, scene, index, t):
                         flip=1 if key == "a" else -1,
                         face=sface,
                         character="dara" if key == "a" else "hack",
-                        speaking=is_speaking)
+                        speaking=is_speaking,
+                        zzz_top_limit=316)
         y = pts_y
         for j, pt in enumerate(points):
             ei = 2 + j * 2 + side_i
@@ -4804,6 +4895,8 @@ def _assign_block_compositions(blocks):
     recent = []
     prev_dark = False
     timeline_blocks = 0
+    diagram_streak_key = None
+    diagram_streak = 0
     closeup_count = 0
     last_prop_block = -10
     prop_count = 0
@@ -4865,6 +4958,29 @@ def _assign_block_compositions(blocks):
                         sc["points"] = [
                             f"{m.get('year', '')} {m.get('label', '')}".strip()
                             for m in miles if isinstance(m, dict)]
+        # 同じ図解が40秒以上連続しないよう、同一図解キーが3ブロック
+        # （約45〜75秒）続いたら別レイアウト（要点カード＋達成感のある
+        # ダラけ君クローズアップ）を挟む（2026-12-12恒久対策。
+        # タイムライン専用の重複防止を全図解へ一般化）
+        _dkey = (str(rep.get("visual_type") or "").lower(),
+                 str(rep.get("diagram_type") or "").lower(),
+                 tuple(rep.get("chart_labels") or []),
+                 tuple(rep.get("items") or []),
+                 tuple(str(m.get("label", ""))
+                       for m in (rep.get("milestones") or [])
+                       if isinstance(m, dict)))
+        if _dkey == diagram_streak_key and _dkey[0] not in ("", "prescription"):
+            diagram_streak += 1
+        else:
+            diagram_streak_key = _dkey
+            diagram_streak = 1
+        if diagram_streak >= 3 and comp in ("data_hero", "closeup", "crowd") \
+                and not rep.get("brand"):
+            comp = "closeup"
+            for sc in block:
+                sc["_timeline_alt"] = True
+            diagram_streak = 0
+            diagram_streak_key = None
         dark = _is_dark_block(rep, comp) and not prev_dark
         prev_dark = dark
         # クローズアップの描き分けをブロック単位で固定する
@@ -4982,6 +5098,18 @@ def _char_pair(draw, scene, index, t, dara=None, hack=None):
     return speaker
 
 
+def _mouth_xy(cx, ground, h, flip=1, speaking=True):
+    """棒人間の口元座標（吹き出し尻尾の正確な接続先）。
+
+    draw_stick_anim の幾何（hip=ground-0.42h, shoulder=-0.26h,
+    head_cy=shoulder-0.189h, r=0.185h）から口元=頭中心+0.35r を
+    逆算する。話者は微拡大1.045倍がかかる。
+    """
+    hh = h * 1.045 if speaking else h
+    m = 1 if flip >= 0 else -1
+    return (cx + m * hh * 0.04, ground - hh * 0.804)
+
+
 def _speaker_bubble(draw, scene, index, t, box, tail_x, tail_y):
     """発話者の吹き出しを box に描き、尻尾を (tail_x, tail_y) へ向ける。"""
     speaker = infer_speaker(scene, index)
@@ -5043,7 +5171,7 @@ def _point_card(draw, scene, i, n, box, number=True, fill=None):
     dy = _elem_slide(scene, i, n)
     latest = (i == _elem_latest(scene, n))
     tx0 = x0
-    if number:
+    if number and n > 1:  # 1項目のみの時は丸番号①を出さない
         cx_n, cy_n = x0 + 44, (y0 + y1) // 2 + dy
         draw.ellipse([cx_n - 40, cy_n - 40, cx_n + 40, cy_n + 40],
                      fill=_fade_color(BLUE if latest else SUBINK, alpha))
@@ -5540,12 +5668,12 @@ def _comp_prop_act(img, draw, scene, index, t):
     if speaker == "hack":
         _speaker_bubble(draw, scene, index, t,
                         (WIDTH - 760, 430, WIDTH - 110, 520),
-                        WIDTH - 205, 560)
+                        *_mouth_xy(WIDTH - 205, 848, 330, flip=-1))
     elif speaker == "darake":
         # 吹き出しは見出しの下・ダラけ君の左上（タイトルと被らず、
         # 頭にも重ならない位置。尻尾は頭の横へ）
         _speaker_bubble(draw, scene, index, t, (130, 245, 760, 335),
-                        d_cx - 20, ground - d_h * 0.66)
+                        *_mouth_xy(d_cx, ground, d_h, flip=1))
 
 def _comp_variety(img, draw, scene, index, t, duration, workdir, theme,
                   comp):
@@ -5604,7 +5732,8 @@ def _comp_variety(img, draw, scene, index, t, duration, workdir, theme,
             if speaker == "hack" and not _is_reenact:
                 _speaker_bubble(draw, scene, index, t,
                                 (WIDTH - 830, 200, WIDTH - 110, 290),
-                                WIDTH - 445, 330)
+                                *_mouth_xy(WIDTH - 445, 850, 540,
+                                           flip=-1))
         else:
             # ダラけ君主役: 左に大きく。背景は場面で描き分ける
             # （通常=薄い時計 / ダーク反転=カレンダー格子＋×印）
@@ -5624,11 +5753,12 @@ def _comp_variety(img, draw, scene, index, t, duration, workdir, theme,
             if speaker == "darake":
                 # 見出しとの余白確保のため吹き出しをキャラ右上へずらす
                 _speaker_bubble(draw, scene, index, t, (395, 208, 1090, 298),
-                                470, 332)
+                                *_mouth_xy(430, 850, 520, flip=1))
             else:
                 _speaker_bubble(draw, scene, index, t,
                                 (WIDTH - 800, 200, WIDTH - 105, 290),
-                                WIDTH - 215, 430)
+                                *_mouth_xy(WIDTH - 215, 850, 285,
+                                           flip=-1))
         _emphasis_stamp(img, draw, scene, WIDTH // 2, 120, t)
     else:
         raise ValueError(f"unknown composition: {comp}")
@@ -6187,7 +6317,7 @@ unified（統一パレット固定）
   混ぜない）。自信のない年号・数値は書かず、定性的に述べること。
   架空の「100人シミュレーション数値」等を実在の統計・実験結果のように
   断定表現しないこと。架空の例・試算を出す場合は、必ず
-  「仮定のシミュレーション」「仮試算」と明記すること。
+  「仮定のシミュレーション」「仮試算」「モデルケースで試算すると」と明記すること。
   「ブドウ糖が枯渇する」等の古い断定表現は使わず、「脳の注意資源
   （判断エネルギー）が消耗し、前頭前野のブレーキが効かなくなる」のように
   最新の知見に沿った表現にすること。
@@ -6432,7 +6562,7 @@ SECTION_PROMPT = """あなたはYouTube「2人掛け合いエンタメ解説」�
   （「〜だね」「〜しようね」等の「ね」終わり連発）は禁止。
 - 【ファクトチェック制約】実在の実験・論文は研究者名・年号・内容・数値を
   正確に一致させること。架空の数値を実在の統計・実験結果のように
-  断定しないこと（仮定の例は「仮定のシミュレーション」「仮試算」と明記）。
+  断定しないこと（仮定の例は「仮定のシミュレーション」「仮試算」「モデルケースで試算すると」と明記）。
   「ブドウ糖が枯渇する」等の古い断定は使わず、注意資源・判断エネルギーの
   消耗として表現すること。
 - 【句読点】セリフには適切に句読点（。、）を入れること。20文字以上
@@ -6967,6 +7097,26 @@ _TTS_WORD_READINGS = {
     "宣言組": "せんげんぐみ", "非宣言組": "ひせんげんぐみ",
     "報酬組": "ほうしゅうぐみ", "ご褒美組": "ごほうびぐみ",
     "均等": "きんとう", "一括": "いっかつ",
+    # 脳科学・心理学用語は漢字のままだと誤読されやすいため開く
+    # （2026-12-12恒久対策。display_textは漢字維持）
+    "前頭前野": "ぜんとうぜんや", "前頭葉": "ぜんとうよう",
+    "基底核": "きていかく", "扁桃体": "へんとうたい",
+    "海馬": "かいば", "大脳皮質": "だいのうひしつ",
+    "神経伝達物質": "しんけいでんたつぶっしつ",
+    "ドーパミン": "どーぱみん", "セロトニン": "せろとにん",
+    "ノルアドレナリン": "のるあどれなりん",
+    "注意資源": "ちゅういしげん", "判断エネルギー": "はんだんえねるぎー",
+    "実行機能": "じっこうきのう", "作業記憶": "さぎょうきおく",
+    "ワーキングメモリ": "わーきんぐめもり",
+    "選択疲れ": "せんたくづかれ", "決断疲れ": "けつだんづかれ",
+    "意思決定": "いしけってい", "認知負荷": "にんちふか",
+    "先延ばし": "さきのばし", "三日坊主": "みっかぼうず",
+    "完璧主義": "かんぺきしゅぎ", "自己効力感": "じここうりょくかん",
+    "習慣化": "しゅうかんか", "集中力": "しゅうちゅうりょく",
+    "意志力": "いしりょく", "自制心": "じせいしん",
+    "ToDoリスト": "とぅーどぅーりすと", "ToDo": "とぅーどぅー",
+    "TODOリスト": "とぅーどぅーりすと", "TODO": "とぅーどぅー",
+    "to-doリスト": "とぅーどぅーりすと",
     # 「〜日」複合・動詞＋日（書く日→かくひ）
     "書く日": "かくひ", "読む日": "よむひ", "やる日": "やるひ",
     "翌日": "よくじつ", "前日": "ぜんじつ", "当日": "とうじつ",
@@ -8164,27 +8314,63 @@ def _is_quota_error(msg):
         or "quota" in msg.lower()
 
 
+def _quota_kind(msg):
+    """429の種別を返す: "daily"（RPD上限）/ "minute"（RPM/TPM）/ "unknown"。
+
+    1日上限（RPD 100）に当たった場合はリトライしても回復しないため
+    速やかに次モデル→フォールバックへ切り替える。分単位の制限は
+    バックオフ待機で回復するため粘る（2026-12-12恒久対策）。
+    """
+    low = msg.lower()
+    if any(k in low for k in ("per day", "perday", "daily", "rpd",
+                              "requests per day", "quota exceeded for metric")) \
+            and "per minute" not in low:
+        # metric名だけでは判別できないため、明示的なdaily表記を優先
+        if any(k in low for k in ("per day", "perday", "daily", "rpd")):
+            return "daily"
+    if any(k in low for k in ("per minute", "perminute", "rpm", "tpm",
+                              "rate limit", "too many requests")):
+        return "minute"
+    return "unknown"
+
+
+def _retry_delay_hint(msg):
+    """429レスポンス中の retryDelay（例: "retryDelay": "37s"）を秒で返す。"""
+    import re as _re_rd
+    m = _re_rd.search(r"retry_?delay[^0-9]{0,12}(\d+(?:\.\d+)?)\s*s",
+                      msg, _re_rd.IGNORECASE)
+    if m:
+        return min(120.0, float(m.group(1)))
+    return None
+
+
 def _run_gemini_tts_models(call_once, out_path):
     """モデル候補を順に試してWAVを out_path に書く。使ったモデル名を返す。
 
-    call_once(model, api_key) -> WAV bytes。
-    429（クォータ超過）は同じモデルでリトライせず即座に次候補へ
-    切り替え、そのモデルはこの実行内では以降スキップする
-    （2026-12-12 run #28 で毎シーン429→3回リトライ→予備成功を
-    繰り返し1シーン約33秒かかったため）。500/503/タイムアウト等の
-    一過性エラーは従来通り数回リトライする。全モデルが429になった
-    場合のみ、待機リトライを1巡してから例外を投げ、呼び出し側で
-    フォールバックする。
+    完走率優先（2026-12-12恒久対策）: 一過性エラー（500/503/タイム
+    アウト）と分単位の429はエクスポネンシャルバックオフ＋ジッターで
+    粘ってリトライし、安易にVOICEVOXへフォールバックしない。
+    1日上限（RPD）の429だけは回復しないため即座に次候補へ切り替え、
+    そのモデルはこの実行内では以降スキップする。種別不明の429は
+    1回だけ待機リトライしてから次候補へ回す。
     """
-    api_key = os.environ.get("GEMINI_API_KEY", "")
+    import random as _random
+    api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError("環境変数 GEMINI_API_KEY が未設定")
     last_err = None
 
+    def _backoff(attempt, hint=None):
+        wait = hint if hint else min(60.0, 4.0 * (2 ** attempt))
+        wait += _random.uniform(0, 2.0)  # ジッター
+        log(f"Gemini TTS バックオフ待機 {wait:.0f}秒")
+        time.sleep(wait)
+
     def _try_model(model):
         """1モデルで合成を試みる。成功したらモデル名、失敗したらNone。"""
         nonlocal last_err
-        for attempt in range(3):
+        unknown_429_retried = False
+        for attempt in range(5):
             try:
                 wav = call_once(model, api_key)
                 with open(out_path, "wb") as f:
@@ -8195,21 +8381,40 @@ def _run_gemini_tts_models(call_once, out_path):
                 last_err = e
                 msg = str(e)
                 if _is_quota_error(msg):
+                    kind = _quota_kind(msg)
+                    if kind == "daily":
+                        _GEMINI_TTS_MODEL_SKIP.add(model)
+                        log(f"Gemini TTS {model} は1日上限（RPD）のため"
+                            "リトライせず次の候補へ回します"
+                            "（この実行では以降スキップ）")
+                        return None
+                    if kind == "minute" and attempt < 4:
+                        log(f"Gemini TTS {model} 分単位の制限（429）、"
+                            "バックオフして再試行します")
+                        _backoff(attempt, _retry_delay_hint(msg))
+                        continue
+                    if kind == "unknown" and not unknown_429_retried \
+                            and attempt < 4:
+                        unknown_429_retried = True
+                        log(f"Gemini TTS {model} 429（種別不明）、"
+                            "1回だけ待機リトライします")
+                        _backoff(attempt, _retry_delay_hint(msg) or 20.0)
+                        continue
                     _GEMINI_TTS_MODEL_SKIP.add(model)
                     log(f"Gemini TTS {model} はクォータ上限（429）のため"
-                        "リトライせず次の候補へ回します"
-                        "（この実行では以降スキップ）")
+                        "次の候補へ回します（この実行では以降スキップ）")
                     return None
                 transient = any(k in msg for k in
-                                ("500", "503", "UNAVAILABLE",
-                                 "overloaded", "timed out", "Timeout")) \
+                                ("500", "502", "503", "504", "UNAVAILABLE",
+                                 "overloaded", "timed out", "Timeout",
+                                 "Connection", "RemoteDisconnected")) \
                     or isinstance(e, (TimeoutError, urllib.error.URLError))
-                log(f"Gemini TTS {model} 失敗 ({attempt + 1}/3): "
+                log(f"Gemini TTS {model} 失敗 ({attempt + 1}/5): "
                     f"{msg[:160]}")
                 if not transient:
                     return None  # 400/403/404等は同じモデルで粘らない
-                if attempt < 2:
-                    time.sleep(10 * (attempt + 1))
+                if attempt < 4:
+                    _backoff(attempt)
         log(f"Gemini TTS {model} が使えないため次の候補へ回します")
         return None
 
@@ -8219,24 +8424,20 @@ def _run_gemini_tts_models(call_once, out_path):
         used = _try_model(model)
         if used:
             return used
-    # 全モデルが429でスキップ対象になった場合のみ、クォータ回復に
-    # 賭けて待機リトライを1巡する。入口時点で全モデルがスキップ
-    # 済みなら待たずに即諦め、フォールバックへ進む。
-    if candidates and all(m in _GEMINI_TTS_MODEL_SKIP
-                          for m in GEMINI_TTS_MODELS):
-        for wait in (10, 20):
-            log(f"Gemini TTS 全モデルがクォータ上限のため{wait}秒待って"
-                "再試行します")
-            time.sleep(wait)
-            for model in GEMINI_TTS_MODELS:
-                used = _try_model(model)
-                if used:
-                    return used
-            if not all(m in _GEMINI_TTS_MODEL_SKIP
-                       for m in GEMINI_TTS_MODELS):
-                break  # 429以外の失敗に変わったら待機リトライは終了
+    # 入口時点で全モデルがスキップ済み（1日上限確定）の場合は待たずに
+    # 即諦めてフォールバックへ進む。候補を試した上で全滅した場合は、
+    # 一過性の可能性に賭けて待機リトライを1巡だけ行う。
+    if candidates and not all(m in _GEMINI_TTS_MODEL_SKIP
+                              for m in GEMINI_TTS_MODELS):
+        _backoff(2)
+        for model in GEMINI_TTS_MODELS:
+            if model in _GEMINI_TTS_MODEL_SKIP:
+                continue
+            used = _try_model(model)
+            if used:
+                return used
     raise RuntimeError("Gemini TTS 全モデル失敗: "
-                       f"{last_err or '全モデルがクォータ上限でスキップ中'}")
+                       f"{last_err or '全モデルが1日上限でスキップ中'}")
 
 
 def synthesize_gemini_tts(text, out_path, speaker="hack"):
