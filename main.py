@@ -6187,17 +6187,18 @@ solution を続けた1ヶ月後の変化（ビフォー・アフター）を具�
 SECTION_PROMPT = """あなたはYouTube「2人掛け合いエンタメ解説」チャンネルの脚本担当です。
 台本は1人の朗読ではなく、看板キャラ2人の自然な口語の会話劇で構成すること。
 - ダラけ君（speaker: "darake"）: 視聴者代表・ツッコミ・感情役。
-  「えっ、ご褒美ケーキ用意したらダメなんですか！？」「うわ、それ昨日の俺だ…」
-  のように本音・疑問・リアクションを口語で演じる。
+  本音・疑問・リアクションを口語で演じる（この指示文中の例文を
+  そのまま台本にコピーしないこと。リアクションは場面ごとに言い換える）。
 - ハック博士（speaker: "hack"）: 解説・導き役。
   「実はそこが脳の罠なんだよ」「面白いデータがあるんだ」のように
   先生らしく優しく分かりやすく噛み砕く。
 - 配分は目安ダラけ君4 : ハック博士6。同じ話者を4シーン以上続けないこと。
 - 「博士1セリフ→ダラけ君1セリフ」の機械的な交互に
 しないこと。博士が2〜3ターン連続で畳み掛けて解説し、その合間に
-ダラけ君が短い相槌・ツッコミ（「えっ、ちょっと待って！」
-「じゃあ〇〇はどうなるんですか？」「うわ、それ俺だ…」等、
-原則25文字以内）をテンポよく挟む自然なリズムにすること。
+ダラけ君が短い相槌・ツッコミ（原則25文字以内、毎回違う言い回しで。
+指示文の例文コピーは禁止）をテンポよく挟む自然なリズムにすること。
+相槌を短くする分、ハック博士の解説セリフは1シーン45〜60文字と
+長めにして部の文字数目標を必ず満たすこと。
 ダラけ君が長々と解説したり、博士とダラけ君が同じ長さのセリフを
 交互に言い合う形は禁止。解説の主導権は博士、感情と疑問は
 ダラけ君が担うこと。
@@ -6228,7 +6229,10 @@ SECTION_PROMPT = """あなたはYouTube「2人掛け合いエンタメ解説」�
 NG対策を論破する別データは「{ng_data}」1つだけ（第5ブロック専用）、
 核換算は「{core_simulation}」（第3ブロックで1回だけ。他ブロックでは
 その数字・言い回しを繰り返さないこと）、
-解決策は「{solution}」1つだけに固定されています。別の実験・別の対策・
+解決策は「{solution}」1つだけに固定されています。結論（core_message）と
+解決策の文言をそのまま繰り返すのは第1ブロックと第6ブロックだけにし、
+他ブロックでは必ず言い換えること（同じ10文字以上の言い回しを
+3ブロック以上で使わない）。別の実験・別の対策・
 別テーマのノウハウをこの部に混ぜないこと。第2ブロックの実験を
 他のブロックで再説明しないこと。独自視点は定型フレーズを使わず、自然な
 リアクション・比喩として織り込むこと。実際に実験・測定・検証したとは
@@ -6245,11 +6249,12 @@ NG対策を論破する別データは「{ng_data}」1つだけ（第5ブロッ�
 {edit_rules}
 
 # 共通ルール
-{{retry_note}}- シーン数は {count} シーン（1シーン = 1人のセリフ1〜2文、約4〜6秒。
-  1シーンに2人のセリフを混ぜないこと）
-- 【文字数】この部のセリフ合計（display_text）は約{char_target}文字を
-  目安にすること（完成動画8分15秒以上のため。薄く短くしない。
-  ただし同じ内容の繰り返しで水増ししないこと）
+{{retry_note}}- シーン数はちょうど {count} シーン（1シーン = 1人のセリフ1〜2文、
+  約4〜6秒。1シーンに2人のセリフを混ぜないこと。シーンを減らさない）
+- 【文字数・厳守】この部のセリフ合計（display_text）は {char_target}文字
+  以上にすること（完成動画8分15秒以上のため。下回ると再生成になる。
+  1シーン平均{avg_chars}文字以上。薄く短くしない。ただし同じ内容の
+  繰り返しで水増しせず、新しい具体例・反論・換算で密度を上げること）
 - heading: そのシーンの大見出し（10文字以内。短い単語で）
 - 画面表示テキストの文字数上限（大きく読みやすく表示するため厳守。
   ナレーションの chunks とは別に短くすること）:
@@ -7266,12 +7271,20 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
                    + (INTRO_GUIDES.get(data.get("intro_type", ""), "")
                       if i == 0 else "")
                    + VISUAL_GUIDE_COMMON),
-            count=count, char_target=char_target)
+            count=count, char_target=char_target,
+            avg_chars=max(30, int(char_target / max(count, 1))))
         got = []
+        best = None  # (問題数, -文字数, scenes) 最良試行を保持
         retry_note = extra_note
         for attempt in range(3):
+            # 2回目以降は上位モデルへ切り替える（liteが短く返す場合の
+            # 対策。不足したブロックだけ費用が増える）
+            _models = None if attempt == 0 else [
+                "gemini-3.5-flash", "gemini-3.8-flash",
+                "gemini-4-hydrogen", "gemini-3.5-flash-lite"]
             part = _gemini_json(
-                client, prompt.replace("{retry_note}", retry_note))
+                client, prompt.replace("{retry_note}", retry_note),
+                models=_models)
             got = part.get("scenes") or []
             problems = []
             for sc in got:
@@ -7283,6 +7296,22 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
                         str(c.get("display_text") or "")
                         for c in sc["chunks"] if isinstance(c, dict))
             problems += script_quality_problems(got, section_idx=i)
+            # シーン数・文字数の不足も再生成対象にする（2026-12-12
+            # stock-018が64シーン/2,243字になった主因は、モデルが
+            # 指定より少ないシーン数を返しても素通りしていたこと）
+            _chars = sum(len(str(sc.get("display_text") or ""))
+                         for sc in got)
+            if len(got) < count:
+                problems.append(
+                    f"シーン数不足: {len(got)}/{count}シーン"
+                    f"（ちょうど{count}シーン必要）")
+            if _chars < char_target * 0.92:
+                problems.append(
+                    f"文字数不足: {_chars}/{char_target}文字"
+                    f"（{char_target}文字以上必要）")
+            _score = (len(problems), -_chars)
+            if best is None or _score < best[0]:
+                best = (_score, list(got))
             if not problems:
                 break
             log(f"第{i + 1}ブロック 品質問題検出（{attempt + 1}/3）: "
@@ -7290,10 +7319,14 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
             retry_note = (
                 "# 【再生成・最重要】前回出力に問題がありました: "
                 f"{problems[:8]}。"
+                f"シーン数はちょうど{count}シーン、セリフ合計は"
+                f"{char_target}文字以上にすること。"
                 "ダミー文字・空データ・定型フレーズ（個人的には/正直、私は/"
                 "私なら）を使わず、一人称（ダラけ君=俺、ハック博士=私）を"
                 "守り、見出しは10文字以内で作り直してください。\n"
                 + extra_note)
+        if best is not None:
+            got = best[1]
         out = []
         for sc in got:
             sc["section"] = i
@@ -7341,30 +7374,35 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
             f"{sum(len(s.get('display_text', '')) for s in got)} 文字")
 
     # --- 生成時ガードレール（8分未満防止のみ。上限なし）---
-    # 合計2,950字未満なら不足ブロック（目標差の大きい順、B5/B7優先）を
-    # 拡充再生成（最大2ラウンド）。長くなる分には圧縮・リジェクトしない。
-    for _round in range(2):
+    # 合計3,050字未満なら、目標に届いていないブロックを不足の大きい順に
+    # 1つずつ目標文字数まで拡充再生成する（最大4ブロック）。
+    # 旧方式は不足分全部を1ブロックに押し込み、増えなければ即終了して
+    # いたため、複数ブロックが短い場合に効かなかった（stock-018）。
+    _tried_secs = set()
+    for _round in range(4):
         total_now = sum(len(s.get("display_text", "")) for s in scenes)
-        if total_now >= SCRIPT_CHAR_MIN:
+        if total_now >= SCRIPT_CHAR_TARGET_MIN:
             break
         per = _section_chars(scenes)
-        deficit = SCRIPT_CHAR_TARGET_MIN - total_now
-        # B5(section4)/B7(section6) を優先しつつ目標差の大きい順
         order = sorted(
-            range(8),
-            key=lambda k: (SECTION_CHAR_TARGETS.get(k, 420)
-                           - per.get(k, 0)
-                           + (120 if k in (4, 6) else 0)),
+            (k for k in range(8) if k not in _tried_secs),
+            key=lambda k: SECTION_CHAR_TARGETS.get(k, 420) - per.get(k, 0),
             reverse=True)
+        if not order:
+            break
         target_sec = order[0]
+        _tried_secs.add(target_sec)
         cur_chars = per.get(target_sec, 0)
-        new_target = cur_chars + deficit + 80
+        # そのブロック本来の目標＋全体不足の上乗せ（上限+160字）
+        deficit = SCRIPT_CHAR_TARGET_MIN - total_now
+        new_target = (SECTION_CHAR_TARGETS.get(target_sec, 420)
+                      + min(160, max(0, deficit)))
         new_count = max(
             SECTION_COUNTS.get(target_sec, 12),
             int(new_target / 36) + 1)
-        log(f"文字数ガード: 合計{total_now}字（下限{SCRIPT_CHAR_MIN}字未満）"
-            f"のため第{target_sec + 1}ブロックを拡充再生成します"
-            f"（目標{new_target}字 / {new_count}シーン）")
+        log(f"文字数ガード: 合計{total_now}字（目標{SCRIPT_CHAR_TARGET_MIN}字"
+            f"未満）のため第{target_sec + 1}ブロックを拡充再生成します"
+            f"（現在{cur_chars}字→目標{new_target}字 / {new_count}シーン）")
         before = [s for s in scenes
                   if int(s.get("section", 0) or 0) < target_sec]
         prev_sp = before[-1].get("speaker") if before else None
@@ -7373,16 +7411,17 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
                 target_sec, sections[target_sec], new_count, new_target,
                 extra_note=(
                     "# 【拡充再生成】このブロックのセリフ合計を必ず"
-                    f"{new_target}文字前後にしてください。新しい具体例・"
+                    f"{new_target}文字以上にしてください。新しい具体例・"
                     "反論・数値の換算を足して密度を上げ、同じ内容の"
                     "繰り返しで水増ししないこと。\n"),
                 prev_sp=prev_sp, base_index=len(before))
         except Exception as e:  # noqa: BLE001
             log(f"拡充再生成に失敗（元のブロックを保持）: {str(e)[:120]}")
-            break
+            continue
         if sum(len(s.get("display_text", "")) for s in regen) <= cur_chars:
-            log("拡充再生成でも文字数が増えなかったため元のブロックを保持")
-            break
+            log("拡充再生成でも文字数が増えなかったため元のブロックを保持し、"
+                "次の不足ブロックへ進みます")
+            continue
         scenes = ([s for s in scenes
                    if int(s.get("section", 0) or 0) != target_sec]
                   + regen)
