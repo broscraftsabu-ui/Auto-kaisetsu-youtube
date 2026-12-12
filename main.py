@@ -159,38 +159,31 @@ HISTORY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 TOPICS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "topics_queue.json")
 
-# 配色テーマ（動画ごとにジャンルで自動選択される）
+# 統一アートディレクション（2026-12-12 ユーザー決定）:
+# 背景オフホワイト #F8FAFC＋薄グレー方眼、パレット最大3色
+# （ダークグレー #1E293B / ブルー #2563EB / コーラルレッド #EF4444）。
+# 強調・シリアス場面のみダークネイビー #0F172A に反転する。
+# テーマ多種化・章ごと切替はしない。GOLD は互換のためブルーを指す。
 THEMES = {
-    "clean_white": {  # データ・現代社会向け
-        "bg_top": (255, 255, 255), "bg_bottom": (241, 245, 249),
+    "unified": {
+        "bg_top": (248, 250, 252), "bg_bottom": (248, 250, 252),
         "ink": (30, 41, 59), "subink": (100, 116, 139),
-        "gold": (245, 158, 11), "red": (239, 68, 68), "blue": (37, 99, 235),
+        "gold": (37, 99, 235), "red": (239, 68, 68), "blue": (37, 99, 235),
         "panel": (255, 255, 255), "soft": (241, 245, 249),
-        "cream": (254, 249, 195), "head": (255, 255, 255),
+        "cream": (239, 246, 255), "head": (255, 255, 255),
     },
-    "blackboard": {  # 歴史・仕組み解説向け（黒板＋チョーク）
-        "bg_top": (20, 83, 45), "bg_bottom": (5, 46, 22),
-        "ink": (248, 250, 252), "subink": (187, 247, 208),
-        "gold": (250, 204, 21), "red": (252, 165, 165), "blue": (147, 197, 253),
-        "panel": (22, 101, 52), "soft": (20, 83, 45),
-        "cream": (30, 120, 70), "head": (240, 253, 244),
-    },
-    "dark_mystery": {  # 宇宙・都市伝説・謎解き向け
-        "bg_top": (2, 6, 23), "bg_bottom": (15, 23, 42),
+    "dark_navy": {  # 強調・シリアス場面のみの反転
+        "bg_top": (15, 23, 42), "bg_bottom": (15, 23, 42),
         "ink": (248, 250, 252), "subink": (148, 163, 184),
-        "gold": (245, 158, 11), "red": (248, 113, 113), "blue": (56, 189, 248),
-        "panel": (30, 41, 59), "soft": (15, 23, 42),
-        "cream": (51, 65, 85), "head": (241, 245, 249),
-    },
-    "hazard_pop": {  # 衝撃検証・もしも系向け
-        "bg_top": (254, 252, 232), "bg_bottom": (254, 240, 138),
-        "ink": (17, 24, 39), "subink": (75, 85, 99),
-        "gold": (245, 158, 11), "red": (220, 38, 38), "blue": (29, 78, 216),
-        "panel": (255, 255, 255), "soft": (254, 249, 195),
-        "cream": (255, 255, 255), "head": (255, 255, 255),
+        "gold": (96, 165, 250), "red": (248, 113, 113),
+        "blue": (96, 165, 250),
+        "panel": (30, 41, 59), "soft": (30, 41, 59),
+        "cream": (30, 58, 95), "head": (15, 23, 42),
     },
 }
-CUR_THEME = "clean_white"
+DESIGN_ORDER = ["unified"]
+VIDEO_START_THEME = "unified"
+CUR_THEME = "unified"
 # 動画ごとの視覚シード。制作開始時に履歴本数等から設定し、背景パターン・
 # 色味・構図バリアントの開始位置を動画ごとにずらして同じ絵の繰り返しを防ぐ。
 VIDEO_VISUAL_SEED = 0
@@ -208,12 +201,14 @@ CREAM = THEMES[CUR_THEME]["cream"]
 HEAD = THEMES[CUR_THEME]["head"]
 
 
-def apply_theme(name):
-    """動画全体のカラーテーマを切り替える。"""
+def apply_theme(name, quiet=False):
+    """カラーテーマを切り替える（章ごとに呼ばれるため同名は無操作）。"""
     global CUR_THEME, BG_TOP, BG_BOTTOM, INK, SUBINK, GOLD, RED, BLUE
     global WHITE, PANEL_BG, SOFT, CREAM, HEAD
     if name not in THEMES:
-        name = "clean_white"
+        name = "unified"
+    if name == CUR_THEME and globals().get("_BG_CACHE") is not None:
+        return
     CUR_THEME = name
     t = THEMES[name]
     BG_TOP, BG_BOTTOM = t["bg_top"], t["bg_bottom"]
@@ -222,7 +217,13 @@ def apply_theme(name):
     WHITE = PANEL_BG = t["panel"]
     SOFT, CREAM, HEAD = t["soft"], t["cream"], t["head"]
     globals()["_BG_CACHE"] = None
-    log(f"カラーテーマ: {name}")
+    if not quiet:
+        log(f"カラーテーマ: {name}")
+
+
+def theme_for_section(section):
+    """章テーマは使わない（統一パレット優先）。常に unified。"""
+    return "unified"
 
 
 def hex_of(rgb):
@@ -905,8 +906,10 @@ def maybe_refill_topics(history, queue=None, generate_fn=None):
 # ---------------------------------------------------------------- 棒人間エンジン
 def draw_brain_icon(draw, cx, cy, r):
     """脳の簡易アイコン（ピンクの塊＋脳ミソ曲線）。"""
-    pink = (249, 168, 212)
-    dark = (219, 39, 119)
+    if globals().get("_UNIFIED_VIDEO", True):
+        pink, dark = (219, 234, 254), (37, 99, 235)
+    else:  # サムネ用バッジは従来色のまま
+        pink, dark = (249, 168, 212), (219, 39, 119)
     draw.ellipse([cx - r, cy - r * 0.85, cx + r, cy + r * 0.85],
                  fill=pink, outline=dark, width=max(3, int(r * 0.09)))
     draw.line([cx, cy - r * 0.8, cx, cy + r * 0.8], fill=dark,
@@ -933,17 +936,17 @@ def draw_character_marks(draw, head_cx, head_cy, r, character, ink, t=0.0,
         top_y = head_cy - r
         draw.line([head_cx, top_y, head_cx, top_y - r * 0.55],
                   fill=ink, width=max(4, int(r * 0.14)))
-        br = r * 0.34 * (1 + 0.08 * math.sin(t * 5.0))
+        br = r * 0.26 * (1 + 0.08 * math.sin(t * 5.0))
         by = top_y - r * 0.55 - br * 0.8
         for k in range(8):
             ang = 2 * math.pi * k / 8 + 0.4
             draw.line([(head_cx + (br + 4) * math.cos(ang),
                         by + (br + 4) * math.sin(ang)),
-                       (head_cx + (br + r * 0.22) * math.cos(ang),
-                        by + (br + r * 0.22) * math.sin(ang))],
-                      fill=GOLD, width=max(3, int(r * 0.10)))
+                       (head_cx + (br + r * 0.13) * math.cos(ang),
+                        by + (br + r * 0.13) * math.sin(ang))],
+                      fill=BLUE, width=max(3, int(r * 0.07)))
         draw.ellipse([head_cx - br, by - br, head_cx + br, by + br],
-                     fill=(250, 204, 21), outline=ink,
+                     fill=(255, 255, 255), outline=BLUE,
                      width=max(3, int(r * 0.09)))
         # メガネ
         ex, ey, gr = r * 0.37, head_cy - r * 0.10, r * 0.34
@@ -961,9 +964,9 @@ def draw_character_marks(draw, head_cx, head_cy, r, character, ink, t=0.0,
                 px = head_cx + dx * r
                 py = head_cy + dy * r + math.sin(t * 4 + k) * r * 0.08
                 s = r * 0.20
-                draw.line([px - s, py, px + s, py], fill=GOLD,
+                draw.line([px - s, py, px + s, py], fill=BLUE,
                           width=max(3, int(r * 0.09)))
-                draw.line([px, py - s, px, py + s], fill=GOLD,
+                draw.line([px, py - s, px, py + s], fill=BLUE,
                           width=max(3, int(r * 0.09)))
         else:
             # 困り眉＋汗
@@ -981,9 +984,9 @@ def draw_character_marks(draw, head_cx, head_cy, r, character, ink, t=0.0,
                 draw.polygon([(sx, sy - sr * 1.5),
                               (sx - sr * 0.8, sy + sr * 0.4),
                               (sx + sr * 0.8, sy + sr * 0.4)],
-                             fill=(56, 189, 248))
+                             fill=(96, 165, 250))
                 draw.ellipse([sx - sr * 0.8, sy, sx + sr * 0.8,
-                              sy + sr * 1.4], fill=(56, 189, 248))
+                              sy + sr * 1.4], fill=(96, 165, 250))
 
 
 def draw_channel_badge(draw, cx, cy, r):
@@ -1504,6 +1507,7 @@ def assign_visual_blocks(scenes, block_size=4):
             key = (key[0], new_motif, key[2])
         _prev_key = key
         _recent_motifs.append(key[1])
+    _assign_block_compositions(blocks)
     for bid, block in enumerate(blocks):
         rep_scene = next(
             (sc for sc in block
@@ -1537,17 +1541,17 @@ def _comp_prescription(img, draw, scene, index, t):
     draw.rounded_rectangle([x0 + 10, y0 + 12, x1 + 10, y1 + 12], radius=36,
                            fill=(148, 163, 184))
     draw.rounded_rectangle([x0, y0, x1, y1], radius=36,
-                           fill=(255, 255, 255), outline=(13, 27, 62),
+                           fill=(255, 255, 255), outline=(30, 41, 59),
                            width=9)
     # ヘッダー帯＋十字マーク
     draw.rounded_rectangle([x0, y0, x1, y0 + 118], radius=36,
-                           fill=(13, 27, 62))
-    draw.rectangle([x0, y0 + 70, x1, y0 + 118], fill=(13, 27, 62))
+                           fill=(15, 23, 42))
+    draw.rectangle([x0, y0 + 70, x1, y0 + 118], fill=(15, 23, 42))
     cxm, cym = x0 + 78, y0 + 59
     draw.rectangle([cxm - 14, cym - 36, cxm + 14, cym + 36],
-                   fill=(250, 204, 21))
+                   fill=(255, 255, 255))
     draw.rectangle([cxm - 36, cym - 14, cxm + 36, cym + 14],
-                   fill=(250, 204, 21))
+                   fill=(255, 255, 255))
     draw_text_safe(draw, "今日の脳内ハック処方箋",
                    (x0 + 140, y0 + 14, x1 - 50, y0 + 104),
                    (255, 255, 255), 72, align="left",
@@ -1562,7 +1566,7 @@ def _comp_prescription(img, draw, scene, index, t):
         sym_dy = _elem_slide(scene, 0, 3)
         draw_text_safe(draw, "症状",
                        (x0 + 56, y0 + 138 + sym_dy, x0 + 260, y0 + 206 + sym_dy),
-                       _fade_color((220, 38, 38), sym_alpha), 60, align="left",
+                       _fade_color((239, 68, 68), sym_alpha), 60, align="left",
                        min_size=POINT_MIN_SIZE, kind="point")
         draw_text_safe(draw, str(scene.get("symptom") or ""),
                        (x0 + 56, y0 + 210 + sym_dy, x1 - 56, y0 + 330 + sym_dy),
@@ -1574,7 +1578,7 @@ def _comp_prescription(img, draw, scene, index, t):
         pre_dy = _elem_slide(scene, 1, 3)
         draw_text_safe(draw, "処方薬（5分）",
                        (x0 + 56, y0 + 348 + pre_dy, x0 + 560, y0 + 416 + pre_dy),
-                       _fade_color((22, 101, 52), pre_alpha), 60, align="left",
+                       _fade_color((37, 99, 235), pre_alpha), 60, align="left",
                        min_size=POINT_MIN_SIZE, kind="point")
         draw_text_safe(draw, str(scene.get("prescription") or ""),
                        (x0 + 56, y0 + 420 + pre_dy, x1 - 430, y1 - 36 + pre_dy),
@@ -1816,16 +1820,16 @@ def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False,
         sx, sy = cx + r * 0.95, top + r * 0.25
         sr = h * 0.045
         draw.polygon([(sx, sy - sr * 1.5), (sx - sr * 0.8, sy + sr * 0.4),
-                      (sx + sr * 0.8, sy + sr * 0.4)], fill=(125, 211, 252))
+                      (sx + sr * 0.8, sy + sr * 0.4)], fill=(96, 165, 250))
         draw.ellipse([sx - sr * 0.8, sy, sx + sr * 0.8, sy + sr * 1.4],
-                     fill=(125, 211, 252))
+                     fill=(96, 165, 250))
     elif prop == "heart":
         hx, hy = cx + r * 1.15, top + r * 0.1
         hr = h * 0.075
-        draw.ellipse([hx - hr, hy - hr * 0.4, hx, hy + hr * 0.6], fill=(244, 114, 182))
-        draw.ellipse([hx, hy - hr * 0.4, hx + hr, hy + hr * 0.6], fill=(244, 114, 182))
+        draw.ellipse([hx - hr, hy - hr * 0.4, hx, hy + hr * 0.6], fill=(239, 68, 68))
+        draw.ellipse([hx, hy - hr * 0.4, hx + hr, hy + hr * 0.6], fill=(239, 68, 68))
         draw.polygon([(hx - hr * 0.92, hy + hr * 0.3), (hx + hr * 0.92, hy + hr * 0.3),
-                      (hx, hy + hr * 1.5)], fill=(244, 114, 182))
+                      (hx, hy + hr * 1.5)], fill=(239, 68, 68))
     elif prop == "scale":  # 心の天秤
         sx, sy = cx + m * arm * 0.95, sh_y + arm * 0.30
         sw = h * 0.16
@@ -2022,14 +2026,14 @@ def _draw_face(draw, cx, cy, r, face, ink, t, look_dx=0, look_dy=0,
                           (bx + sr, ey), (bx + sr * 0.32, ey + sr * 0.32),
                           (bx, ey + sr), (bx - sr * 0.32, ey + sr * 0.32),
                           (bx - sr, ey), (bx - sr * 0.32, ey - sr * 0.32)],
-                         fill=(245, 158, 11))
+                         fill=BLUE)
     if face in ("troubled",):  # 怒りマーク
         ax, ay, ar = cx + r * 0.92, cy - r * 0.95, r * 0.30
         for k in range(4):
             ang = math.pi / 4 + k * math.pi / 2
             draw.arc([ax - ar, ay - ar, ax + ar, ay + ar],
                      start=math.degrees(ang) - 42,
-                     end=math.degrees(ang) + 42, fill=(220, 38, 38),
+                     end=math.degrees(ang) + 42, fill=RED,
                      width=max(5, int(r * 0.13)))
     if face in ("surprise", "tired"):  # ガーン線（頭の上から放射）
         for k in range(7):
@@ -2107,7 +2111,7 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
     m = 1 if flip >= 0 else -1
     if action not in ACTIONS:
         action = "idle"
-    lw = max(15, int(h * 0.065))  # 極太マジック風ライン（従来の2.5倍）
+    lw = max(9, int(h * 0.042))  # スマートなベクター風ライン
     r = h * 0.185
     sitting = action in ("sit_think", "write")
     jump = 0.0
@@ -2183,18 +2187,7 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
     head_cy = sh_y - r * 1.02
     hip = (cx, hip_y)
     shoulder = (sh_x, sh_y)
-    if speaking:
-        # 話している側の強調: 頭の後ろの黄色ハロー＋放射線
-        hr = r * 1.45 * (1 + 0.05 * math.sin(t * 6.0))
-        draw.ellipse([head_cx - hr, head_cy - hr, head_cx + hr,
-                      head_cy + hr], fill=(254, 240, 138, 170))
-        for k in range(8):
-            ang = 2 * math.pi * k / 8 + t * 0.8
-            draw.line([head_cx + math.cos(ang) * hr * 1.04,
-                       head_cy + math.sin(ang) * hr * 1.04,
-                       head_cx + math.cos(ang) * hr * 1.22,
-                       head_cy + math.sin(ang) * hr * 1.22],
-                      fill=(245, 158, 11), width=max(3, int(h * 0.012)))
+    # 話者判別は微拡大＋口パク＋吹き出しで行う（黄色ハロー・集中線は廃止）
 
     if not speaking and character in ("dara", "hack"):
         # 聞き手リアクション: ダラけ君=汗、ハック博士=うなずき線
@@ -2204,9 +2197,9 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
             sr = h * 0.038
             draw.polygon([(sx, sy - sr * 1.6), (sx - sr * 0.8, sy + sr * 0.4),
                           (sx + sr * 0.8, sy + sr * 0.4)],
-                         fill=(125, 211, 252, 220))
+                         fill=(96, 165, 250, 220))
             draw.ellipse([sx - sr * 0.8, sy, sx + sr * 0.8, sy + sr * 1.4],
-                         fill=(125, 211, 252, 220))
+                         fill=(96, 165, 250, 220))
         else:
             for k in range(3):
                 ang = math.radians(-50 + k * 28)
@@ -2385,7 +2378,7 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
 
     # --- 小道具・エフェクト ---
     if extra == "confetti":
-        cols = [RED, GOLD, BLUE, (16, 185, 129), (244, 114, 182)]
+        cols = [BLUE, (148, 163, 184), RED, (96, 165, 250)]
         for k in range(26):
             seed = k * 137.5
             px = cx + math.sin(seed) * h * 0.62
@@ -2430,9 +2423,9 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
         sx = head_cx - r * 1.05
         sr = h * 0.05
         draw.polygon([(sx, sy - sr * 1.5), (sx - sr * 0.8, sy + sr * 0.4),
-                      (sx + sr * 0.8, sy + sr * 0.4)], fill=(125, 211, 252))
+                      (sx + sr * 0.8, sy + sr * 0.4)], fill=(96, 165, 250))
         draw.ellipse([sx - sr * 0.8, sy, sx + sr * 0.8, sy + sr * 1.4],
-                     fill=(125, 211, 252))
+                     fill=(96, 165, 250))
     elif isinstance(extra, tuple) and extra[0] == "sparkle":
         hx, hy = extra[1]
         for k in range(4):
@@ -2440,8 +2433,8 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
             px, py = hx + m * h * 0.07 + math.cos(ang) * h * 0.045, \
                 hy + math.sin(ang) * h * 0.045
             s = h * 0.015
-            draw.line([px - s, py, px + s, py], fill=GOLD, width=max(3, lw // 3))
-            draw.line([px, py - s, px, py + s], fill=GOLD, width=max(3, lw // 3))
+            draw.line([px - s, py, px + s, py], fill=BLUE, width=max(3, lw // 3))
+            draw.line([px, py - s, px, py + s], fill=BLUE, width=max(3, lw // 3))
     elif isinstance(extra, tuple) and extra[0] == "phone":
         hx, hy = extra[1]
         pw, ph = h * 0.165, h * 0.31
@@ -2514,86 +2507,26 @@ def _decor_shapes(seed):
 
 
 def draw_bg_decorations(draw, t, seed):
-    """ゆっくり漂う図形で画面に常時動きを付ける（薄い装飾）。"""
-    cols = [GOLD, BLUE, RED, SUBINK]
-    for i, (fx, fy, kind, size, speed, ph) in enumerate(_decor_shapes(seed)):
-        x = (fx * WIDTH + math.sin(t * 0.35 + ph) * 26) % WIDTH
-        y = (fy * HEIGHT + t * speed) % (HEIGHT + 80) - 40
-        col = cols[i % len(cols)] + (34,)
-        s = size * (0.9 + 0.1 * math.sin(t * 0.8 + ph))
-        if kind == "circle":
-            draw.ellipse([x - s, y - s, x + s, y + s], fill=col)
-        elif kind == "ring":
-            draw.ellipse([x - s, y - s, x + s, y + s], outline=col, width=5)
-        elif kind == "plus":
-            draw.line([x - s, y, x + s, y], fill=col, width=7)
-            draw.line([x, y - s, x, y + s], fill=col, width=7)
-        elif kind == "tri":
-            draw.polygon([(x, y - s), (x - s, y + s * 0.8), (x + s, y + s * 0.8)],
-                         outline=col, width=5)
-        else:
-            draw.ellipse([x - s * 0.3, y - s * 0.3, x + s * 0.3, y + s * 0.3],
-                         fill=col)
+    """装飾図形は廃止（統一パレット）。互換のため何も描かない。"""
+    return
 
 
-BG_PATTERNS = ["dots", "diagonal", "rings", "halftone", "waves",
-               "rays", "grid", "zigzag"]
+BG_PATTERNS = ["grid"]
 
 
 def draw_bg_pattern(draw, block_id, intro_phase=0):
-    """話題ブロックごとに変わる背景模様を薄く描く（文字の下・最背面）。
+    """ごく薄いグレー方眼グリッド #E2E8F0（不透明度0.5程度）のみ。
 
-    同じ単色グラデーション背景の繰り返しを防ぐ。アルファは低く保ち、
-    見出し・字幕・図解の可読性を落とさない。
+    三角スポット・斜めストライプ・水玉等の派手な幾何学背景は廃止。
+    ダーク反転時は淡色グリッドに切り替える。
     """
-    kind = BG_PATTERNS[(int(block_id) + VIDEO_VISUAL_SEED + intro_phase)
-                       % len(BG_PATTERNS)]
-    col = INK + (26,)
-    col2 = GOLD + (40,)
-    if kind == "dots":
-        for gx in range(60, WIDTH, 120):
-            for gy in range(50, HEIGHT, 120):
-                draw.ellipse([gx - 7, gy - 7, gx + 7, gy + 7], fill=col)
-    elif kind == "diagonal":
-        for x in range(-HEIGHT, WIDTH, 150):
-            draw.line([x, HEIGHT, x + HEIGHT, 0], fill=col, width=16)
-    elif kind == "rings":
-        for cx, cy in ((90, 90), (WIDTH - 90, HEIGHT - 90)):
-            for r in (70, 140, 210, 280):
-                draw.ellipse([cx - r, cy - r, cx + r, cy + r],
-                             outline=col, width=10)
-    elif kind == "halftone":
-        for row in range(7):
-            for i in range(14):
-                r = 4 + row * 2.2
-                x = 50 + i * 62 + (30 if row % 2 else 0)
-                y = HEIGHT - 60 - row * 52
-                draw.ellipse([x - r, y - r, x + r, y + r], fill=col2)
-                x2 = WIDTH - 50 - i * 62 - (30 if row % 2 else 0)
-                draw.ellipse([x2 - r, y - r, x2 + r, y + r], fill=col2)
-    elif kind == "waves":
-        for row in range(5):
-            yy = 120 + row * 190
-            pts = [(x, yy + 26 * math.sin(x / 150.0 + row * 1.3))
-                   for x in range(0, WIDTH + 40, 40)]
-            draw.line(pts, fill=col, width=9)
-    elif kind == "rays":
-        cx, cy = WIDTH // 2, HEIGHT + 260
-        for k in range(24):
-            ang = math.pi + k * math.pi / 23
-            draw.line([cx, cy, cx + 1900 * math.cos(ang),
-                       cy + 1900 * math.sin(ang)], fill=col, width=13)
-    elif kind == "grid":
-        for x in range(0, WIDTH + 1, 160):
-            draw.line([x, 0, x, HEIGHT], fill=col, width=5)
-        for y in range(0, HEIGHT + 1, 160):
-            draw.line([0, y, WIDTH, y], fill=col, width=5)
-    else:  # zigzag
-        for row in range(4):
-            yy = 150 + row * 240
-            pts = [(x, yy + (34 if (x // 110) % 2 else -34))
-                   for x in range(0, WIDTH + 110, 110)]
-            draw.line(pts, fill=col2, width=10)
+    dark = sum(BG_TOP) < 330
+    col = (248, 250, 252, 26) if dark else (226, 232, 240, 128)
+    step = 80
+    for x in range(0, WIDTH + 1, step):
+        draw.line([x, 0, x, HEIGHT], fill=col, width=2)
+    for y in range(0, HEIGHT + 1, step):
+        draw.line([0, y, WIDTH, y], fill=col, width=2)
 
 
 # ---------------------------------------------------------------- 1行字幕
@@ -2894,7 +2827,7 @@ def draw_flow_light(draw, scene, box, steps_mode=False):
             alpha = _elem_alpha(scene, i, n)
             dy = _elem_slide(scene, i, n)
             outline = GOLD if latest else BLUE
-            fill = (254, 243, 199) if latest else WHITE
+            fill = CREAM if latest else WHITE
             tx0 = x0
             if steps_mode:
                 cx, cy = x0 + 42, y + bh // 2 + dy
@@ -2975,7 +2908,7 @@ def draw_map_light(draw, scene, box, theme_seed=""):
         jitter = rng.uniform(0.78, 1.0)
         pts.append((cx + rx * jitter * math.cos(ang),
                     cy + ry * jitter * math.sin(ang)))
-    draw.polygon(pts, fill=(219, 234, 254), outline=BLUE, width=4)
+    draw.polygon(pts, fill=SOFT, outline=BLUE, width=4)
     river = [(x0 + 36 + (x1 - x0 - 72) * t / 24,
               cy + int(110 * math.sin(t / 3.4))) for t in range(25)]
     draw.line(river, fill=BLUE, width=5)
@@ -2998,7 +2931,7 @@ def draw_map_light(draw, scene, box, theme_seed=""):
         tx = max(x0, tx)
         draw_label(draw, (tx, max(y0, min(py_ - 24, y1 - 52))), name,
                    LABEL_MIN_SIZE, _fade_color(INK, alpha), weight="bold",
-                   stroke=4, stroke_fill=_fade_color(WHITE, alpha),
+                   stroke=4, stroke_fill=_fade_color(BG_TOP, alpha),
                    kind="label")
 
 
@@ -3103,14 +3036,14 @@ def draw_iso(draw, scene, box):
     depth = 30
     f_val = get_font(46, "black")
     f_lab = get_font(LABEL_MIN_SIZE, "bold")
-    base_cols = [BLUE, GOLD, RED, (16, 185, 129), (139, 92, 246), (249, 115, 22)]
+    base_cols = [BLUE, (148, 163, 184), (203, 213, 225), (96, 165, 250)]
     for i in range(shown):
         v = values[i]
         alpha = _elem_alpha(scene, i, n)
         bh = max(14, max_h * v / vmax * _elem_raw_alpha(scene, i, n))
         bx = x0 + slot * i + (slot - bw) / 2
         by = base_y - bh
-        col = base_cols[i % len(base_cols)]
+        col = _bar_color(v, vmax, labels[i])
         # 側面（右）
         draw.polygon([(bx + bw, by + depth * 0.6), (bx + bw + depth, by),
                       (bx + bw + depth, base_y - depth * 0.4),
@@ -3153,8 +3086,8 @@ def draw_section(draw, scene, box):
     shown = _elem_shown(scene, len(layers))
     gx1 = x1 - 430  # 図本体の右端（右側はラベル領域）
     lh = (y1 - y0) / len(layers)
-    cols = [(147, 197, 253), (252, 211, 77), (134, 239, 172),
-            (203, 213, 225), (252, 165, 165)]
+    cols = [(219, 234, 254), (241, 245, 249), (191, 219, 254),
+            (226, 232, 240), (254, 226, 226)]
     f_lab = get_font(POINT_MIN_SIZE, "bold")
     f_note = get_font(LABEL_MIN_SIZE, "bold")
     for i, layer in enumerate(layers[:shown]):
@@ -3297,7 +3230,7 @@ def draw_crowd_sim(draw, scene, box, t, duration):
         # 該当グループは少し左へ寄って跳ねる（グループ分離）
         shift = -14 * prog if is_hit else 10 * prog
         bounce = -abs(math.sin(t * 5.0 + i * 0.7)) * 10 if is_hit else 0.0
-        color = RED if is_hit else (148, 163, 184)
+        color = RED if is_hit else (203, 213, 225)
         _mini_stick(draw, cx + shift, ground, cell_h * 0.78, color, bounce)
     # カウントアップ表示（下部帯）
     count = int(round(percent * prog))
@@ -3309,6 +3242,14 @@ def draw_crowd_sim(draw, scene, box, t, duration):
                        _fade_color(RED, lab_alpha), 84, stroke=6,
                        stroke_fill=_fade_color(BG_TOP, lab_alpha),
                        min_size=HEADING_MIN_SIZE, kind="heading")
+
+
+def _bar_color(value, vmax, label=""):
+    if any(w in str(label) for w in ("NG", "我慢", "気合", "根性", "失敗")):
+        return (203, 213, 225)
+    if value >= vmax:
+        return BLUE
+    return (148, 163, 184)
 
 
 def draw_dynamic_chart(draw, scene, box, t, duration):
@@ -3327,7 +3268,6 @@ def draw_dynamic_chart(draw, scene, box, t, duration):
         values = [21.0, 78.0]
     n = min(len(labels), len(values))
     labels, values = labels[:n], values[:n]
-    cols = [BLUE, GOLD, RED, (16, 185, 129)]
     gx0, gy1 = x0 + 40, y1 - 130
     vmax = max(values) or 1.0
     slot = (x1 - x0 - 80) / n
@@ -3337,10 +3277,11 @@ def draw_dynamic_chart(draw, scene, box, t, duration):
         if pi <= 0:
             continue
         alpha = _elem_alpha(scene, i, n)
-        bh = (y1 - y0 - 250) * (v / vmax) * _bounce_ease(pi)
+        bh = max(0.0, (gy1 - y0 - 104) * (v / vmax) * _bounce_ease(pi))
         bx = gx0 + slot * i + slot * 0.18
         draw.rectangle([bx, gy1 - bh, bx + slot * 0.64, gy1],
-                       fill=_fade_color(cols[i % len(cols)], alpha))
+                       fill=_fade_color(_bar_color(v, vmax, labels[i]),
+                                        alpha))
         count = v * _ease_out(pi)
         txt = f"{count:.0f}" if abs(v - round(v)) < 0.01 else f"{count:.1f}"
         draw_text_safe(draw, txt,
@@ -3367,7 +3308,7 @@ def draw_camera_pan(img, draw, scene, box, t, duration, index):
     cam_x = (stage_w - (x1 - x0)) * prog
     ground = y1 - 90
     # 地面と背景の山・木（パララックスで半分の速度）
-    draw.rectangle([x0, ground, x1, y1 - 8], fill=(220, 252, 231))
+    draw.rectangle([x0, ground, x1, y1 - 8], fill=(241, 245, 249))
     draw.line([x0, ground, x1, ground], fill=SUBINK, width=6)
     for k in range(9):
         wx = x0 + k * stage_w / 8 - cam_x * 0.5
@@ -3375,7 +3316,8 @@ def draw_camera_pan(img, draw, scene, box, t, duration, index):
             draw.polygon([(wx - 130, ground), (wx, ground - 240),
                           (wx + 130, ground)], fill=(191, 219, 254))
             draw.ellipse([wx - 34, ground - 300, wx + 34, ground - 232],
-                         fill=(254, 240, 138), outline=GOLD, width=5)
+                         fill=(255, 255, 255), outline=(203, 213, 225),
+                         width=5)
     # 目印の看板（items）
     n = max(len(items), 1)
     for i, label in enumerate(items):
@@ -3395,7 +3337,7 @@ def draw_camera_pan(img, draw, scene, box, t, duration, index):
         draw.rounded_rectangle([bx0, ground - 480, bx0 + bw, ground - 360],
                                radius=20,
                                fill=_fade_color(
-                                   (254, 249, 195) if passed else (255, 255, 255),
+                                   (239, 246, 255) if passed else (255, 255, 255),
                                    s_alpha),
                                outline=_fade_color(INK, s_alpha), width=6)
         draw_text_safe(draw, label, (bx0 + 14, ground - 472, bx0 + bw - 14,
@@ -3441,8 +3383,8 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
             nxt = _ease_out((p - 0.85 * (i + 1) / max(n, 1)) / 0.08)
             return raw, raw * (1.0 - 0.42 * nxt)
         return raw, raw
-    cols = [BLUE, GOLD, RED, (16, 185, 129), (139, 92, 246),
-            (249, 115, 22), (14, 165, 233)]
+    cols = [BLUE, (203, 213, 225), RED, (96, 165, 250),
+            (148, 163, 184), (191, 219, 254), (100, 116, 139)]
     f_val = get_font(46, "black")
     f_lab = get_font(LABEL_MIN_SIZE, "bold")
     if kind == "pie":
@@ -3557,10 +3499,16 @@ def draw_scene_reenact(draw, scene, box):
     draw_panel_bg(draw, (x0 + 8, y0 + 8, x1 - 8, y1 - 190), scene.get("bg", "office"))
     fig_h = (y1 - y0) * 0.52
     fig_top = y0 + (y1 - y0) * 0.30
-    draw_stick(draw, x0 + (x1 - x0) * 0.28, fig_top, fig_h,
-               scene.get("a_pose", "explain"), scene.get("a_prop", "none"))
-    draw_stick(draw, x0 + (x1 - x0) * 0.74, fig_top, fig_h,
-               scene.get("pose", "troubled"), scene.get("prop", "sweat"), flip=True)
+    # キャラ左右固定: 左=ダラけ君（電球なし）/ 右=ハック博士（電球）
+    _ground = fig_top + fig_h
+    draw_stick_anim(draw, x0 + (x1 - x0) * 0.28, _ground, fig_h * 0.82,
+                    _POSE_TO_ACTION.get(scene.get("a_pose", "troubled"),
+                                        "tired"),
+                    1.0, flip=1, character="dara", face="troubled")
+    draw_stick_anim(draw, x0 + (x1 - x0) * 0.74, _ground, fig_h * 0.82,
+                    _POSE_TO_ACTION.get(scene.get("pose", "explain"),
+                                        "idle"),
+                    1.0, flip=-1, character="hack", face="normal")
     # 表面上のセリフ（実線吹き出し）
     surface = str(scene.get("surface_text") or "")
     s_alpha = _elem_alpha(scene, 0, 2)
@@ -3764,7 +3712,62 @@ def _sparkles(draw, cx, cy, size, t, col=(245, 158, 11)):
                       (px - s, py), (px - s * 0.35, py - s * 0.35)], fill=col)
 
 
+_UNIFIED_VIDEO = True  # サムネ描画中だけ False（サムネ配色は変更しない）
+
+
+def _unify_motif_colors(layer):
+    """モチーフの原色（緑/ピンク/黄色等）を統一パレットへ寄せる。
+
+    赤系はコーラルレッド、青系はブルー、その他は明度に応じた
+    ブルー/グレー階調にする。アルファは保持。
+    """
+    import numpy as np
+    from PIL import Image
+    arr = np.asarray(layer).astype(np.int16)
+    if arr.ndim != 3 or arr.shape[2] < 4:
+        return layer
+    r, g, b, a = arr[..., 0], arr[..., 1], arr[..., 2], arr[..., 3]
+    mx = np.maximum(np.maximum(r, g), b)
+    mn = np.minimum(np.minimum(r, g), b)
+    sat = mx - mn
+    lum = (r * 3 + g * 6 + b) // 10
+    out = arr.copy()
+    mask = (a > 0) & (sat > 42)
+    redish = mask & (r > g + 28) & (r > b + 28)
+    blueish = mask & ~redish & (b >= g - 12) & (b >= r - 12)
+    other = mask & ~redish & ~blueish
+    # 赤系→コーラル階調
+    for ch, base in enumerate((239, 68, 68)):
+        out[..., ch] = np.where(redish,
+                                np.clip(base * (lum + 90) // 220, 0, 255),
+                                out[..., ch])
+    # 青系→ブルー階調
+    for ch, base in enumerate((37, 99, 235)):
+        out[..., ch] = np.where(blueish,
+                                np.clip(base * (lum + 110) // 240, 0, 255),
+                                out[..., ch])
+    # その他（緑/黄/ピンク/紫/橙）→ 明度でブルー/グレー
+    gray = np.clip(lum, 30, 235)
+    for ch, base in enumerate((100, 116, 139)):
+        out[..., ch] = np.where(other,
+                                np.clip((gray + base) // 2, 0, 255),
+                                out[..., ch])
+    return Image.fromarray(out.astype("uint8"), "RGBA")
+
+
 def draw_motif(draw, motif, cx, cy, size, t=0.0):
+    if _UNIFIED_VIDEO and getattr(draw, "_image", None) is not None \
+            and draw._image.mode == "RGBA":
+        from PIL import Image, ImageDraw
+        layer = Image.new("RGBA", draw._image.size, (0, 0, 0, 0))
+        _draw_motif_raw(ImageDraw.Draw(layer, "RGBA"), motif, cx, cy,
+                        size, t)
+        draw._image.alpha_composite(_unify_motif_colors(layer))
+        return
+    _draw_motif_raw(draw, motif, cx, cy, size, t)
+
+
+def _draw_motif_raw(draw, motif, cx, cy, size, t=0.0):
     """モチーフイラストを中心(cx,cy)・幅sizeで大きく描く。tで微アニメ。"""
     if motif not in MOTIFS:
         motif = "brain"
@@ -3772,7 +3775,8 @@ def draw_motif(draw, motif, cx, cy, size, t=0.0):
     w = size
     ol = max(6, int(size * 0.022))  # 太い輪郭
     ink = (17, 24, 39)
-    _sparkles(draw, cx, cy, size, t)
+    if not _UNIFIED_VIDEO:
+        _sparkles(draw, cx, cy, size, t)
     # 占有範囲（本体＋きらめき）を記録。テキストゾーンと分離する前提。
     _record_figure((cx - size * 0.60, cy - size * 0.56,
                     cx + size * 0.60, cy + size * 0.56), "motif")
@@ -3902,7 +3906,7 @@ def draw_motif(draw, motif, cx, cy, size, t=0.0):
                                    radius=int(w * 0.03), fill=(239, 68, 68),
                                    outline=ink, width=ol)
         draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 255, 255),
-                     outline=(220, 38, 38) if motif == "clock" else ink,
+                     outline=(239, 68, 68) if motif == "clock" else ink,
                      width=ol + 5)
         for k in range(12):  # 目盛り
             ang = k * math.pi / 6
@@ -3921,7 +3925,7 @@ def draw_motif(draw, motif, cx, cy, size, t=0.0):
         draw.line([cx, cy, cx + math.cos(ha) * r * 0.52,
                    cy + math.sin(ha) * r * 0.52], fill=ink, width=ol + 4)
         draw.line([cx, cy, cx + math.cos(ma) * r * 0.78,
-                   cy + math.sin(ma) * r * 0.78], fill=(220, 38, 38),
+                   cy + math.sin(ma) * r * 0.78], fill=RED,
                   width=ol)
         draw.ellipse([cx - r * 0.09, cy - r * 0.09, cx + r * 0.09,
                       cy + r * 0.09], fill=ink)
@@ -4006,7 +4010,7 @@ def draw_motif(draw, motif, cx, cy, size, t=0.0):
         draw.ellipse([mx - mr, my - mr, mx + mr, my + mr],
                      fill=(250, 204, 21), outline=ink, width=max(4, ol - 2))
         draw.ellipse([mx - mr * 0.35, my - mr * 0.3, mx - mr * 0.05,
-                      my], fill=(245, 158, 11))
+                      my], fill=BLUE)
 
     elif motif == "coffee":
         mw, mh = w * 0.58, w * 0.52
@@ -4023,11 +4027,11 @@ def draw_motif(draw, motif, cx, cy, size, t=0.0):
                      fill=(120, 53, 15), outline=ink, width=max(4, ol - 2))
         hx, hy, hr = cx, cy + w * 0.05, w * 0.11  # ハートラテアート
         draw.ellipse([hx - hr, hy - hr * 0.5, hx, hy + hr * 0.5],
-                     fill=(220, 38, 38))
+                     fill=(239, 68, 68))
         draw.ellipse([hx, hy - hr * 0.5, hx + hr, hy + hr * 0.5],
-                     fill=(220, 38, 38))
+                     fill=(239, 68, 68))
         draw.polygon([(hx - hr * 0.9, hy + hr * 0.3), (hx + hr * 0.9, hy + hr * 0.3),
-                      (hx, hy + hr * 1.6)], fill=(220, 38, 38))
+                      (hx, hy + hr * 1.6)], fill=(239, 68, 68))
         for k in range(3):  # 湯気
             sx = cx - w * 0.16 + k * w * 0.16
             pts = [(sx + math.sin(t * 3 + k + j * 0.9) * w * 0.02,
@@ -4063,13 +4067,13 @@ def draw_motif(draw, motif, cx, cy, size, t=0.0):
                          outline=(226, 232, 240), width=max(3, ol - 3))
         draw.rounded_rectangle([cx - w * 0.10, cy - gh * 0.34,
                                 cx + w * 0.10, cy - gh * 0.16],
-                               radius=int(w * 0.03), fill=(125, 211, 252))
+                               radius=int(w * 0.03), fill=(96, 165, 250))
 
     elif motif == "book":
         bw, bh = w * 0.44, w * 0.62
         draw.polygon([(cx, cy - bh / 2), (cx - bw, cy - bh * 0.62),
                       (cx - bw, cy + bh * 0.42), (cx, cy + bh / 2)],
-                     fill=(220, 38, 38), outline=ink, width=ol)
+                     fill=RED, outline=ink, width=ol)
         draw.polygon([(cx, cy - bh / 2), (cx + bw, cy - bh * 0.62),
                       (cx + bw, cy + bh * 0.42), (cx, cy + bh / 2)],
                      fill=(185, 28, 28), outline=ink, width=ol)
@@ -4209,7 +4213,7 @@ def draw_motif(draw, motif, cx, cy, size, t=0.0):
                          fill=(239, 68, 68), outline=ink)
         flame = 0.16 + 0.05 * math.sin(t * 11)
         draw.polygon([(cx - w * 0.11, cy + w * 0.30), (cx + w * 0.11, cy + w * 0.30),
-                      (cx, cy + w * (0.30 + flame))], fill=(245, 158, 11))
+                      (cx, cy + w * (0.30 + flame))], fill=BLUE)
         draw.polygon([(cx - w * 0.055, cy + w * 0.30), (cx + w * 0.055, cy + w * 0.30),
                       (cx, cy + w * (0.30 + flame * 0.6))],
                      fill=(254, 240, 138))
@@ -4284,61 +4288,76 @@ def draw_motif(draw, motif, cx, cy, size, t=0.0):
 
 # ---------------------------------------------------------------- 構図A/B/C
 # パワポ感を消す全画面構図。見出しは枠なし大文字、章バッジなし。
-SPLIT_PALETTES = [
-    ((37, 99, 235), (220, 38, 38)),
-    ((13, 27, 62), (245, 158, 11)),
-    ((22, 101, 52), (190, 24, 93)),
-    ((88, 28, 135), (234, 88, 12)),
-    ((8, 145, 178), (217, 119, 6)),
-    ((124, 58, 237), (5, 150, 105)),
-    ((190, 24, 93), (29, 78, 216)),
-    ((21, 94, 117), (220, 38, 38)),
-]
+# 2分割比較は薄グレー（NG）vs 淡ブルー（正解）の固定配色
+SPLIT_PALETTES = [((241, 245, 249), (239, 246, 255))]
 
 
 def scene_composition(scene, index):
-    """シーンの構図を決める: comic(A) / split(B) / giant(C)。"""
+    """4レイアウトのどれか（話題ブロック割当を優先）。
+
+    data_hero=データ主役・大数字 / crowd=群衆可視化 /
+    closeup=ダラけ君クローズアップ / split=スッキリ2分割比較。
+    処方箋コーナーのみ専用レイアウト。
+    """
+    assigned = scene.get("_composition")
+    if assigned in COMPOSITIONS or assigned == "prescription":
+        return assigned
     vtype = (scene.get("visual_type") or "mystery_reveal").lower()
     dtype = (scene.get("diagram_type") or "").lower()
     if vtype == "prescription":
         return "prescription"
     if vtype == "ab_comparison":
         return "split"
-    if vtype in ("animated_chart", "isometric_3d", "cross_section",
-                 "timeline_ba", "crowd_sim", "dynamic_chart",
-                 "camera_pan"):
-        return "giant"
-    if dtype in ("section", "iso", "timeline", "number", "map", "chart",
-                 "flow", "steps", "text"):
-        return "giant"
-    return "comic"
+    if vtype == "crowd_sim":
+        return "crowd"
+    if vtype in _DATA_VISUALS or dtype in _DATA_DIAGRAMS:
+        return "data_hero"
+    return "closeup"
+
+
+_SECTION_TAGS = ["HOOK", "DATA", "SIMULATION", "MECHANISM", "NG DATA",
+                 "5-MIN HACK", "Q&A", "PRESCRIPTION"]
 
 
 def _draw_heading(draw, scene, fill=None, stroke_fill=None):
-    """見出しは上部専用ゾーン（y80〜196）に置き、人物ゾーンと分離する。"""
+    """見出しは上部専用ゾーン（y44〜196）。縦アクセントバー＋
+    小さな英語カテゴリタグでデザイン化する。強調バッジがある時は
+    右上スペースを空けるため見出し幅を制限する。"""
     heading = str(scene.get("heading") or "")[:10]  # 上部見出しは10文字以内
     if not heading:
         return
-    # 見出しは最初に出る要素としてブロック冒頭でフェードイン
     alpha = _elem_raw_alpha(scene, 0, 4)
     if alpha <= 0:
         return
     dy = _elem_slide(scene, 0, 4, dist=14)
-    draw.rectangle([0, 0, WIDTH, 10], fill=(226, 232, 240))
+    ink = fill or INK
+    # 縦アクセントバー（ブルー）
+    draw.rounded_rectangle([SAFE_MARGIN, 52 + dy, SAFE_MARGIN + 14,
+                            188 + dy], radius=7,
+                           fill=_fade_color(BLUE, alpha))
+    # カテゴリタグ（英語・小）
+    try:
+        tag = _SECTION_TAGS[min(int(scene.get("section", 0) or 0),
+                                len(_SECTION_TAGS) - 1)]
+    except (TypeError, ValueError):
+        tag = "BRAIN HACK"
+    tag_font = get_font(30, "xbold")
+    draw.text((SAFE_MARGIN + 34, 48 + dy), " ".join(tag),
+              font=tag_font, fill=_fade_color(BLUE, alpha))
+    head_x1 = 1140 if str(scene.get("emphasis") or "") else WIDTH - SAFE_MARGIN
     draw_text_safe(draw, heading,
-                   (SAFE_MARGIN, 80 + dy, WIDTH - SAFE_MARGIN, 196 + dy),
-                   _fade_color(fill or INK, alpha), 84, align="left",
+                   (SAFE_MARGIN + 34, 92 + dy, head_x1, 196 + dy),
+                   _fade_color(ink, alpha), 84, align="left",
                    stroke=6 if stroke_fill else 0,
                    stroke_fill=_fade_color(stroke_fill, alpha),
                    min_size=HEADING_MIN_SIZE, kind="heading")
 
 
 def _emphasis_stamp(img, draw, scene, cx, cy, t):
-    """強調語を下部専用帯（y850〜922）にスタンプ風に大きく出す。
+    """強調語バッジは右上（y84〜156）に置く。
 
-    人物ゾーン（地面838まで）とも字幕（y930付近〜）とも重ならない帯に
-    固定し、回転による占有範囲の膨張も避ける。cx/cy は互換用で、
-    横位置の目安としてのみ使う。
+    画面下部20%（y864〜）は字幕専用セーフゾーンのため、バッジ・
+    ラベル等のテキスト要素を入れない。見出しは幅制限で衝突回避。
     """
     text = str(scene.get("emphasis") or "")
     if not text:
@@ -4346,186 +4365,33 @@ def _emphasis_stamp(img, draw, scene, cx, cy, t):
     pop = _ease_out(min(t / 0.4, 1.0))
     if pop <= 0.5:
         return
-    size_req = max(POINT_MIN_SIZE, int(64 * pop))
-    font, lines, size = fit_text(draw, text, 820, 1, size_req,
+    size_req = max(POINT_MIN_SIZE, int(58 * pop))
+    font, lines, size = fit_text(draw, text, 560, 1, size_req,
                                  POINT_MIN_SIZE, "black")
     line = lines[0] if lines else text
     tw = text_w(draw, line, font)
-    bw = min(940, tw + 88)
-    bx0 = max(SAFE_MARGIN, min(cx - bw / 2, WIDTH - SAFE_MARGIN - bw))
-    by0, by1 = 850, 922
-    draw.rounded_rectangle([bx0 + 6, by0 + 6, bx0 + bw + 6, by1 + 6],
-                           radius=22, fill=(127, 29, 29))
-    draw.rounded_rectangle([bx0, by0, bx0 + bw, by1], radius=22,
-                           fill=(220, 38, 38), outline=(255, 255, 255),
-                           width=7)
-    bbox = draw.textbbox((0, 0), line, font=font, stroke_width=4)
+    bw = min(660, tw + 72)
+    bx1 = WIDTH - SAFE_MARGIN
+    bx0 = bx1 - bw
+    by0, by1 = 84, 156
+    draw.rounded_rectangle([bx0, by0, bx1, by1], radius=20,
+                           fill=(239, 68, 68), outline=(255, 255, 255),
+                           width=6)
+    bbox = draw.textbbox((0, 0), line, font=font)
     tx = bx0 + (bw - (bbox[2] - bbox[0])) / 2 - bbox[0]
     ty = by0 + (by1 - by0 - (bbox[3] - bbox[1])) / 2 - bbox[1]
-    draw.text((tx, ty), line, font=font, fill=(255, 255, 255),
-              stroke_width=4, stroke_fill=(127, 29, 29))
+    draw.text((tx, ty), line, font=font, fill=(255, 255, 255))
     _record_text_ink((tx + bbox[0], ty + bbox[1], tx + bbox[2],
                       ty + bbox[3]), size, "point", line)
 
 
-def _comp_comic(img, draw, scene, index, t):
-    """構図A: 全画面コミック。ゾーン分離レイアウト。
-
-    見出し y80〜196 / 吹き出し y205〜340（モチーフの上）/
-    棒人間とモチーフは y349〜838 の左右ゾーン / 強調帯 y850〜922 /
-    字幕 y930〜。テキストと人物・モチーフの占有範囲は交差しない。
-    吹き出しの尻尾だけが意図的な接続部として人物側へ伸びる。
-    """
-    motif = infer_motif(scene)
-    # キャラ左右固定（制作ルール）: ダラけ君=左 / ハック博士=右。
-    # モチーフは中央に置き、冒頭15秒だけ2.5秒ごとに大きさ・位置を
-    # 切り替えて視覚的リズムを作る（キャラ位置は動かさない）。
-    dara_cx, hack_cx = 300, WIDTH - 300
-    ground = 838
-    intro_phase = int(scene.get("_intro_phase", 0)) if scene.get(
-        "_intro_cut") else 0
-    # レイアウトバリアント（ブロックごとに回す。キャラ左右は固定のまま、
-    # モチーフの位置・大きさと背景の形だけを変えて同じ絵を避ける）
-    _variant = (int(scene.get("_block_id", index)) + VIDEO_VISUAL_SEED
-                + intro_phase) % 4
-    if _variant == 0:      # 標準: 中央モチーフ
-        motif_cx, motif_size, motif_cy = WIDTH // 2, 430, 590
-    elif _variant == 1:    # 巨大モチーフ＋キャラ小さめ
-        motif_cx, motif_size, motif_cy = WIDTH // 2, 520, 555
-    elif _variant == 2:    # モチーフ左寄せ（ダラけ君側に寄せる）
-        motif_cx, motif_size, motif_cy = 790, 400, 600
-    else:                  # モチーフ右寄せ（ハック博士側に寄せる）
-        motif_cx, motif_size, motif_cy = WIDTH - 790, 400, 600
-    if intro_phase:
-        motif_size = int(motif_size * 1.09)
-        motif_cy -= 30
-    # 背景の形（モチーフ背後の円・スポットライト・アーチ・斜め帯）
-    # 直描きではアルファ合成されないため、背景色へ寄せた淡色で描く
-    _back_col = tuple(int(GOLD[i] * 0.38 + BG_TOP[i] * 0.62)
-                      for i in range(3))
-    _spot_col = tuple(int((250, 204, 21)[i] * 0.30 + BG_TOP[i] * 0.70)
-                      for i in range(3))
-    if _variant == 0:
-        _r = motif_size * 0.62
-        draw.ellipse([motif_cx - _r, motif_cy - _r, motif_cx + _r,
-                      motif_cy + _r], fill=_back_col)
-    elif _variant == 1:
-        for _cx in (dara_cx, motif_cx, hack_cx):
-            draw.polygon([(_cx - 60, 200), (_cx + 60, 200),
-                          (_cx + 300, ground), (_cx - 300, ground)],
-                         fill=_spot_col)
-    elif _variant == 2:
-        draw.rounded_rectangle([motif_cx - 300, 330, motif_cx + 300, ground],
-                               radius=300, fill=_back_col)
-    else:
-        draw.polygon([(0, 700), (WIDTH, 420), (WIDTH, 560), (0, 838)],
-                     fill=_back_col)
-    for cx_z in (dara_cx, motif_cx, hack_cx):
-        draw.line([cx_z - 260, ground + 4, cx_z + 260, ground + 4],
-                  fill=SUBINK, width=7)
-    draw_motif(draw, motif, motif_cx, motif_cy, motif_size, t)
-    # 棒人間（占有は最大でも吹き出し下端340より下・反対側ゾーン内）
-    action = infer_action(scene)
-    face = _POSE_TO_FACE.get(scene.get("pose", "explain"), "normal")
-    if action in ("celebrate", "surprise", "tired", "question"):
-        face = None
-    # 看板キャラ2人組: ダラけ君（悩み役）＋ハック博士（解説役）
-    # 話している側を強調（ハロー＋口パク）し、感情と表情を一致させる
-    speaker = infer_speaker(scene, index)
-    emotion = infer_emotion(scene)
-    e_face, e_action, _e_prop, _e_se = EMOTION_VISUAL[emotion]
-    if speaker == "darake":
-        d_action, d_face = (action if emotion == "neutral" else e_action), e_face
-        h_action, h_face = "nod", "normal"
-    else:
-        d_action = "tired" if emotion in ("sad", "angry") else "question"
-        d_face = "tired" if emotion in ("sad", "angry") else "question"
-        h_action = action if action in ("point", "idle", "celebrate",
-                                        "surprise") else "point"
-        if emotion in ("sad", "angry"):
-            h_action, h_face = "idle", "normal"
-        elif emotion == "shock":
-            h_action, h_face = "surprise", "surprise"
-        elif emotion in ("happy", "idea"):
-            h_face = "happy"
-        else:
-            h_face = "normal"
-    dim = tuple(int(c + (255 - c) * 0.45) for c in INK)
-    draw_stick_anim(draw, dara_cx, ground, 400, d_action, t,
-                    flip=1, face=d_face, character="dara",
-                    speaking=(speaker == "darake"),
-                    ink=None if speaker == "darake" else dim)
-    draw_stick_anim(draw, hack_cx, ground, 400, h_action, t,
-                    flip=-1, face=h_face, character="hack",
-                    speaking=(speaker == "hack"),
-                    ink=None if speaker == "hack" else dim)
-    # 吹き出し（発話者の真上）。心の声はダラけ君発話時のみ出し、
-    # ハック博士発話時は要点だけを出す（内容と発話者の不一致防止）
-    if speaker == "darake":
-        bubble = str(scene.get("inner_text") or scene.get("surface_text") or "")
-        if not bubble and scene.get("points"):
-            bubble = str(scene["points"][0])
-    else:
-        bubble = str(scene["points"][0]) if scene.get("points") else ""
-    if bubble:
-        # 吹き出しは発話キャラの真上に置き、尻尾は発話者の頭上へ向ける
-        # （モチーフ側から出て聞き手が話しているように見えるバグの修正）
-        speaker_cx = dara_cx if speaker == "darake" else hack_cx
-        bw = 820
-        bx0 = max(SAFE_MARGIN, min(speaker_cx - bw // 2, WIDTH - SAFE_MARGIN - bw))
-        bx1 = bx0 + bw
-        by0, by1 = 205, 340
-        p = _ease_out(min(max(t - 0.25, 0) / 0.4, 1.0))
-        if p > 0:
-            by0, by1 = by0 + int((1 - p) * 16), by1 + int((1 - p) * 16)
-            draw.rounded_rectangle([bx0, by0, bx1, by1], radius=44,
-                                   fill=(255, 255, 255, int(255 * p)),
-                                   outline=(17, 24, 39, int(255 * p)),
-                                   width=8)
-            # 尻尾（意図的な接続部。テキスト自体は吹き出し内に収まる）
-            tail_x = speaker_cx
-            tail_base = max(bx0 + 40, min(tail_x - 65, bx1 - 170))
-            draw.polygon([(tail_base, by1 - 6), (tail_base + 130, by1 - 6),
-                          (tail_x, by1 + 72)],
-                         fill=(255, 255, 255, int(255 * p)))
-            draw.line([(tail_base, by1 - 6), (tail_x, by1 + 72)],
-                      fill=(17, 24, 39, int(255 * p)), width=8)
-            draw.line([(tail_base + 130, by1 - 6), (tail_x, by1 + 72)],
-                      fill=(17, 24, 39, int(255 * p)), width=8)
-            draw.rectangle([tail_base + 4, by1 - 14, tail_base + 126, by1 - 2],
-                           fill=(255, 255, 255, int(255 * p)))
-            draw_text_safe(draw, bubble,
-                           (bx0 + 40, by0 + 6, bx1 - 40, by1 - 6),
-                           (17, 24, 39, int(255 * p)), 56, weight="xbold",
-                           max_lines=2, min_size=POINT_MIN_SIZE, kind="point")
-    _emphasis_stamp(img, draw, scene, WIDTH // 2, 886, t)
-
-
 def _comp_split(img, draw, scene, index, t):
-    """構図B: 左右フルスプリット対比。ゾーン分離レイアウト。
-
-    見出し y80〜196 / ラベル y205〜275 / 棒人間 y280〜575 /
-    比較ポイント y595〜838 / 字幕 y930〜。各テキストは人物の
-    占有範囲と交差しない。
-    """
-    _pal_i = int(scene.get("_block_id", index)) + VIDEO_VISUAL_SEED + (
-        int(scene.get("_intro_phase", 0)) * 2 if scene.get("_intro_cut")
-        else 0)
-    col_a, col_b = SPLIT_PALETTES[_pal_i % len(SPLIT_PALETTES)]
-    # 分割線バリアント: 縦 / 斜め（右下がり）/ 斜め（右上がり）を回す
-    _split_kind = _pal_i % 3
-    if _split_kind == 0:
-        draw.rectangle([0, 0, WIDTH // 2, HEIGHT], fill=col_a)
-        draw.rectangle([WIDTH // 2, 0, WIDTH, HEIGHT], fill=col_b)
-        draw.line([WIDTH // 2, 0, WIDTH // 2, HEIGHT],
-                  fill=(255, 255, 255), width=10)
-    else:
-        _shift = 150 if _split_kind == 1 else -150
-        draw.rectangle([0, 0, WIDTH, HEIGHT], fill=col_a)
-        draw.polygon([(WIDTH // 2 + _shift, 0), (WIDTH, 0), (WIDTH, HEIGHT),
-                      (WIDTH // 2 - _shift, HEIGHT)], fill=col_b)
-        draw.line([(WIDTH // 2 + _shift, 0), (WIDTH // 2 - _shift, HEIGHT)],
-                  fill=(255, 255, 255), width=10)
+    """スッキリ2分割比較: 左=薄グレー（NG・ダラけ君）/
+    右=淡ブルー（正解・ハック博士）。左右固定・セーフゾーン遵守。"""
+    draw.rectangle([0, 0, WIDTH // 2, HEIGHT], fill=(241, 245, 249))
+    draw.rectangle([WIDTH // 2, 0, WIDTH, HEIGHT], fill=(239, 246, 255))
+    draw.line([WIDTH // 2, 0, WIDTH // 2, HEIGHT],
+              fill=(203, 213, 225), width=6)
     points = (scene.get("compare_points") or [])[:2]
     sides = [
         (0, str(scene.get("a_label") or "A"), "a",
@@ -4535,16 +4401,14 @@ def _comp_split(img, draw, scene, index, t):
     ]
     total_elems = 2 + 2 * len(points)
     for side_i, (x_off, label, key, pose, act) in enumerate(sides):
-        # ラベル（見出し級・64px下限）: A→Bの順に出す
         lab_alpha = _elem_alpha(scene, side_i, total_elems)
         lab_dy = _elem_slide(scene, side_i, total_elems, dist=14)
         if lab_alpha > 0:
             draw_text_safe(draw, label,
-                           (x_off + 100, 205 + lab_dy,
-                            x_off + WIDTH // 2 - 100, 275 + lab_dy),
-                           _fade_color((255, 255, 255), lab_alpha), 68,
-                           stroke=8,
-                           stroke_fill=_fade_color((17, 24, 39), lab_alpha),
+                           (x_off + 100, 215 + lab_dy,
+                            x_off + WIDTH // 2 - 100, 285 + lab_dy),
+                           _fade_color((100, 116, 139) if key == "a"
+                                       else (37, 99, 235), lab_alpha), 68,
                            min_size=HEADING_MIN_SIZE, kind="heading")
         action = act if act in ACTIONS else _POSE_TO_ACTION.get(pose, "idle")
         sface = None if action in ("celebrate", "surprise", "tired",
@@ -4555,23 +4419,19 @@ def _comp_split(img, draw, scene, index, t):
             _ef, _ea, _ep, _es = EMOTION_VISUAL[infer_emotion(scene)]
             if infer_emotion(scene) != "neutral":
                 action, sface = _ea, _ef
-        is_speaking = (infer_speaker(scene, index)
-                       == ("darake" if key == "a" else "hack"))
+        is_speaking = (_spk == ("darake" if key == "a" else "hack"))
         if not is_speaking:
-            # 聞き手は感情ポーズを付けず、うなずく聞き役モーション
             action, sface = "nod", "normal"
-        draw_stick_anim(draw, x_off + WIDTH // 4, 575, 205, action, t,
+        draw_stick_anim(draw, x_off + WIDTH // 4, 600, 240, action, t,
                         flip=1 if key == "a" else -1,
-                        ink=(255, 255, 255) if is_speaking
-                        else (203, 213, 225),
+                        ink=(30, 41, 59) if is_speaking
+                        else (148, 163, 184),
                         head=(255, 255, 255),
                         face=sface,
                         character="dara" if key == "a" else "hack",
                         speaking=is_speaking)
-        y = 595
+        y = 615
         for j, pt in enumerate(points):
-            # 比較行をブロック進行に連動して1行ずつ（A→B）出す。
-            # 最新行だけ明るく、既出行は少し落として視線を誘導する
             ei = 2 + j * 2 + side_i
             alpha = _elem_alpha(scene, ei, total_elems)
             dy = _elem_slide(scene, ei, total_elems)
@@ -4582,39 +4442,262 @@ def _comp_split(img, draw, scene, index, t):
                         draw, lab,
                         (x_off + 100, y + dy, x_off + WIDTH // 2 - 100,
                          y + 46 + dy),
-                        _fade_color((255, 255, 255), alpha), 42, weight="bold",
-                        stroke=4, stroke_fill=_fade_color((17, 24, 39), alpha),
+                        _fade_color((100, 116, 139), alpha), 42,
+                        weight="bold",
                         min_size=LABEL_MIN_SIZE, kind="label")
                 draw_text_safe(
                     draw, str(pt.get(key, "")),
                     (x_off + 100, y + 48 + dy, x_off + WIDTH // 2 - 100,
                      y + 118 + dy),
-                    _fade_color((255, 255, 255), alpha), 54, stroke=6,
-                    stroke_fill=_fade_color((17, 24, 39), alpha), max_lines=1,
+                    _fade_color((30, 41, 59), alpha), 54, max_lines=1,
                     min_size=POINT_MIN_SIZE, kind="point")
             y += 122
-    # VSバッジ（左右の人物ゾーンの間）
+    # VSバッジ（白地＋ブルー輪郭）
     cx, cy = WIDTH // 2, 430
-    rr = 74 * (1 + 0.07 * math.sin(t * 4.2)) * _ease_out(min(t / 0.4, 1.0))
-    if rr >= 62:  # VS文字が64px下限で収まる大きさになってから出す
+    rr = 70 * _ease_out(min(t / 0.4, 1.0))
+    if rr >= 62:
         draw.ellipse([cx - rr, cy - rr, cx + rr, cy + rr],
-                     fill=(220, 38, 38), outline=(255, 255, 255), width=9)
+                     fill=(255, 255, 255), outline=(37, 99, 235), width=7)
         draw_text_safe(draw, "VS", (cx - rr + 10, cy - rr + 10,
                                     cx + rr - 10, cy + rr - 10),
-                       (255, 255, 255), 72, stroke=4,
-                       stroke_fill=(127, 29, 29),
+                       (37, 99, 235), 72,
                        min_size=HEADING_MIN_SIZE, kind="heading")
+    _emphasis_stamp(img, draw, scene, WIDTH // 2, 120, t)
 
 
-def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
-    """構図C: 巨大ビジュアル＋棒人間ツッコミ。ゾーン分離レイアウト。
+# ---------------------------------------------------------------- 4レイアウト
+# 統一アートディレクション（2026-12-12）: 構図は4型に再整理し、
+# 配分・ローテーションで単調さを避ける。
+COMPOSITIONS = ["data_hero", "crowd", "closeup", "split"]
+_COMP_SEQUENCE = ["data_hero", "closeup", "closeup", "data_hero"]
+_DATA_VISUALS = ("crowd_sim", "dynamic_chart", "camera_pan",
+                 "animated_chart", "isometric_3d", "cross_section",
+                 "timeline_ba")
+_DATA_DIAGRAMS = ("chart", "iso", "section", "timeline", "map", "number")
+_DARK_KEYWORDS = ("危機", "絶望", "最悪", "危険", "逆効果", "誤解", "挫折",
+                  "失敗", "罠", "損", "崩壊", "限界")
 
-    見出し y80〜196 / 中央ビジュアル x430〜1490・y215〜800 /
-    棒人間は左右どちらかの端ゾーン（占有は中央ゾーンと交差しない）/
-    強調帯 y850〜922 / 字幕 y930〜。
+
+def _eligible_compositions(scene):
+    """シーン内容に合うレイアウト候補を返す。"""
+    vtype = str(scene.get("visual_type") or "").lower()
+    dtype = str(scene.get("diagram_type") or "").lower()
+    if vtype == "prescription":
+        return ["prescription"]
+    if vtype == "ab_comparison":
+        return ["split"]
+    if vtype == "crowd_sim":
+        return ["crowd"]
+    if vtype in _DATA_VISUALS or dtype in _DATA_DIAGRAMS:
+        return ["data_hero"]
+    # テキスト/再現/フロー系は要点カード付きクローズアップと交互に回す
+    return ["data_hero", "closeup"]
+
+
+def _is_dark_block(rep, comp):
+    """強調・シリアス場面のみダークネイビー反転にする判定。"""
+    if comp in ("split", "crowd", "prescription"):
+        return False
+    emotion = infer_emotion(rep)
+    text = " ".join(str(rep.get(k) or "") for k in
+                    ("heading", "emphasis", "statement"))
+    return emotion in ("shock", "angry") or \
+        any(w in text for w in _DARK_KEYWORDS)
+
+
+def _assign_block_compositions(blocks):
+    """話題ブロックごとに4レイアウトを割り当てる。
+
+    一般シーンは data_hero / closeup を交互に回し（直近と被らない）、
+    データ系・群衆・比較は内容で固定。ダーク反転は連続させない。
     """
-    vtype = (scene.get("visual_type") or "mystery_reveal").lower()
-    dtype = (scene.get("diagram_type") or "").lower()
+    pointer = VIDEO_VISUAL_SEED % len(_COMP_SEQUENCE)
+    recent = []
+    prev_dark = False
+    for block in blocks:
+        rep = next((sc for sc in block
+                    if str(sc.get("visual_type") or "").lower()
+                    in _BLOCK_MAIN_VISUALS), block[0])
+        eligible = _eligible_compositions(rep)
+        if len(eligible) == 1:
+            comp = eligible[0]
+        else:
+            comp = None
+            for step in range(len(_COMP_SEQUENCE)):
+                cand = _COMP_SEQUENCE[(pointer + step)
+                                      % len(_COMP_SEQUENCE)]
+                if cand in eligible and cand != (recent[-1] if recent
+                                                 else None):
+                    comp = cand
+                    pointer = pointer + step + 1
+                    break
+            if comp is None:
+                comp = eligible[0]
+        dark = _is_dark_block(rep, comp) and not prev_dark
+        prev_dark = dark
+        for sc in block:
+            sc["_composition"] = comp
+            sc["_dark_scene"] = dark
+        recent.append(comp)
+    return blocks
+
+
+def _blend(c1, c2, f):
+    """c1→c2 を f だけ混ぜた色。"""
+    return tuple(int(c1[i] + (c2[i] - c1[i]) * f) for i in range(3))
+
+
+def _layout_points(scene, limit=4):
+    """カード系構図で順番に出す要点テキストを取り出す。"""
+    vals = []
+    for key in ("points", "items"):
+        for v in (scene.get(key) or []):
+            if v and not _is_placeholder(v):
+                vals.append(str(v))
+        if vals:
+            break
+    if not vals:
+        for key in ("statement", "inner_text", "surface_text",
+                    "emphasis", "heading"):
+            v = scene.get(key)
+            if v and not _is_placeholder(v):
+                vals.append(str(v))
+    if len(vals) < 2:
+        for v in _concrete_fallbacks(scene):
+            if v not in vals:
+                vals.append(v)
+            if len(vals) >= 3:
+                break
+    # 重複除去（順序維持）
+    seen, out = set(), []
+    for v in vals:
+        if v not in seen:
+            seen.add(v)
+            out.append(v)
+    return out[:limit]
+
+
+def _char_pair(draw, scene, index, t, dara=None, hack=None):
+    """左右固定の2人を描く。dara/hack は (cx, ground, h) か None。
+
+    話者は微拡大＋口パク、聞き手は頷き等のリアクション。
+    """
+    speaker = infer_speaker(scene, index)
+    emotion = infer_emotion(scene)
+    e_face, e_action, _p, _se = EMOTION_VISUAL[emotion]
+    action = infer_action(scene)
+    dim = _blend(INK, BG_TOP, 0.45)
+    if dara:
+        if speaker == "darake":
+            d_action = action if emotion == "neutral" else e_action
+            d_face = e_face
+        else:
+            d_action = "tired" if emotion in ("sad", "angry") else "question"
+            d_face = d_action
+        draw_stick_anim(draw, dara[0], dara[1], dara[2], d_action, t,
+                        flip=1, face=d_face, character="dara",
+                        speaking=(speaker == "darake"),
+                        ink=None if speaker == "darake" else dim)
+    if hack:
+        if speaker == "hack":
+            h_action = action if action in ("point", "idle", "celebrate",
+                                            "surprise") else "point"
+            if emotion in ("sad", "angry"):
+                h_action, h_face = "idle", "normal"
+            elif emotion == "shock":
+                h_action, h_face = "surprise", "surprise"
+            elif emotion in ("happy", "idea"):
+                h_face = "happy"
+            else:
+                h_face = "normal"
+        else:
+            h_action, h_face = "nod", "normal"
+        draw_stick_anim(draw, hack[0], hack[1], hack[2], h_action, t,
+                        flip=-1, face=h_face, character="hack",
+                        speaking=(speaker == "hack"),
+                        ink=None if speaker == "hack" else dim)
+    return speaker
+
+
+def _speaker_bubble(draw, scene, index, t, box, tail_x, tail_y):
+    """発話者の吹き出しを box に描き、尻尾を (tail_x, tail_y) へ向ける。"""
+    speaker = infer_speaker(scene, index)
+    if speaker == "darake":
+        bubble = str(scene.get("inner_text")
+                     or scene.get("surface_text") or "")
+        if not bubble and scene.get("points"):
+            bubble = str(scene["points"][0])
+    else:
+        bubble = str(scene["points"][0]) if scene.get("points") else ""
+    if not bubble:
+        bubble = str(scene.get("statement") or scene.get("heading") or "")
+    if not bubble:
+        return
+    bx0, by0, bx1, by1 = box
+    p = _ease_out(min(max(t - 0.25, 0) / 0.4, 1.0))
+    if p <= 0:
+        return
+    dy = int((1 - p) * 16)
+    by0, by1 = by0 + dy, by1 + dy
+    draw.rounded_rectangle([bx0, by0, bx1, by1], radius=40,
+                           fill=(255, 255, 255, int(255 * p)),
+                           outline=(17, 24, 39, int(255 * p)), width=8)
+    tail_base = max(bx0 + 40, min(tail_x - 60, bx1 - 160))
+    draw.polygon([(tail_base, by1 - 6), (tail_base + 120, by1 - 6),
+                  (tail_x, tail_y)],
+                 fill=(255, 255, 255, int(255 * p)))
+    draw.line([(tail_base, by1 - 6), (tail_x, tail_y)],
+              fill=(17, 24, 39, int(255 * p)), width=8)
+    draw.line([(tail_base + 120, by1 - 6), (tail_x, tail_y)],
+              fill=(17, 24, 39, int(255 * p)), width=8)
+    draw.rectangle([tail_base + 4, by1 - 14, tail_base + 116, by1 - 2],
+                   fill=(255, 255, 255, int(255 * p)))
+    draw_text_safe(draw, bubble, (bx0 + 36, by0 + 6, bx1 - 36, by1 - 6),
+                   (17, 24, 39, int(255 * p)), 56, weight="xbold",
+                   max_lines=2, min_size=POINT_MIN_SIZE, kind="point")
+
+
+def _point_card(draw, scene, i, n, box, number=True, fill=None):
+    """要点カードを順番表示（フェード＋スライド）で描く。"""
+    x0, y0, x1, y1 = box
+    alpha = _elem_alpha(scene, i, n)
+    if alpha <= 0:
+        # 未出現スロットは薄い枠だけ残し、レイアウトを保つ
+        draw.rounded_rectangle([x0, y0, x1, y1], radius=22,
+                               fill=_blend(SOFT, BG_TOP, 0.5),
+                               outline=_blend(SUBINK, BG_TOP, 0.6), width=4)
+        return
+    dy = _elem_slide(scene, i, n)
+    latest = (i == _elem_latest(scene, n))
+    draw.rounded_rectangle(
+        [x0, y0 + dy, x1, y1 + dy], radius=22,
+        fill=_fade_color(fill or (CREAM if latest else WHITE), alpha),
+        outline=_fade_color(GOLD if latest else BLUE, alpha),
+        width=8 if latest else 5)
+    tx0 = x0 + 28
+    if number:
+        cx_n, cy_n = x0 + 62, (y0 + y1) // 2 + dy
+        draw.ellipse([cx_n - 40, cy_n - 40, cx_n + 40, cy_n + 40],
+                     fill=_fade_color(GOLD if latest else BLUE, alpha),
+                     outline=_fade_color((17, 24, 39), alpha), width=5)
+        draw_text_safe(draw, str(i + 1),
+                       (cx_n - 38, cy_n - 38, cx_n + 38, cy_n + 38),
+                       _fade_color((255, 255, 255), alpha), 50, stroke=3,
+                       stroke_fill=_fade_color((17, 24, 39), alpha),
+                       min_size=POINT_MIN_SIZE, kind="point")
+        tx0 = x0 + 124
+    pts = _layout_points(scene, limit=max(n, 1))
+    text = pts[i] if i < len(pts) else ""
+    draw_text_safe(draw, text, (tx0, y0 + 10 + dy, x1 - 24, y1 - 10 + dy),
+                   _fade_color(INK, alpha), 56, align="left", max_lines=2,
+                   min_size=POINT_MIN_SIZE, kind="point")
+
+
+def _draw_visual_content(img, draw, scene, index, t, duration, workdir,
+                         theme, box):
+    """図解・グラフ・群衆等のメインコンテンツを box 内に描く。"""
+    vtype = str(scene.get("visual_type") or "").lower()
+    dtype = str(scene.get("diagram_type") or "").lower()
     if vtype == "isometric_3d":
         scene = dict(scene, diagram_type="iso")
         dtype = "iso"
@@ -4624,9 +4707,6 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
     elif vtype == "timeline_ba":
         scene = dict(scene, diagram_type="timeline")
         dtype = "timeline"
-    # キャラ左右固定: ダラけ君=左端 / ハック博士=右端（中央図解は不変）
-    box = (430, 215, WIDTH - 430, 800)
-    # 中央ビジュアル（白枠なし・直接描画）
     if vtype == "crowd_sim":
         draw_crowd_sim(draw, scene, box, t, duration)
     elif vtype == "dynamic_chart":
@@ -4635,153 +4715,91 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
         draw_camera_pan(img, draw, scene, box, t, duration, index)
     elif vtype == "animated_chart" or dtype == "chart":
         draw_chart_pillow(draw, scene, box, _reveal_progress(scene))
-    elif dtype == "section":
-        # 巨大な脳（占有 x426〜954）＋層ラベル（x1026〜1490）
-        _gv = (int(scene.get("_block_id", index)) + VIDEO_VISUAL_SEED) % 3
-        draw_motif(draw, "brain", 650 + _gv * 40, 500 + _gv * 20,
-                   400 + _gv * 40, t)
-        layers = (scene.get("layers") or [])[:5] or \
-            [{"label": "見えている行動", "note": "表面のクセ"},
-             {"label": "脳の仕組み", "note": "本当の原因"}]
-        n = len(layers)
-        row_h = min(124, 540 // n)
-        ly = 520 - row_h * n // 2
-        for i, layer in enumerate(layers):
-            alpha = _elem_alpha(scene, i, n)
-            if alpha > 0:
-                dx = -_elem_slide(scene, i, n, dist=24)
-                mid_y = ly + row_h // 2
-                draw.line([968 + dx, mid_y, 996 + dx, mid_y],
-                          fill=_fade_color((220, 38, 38), alpha), width=8)
-                draw.polygon([(996 + dx, mid_y - 13), (996 + dx, mid_y + 13),
-                              (1020 + dx, mid_y)],
-                             fill=_fade_color((220, 38, 38), alpha))
-                draw_text_safe(draw, str(layer.get("label", "")),
-                               (1026 + dx, ly, 1490, ly + 58),
-                               _fade_color(INK, alpha), 54, align="left",
-                               min_size=POINT_MIN_SIZE, kind="point")
-                note = str(layer.get("note", ""))
-                if note:
-                    draw_text_safe(draw, note,
-                                   (1026 + dx, ly + 58, 1490, ly + row_h),
-                                   _fade_color(SUBINK, alpha), 44,
-                                   weight="bold", align="left",
-                                   min_size=LABEL_MIN_SIZE, kind="label")
-            ly += row_h
-    elif dtype in ("flow", "steps"):
-        items = [str(v) for v in (scene.get("items") or [])
-                 if not _is_placeholder(v)][:5] or \
-            _concrete_fallbacks(scene)[:3]
-        n = len(items)
-        shown = _elem_shown(scene, n)
-        latest_i = _elem_latest(scene, n)
-        # モチーフは中央ゾーン左（占有 x430〜790）、ステップは右
-        _gv = (int(scene.get("_block_id", index)) + VIDEO_VISUAL_SEED) % 3
-        draw_motif(draw, infer_motif(scene), 580 + _gv * 45, 500 + _gv * 25,
-                   270 + _gv * 35, t)
-        row_h = min(124, 580 // n)
-        y = 520 - row_h * n // 2
-        for i, label in enumerate(items):
-            if i < shown:
-                latest = i == latest_i
-                alpha = _elem_alpha(scene, i, n)
-                dy = _elem_slide(scene, i, n)
-                cx_n, cy_n = 862, y + row_h // 2 + dy
-                draw.ellipse([cx_n - 42, cy_n - 42, cx_n + 42, cy_n + 42],
-                             fill=_fade_color(GOLD if latest else BLUE, alpha),
-                             outline=_fade_color((17, 24, 39), alpha),
-                             width=6)
-                draw_text_safe(draw, str(i + 1), (cx_n - 40, cy_n - 40,
-                                                  cx_n + 40, cy_n + 40),
-                               _fade_color((255, 255, 255), alpha), 54,
-                               stroke=3,
-                               stroke_fill=_fade_color((17, 24, 39), alpha),
-                               min_size=POINT_MIN_SIZE, kind="point")
-                draw_text_safe(draw, label,
-                               (930, y + 6 + dy, 1490, y + row_h - 6 + dy),
-                               _fade_color(INK, alpha), 58, align="left",
-                               max_lines=2, stroke=5,
-                               stroke_fill=_fade_color(BG_TOP, alpha),
-                               min_size=POINT_MIN_SIZE, kind="point")
-                if i + 1 < n:
-                    a_alpha = _elem_alpha(scene, i + 1, n)
-                    if a_alpha > 0:
-                        draw.line([cx_n, y + row_h - 4, cx_n, y + row_h + 10],
-                                  fill=_fade_color(GOLD, a_alpha), width=10)
-            y += row_h
-    elif dtype == "number":
-        nums = (scene.get("numbers") or [])[:3] or \
-            [{"value": "5分", "label": "今日できる対策"}]
-        _gv = (int(scene.get("_block_id", index)) + VIDEO_VISUAL_SEED) % 3
-        draw_motif(draw, infer_motif(scene), 580 + _gv * 45, 500 + _gv * 25,
-                   270 + _gv * 35, t)
-        block_h = 560 // len(nums)
-        for i, item in enumerate(nums):
-            alpha = _elem_alpha(scene, i, len(nums))
-            if alpha <= 0:
-                continue
-            dy = _elem_slide(scene, i, len(nums))
-            by = 240 + i * block_h + dy
-            draw_text_safe(draw, str(item.get("value", "")),
-                           (820, by, 1490, by + block_h - 66),
-                           _fade_color(RED, alpha), 200, stroke=8,
-                           stroke_fill=_fade_color(BG_TOP, alpha),
-                           min_size=HEADING_MIN_SIZE, kind="heading")
-            label = str(item.get("label", ""))
-            if label:
-                draw_text_safe(draw, label,
-                               (820, by + block_h - 64, 1490, by + block_h),
-                               _fade_color(INK, alpha), 50, weight="xbold",
-                               min_size=POINT_MIN_SIZE, kind="point")
-    elif dtype == "text":
-        text = str(scene.get("statement") or scene.get("heading") or "")
-        _gv = (int(scene.get("_block_id", index)) + VIDEO_VISUAL_SEED) % 3
-        draw_motif(draw, infer_motif(scene), 580 + _gv * 45, 500 + _gv * 25,
-                   270 + _gv * 35, t)
-        # statement を行単位で順番に出す
-        _font, _lines, _size = fit_text(draw, text, 670, 3, 104,
-                                        HEADING_MIN_SIZE, "black")
-        _lh = int(_size * 1.3)
-        _ty = 510 - _lh * len(_lines) // 2
-        for _i, _line in enumerate(_lines):
-            _alpha = _elem_alpha(scene, _i, len(_lines))
-            if _alpha > 0:
-                _dy = _elem_slide(scene, _i, len(_lines))
-                draw_text_safe(draw, _line,
-                               (820, _ty + _dy, 1490, _ty + _lh + _dy),
-                               _fade_color(INK, _alpha), _size,
-                               stroke=7,
-                               stroke_fill=_fade_color(BG_TOP, _alpha),
-                               min_size=HEADING_MIN_SIZE, kind="heading")
-            _ty += _lh
-        _u = _elem_alpha(scene, len(_lines) - 1, len(_lines)) if _lines else 0
-        if _u > 0:
-            draw.rectangle([1015, 772, 1295, 786],
-                           fill=_fade_color(GOLD, _u))
-    else:
-        # iso / timeline / map 等は既存図解を中央ゾーンで（白枠なし）
+    elif dtype in ("iso", "section", "timeline", "map", "scene",
+                   "flow", "steps", "number", "text") and \
+            not (box[2] - box[0] < 800
+                 and dtype in ("flow", "steps", "scene")):
         draw_diagram(img, draw, scene, box, workdir, theme)
-    # 棒人間ツッコミ（左右固定: ダラけ君=左端 / ハック博士=右端）
-    dara_cx, hack_cx = 155, WIDTH - 155
+    else:
+        # 要点カードを縦に並べる（順番表示）
+        pts = _layout_points(scene)
+        n = len(pts)
+        x0, y0, x1, y1 = box
+        gap = 22
+        bh = min(150, (y1 - y0 - gap * (n - 1)) // max(n, 1))
+        total_h = bh * n + gap * (n - 1)
+        y = y0 + (y1 - y0 - total_h) // 2
+        for i in range(n):
+            _point_card(draw, scene, i, n, (x0, y, x1, y + bh))
+            y += bh + gap
+
+
+def _panel(draw, box, fill=None, outline=None, width=6, radius=26):
+    draw.rounded_rectangle(list(box), radius=radius,
+                           fill=fill or WHITE,
+                           outline=outline or INK, width=width)
+
+
+def _comp_variety(img, draw, scene, index, t, duration, workdir, theme,
+                  comp):
+    """4レイアウトのうち data_hero / crowd / closeup を描く。
+
+    共通ゾーン: 見出し y44〜196 / 内容 y205〜850 /
+    下部20%（y864〜）は字幕専用セーフゾーン。
+    キャラは左=ダラけ君（電球なし）/ 右=ハック博士（小さい電球）固定。
+    """
+    pts = _layout_points(scene)
     speaker = infer_speaker(scene, index)
-    e_face, e_action, _p, _se = EMOTION_VISUAL[infer_emotion(scene)]
-    dim = tuple(int(c + (255 - c) * 0.45) for c in INK)
-    draw_stick_anim(draw, dara_cx, 838, 235,
-                    e_action if speaker == "darake" else "question", t,
-                    flip=1,
-                    face=e_face if speaker == "darake" else "question",
-                    character="dara", speaking=(speaker == "darake"),
-                    ink=None if speaker == "darake" else dim)
-    draw_stick_anim(draw, hack_cx, 838, 235,
-                    "point" if speaker == "hack" else "nod", t,
-                    flip=-1,
-                    face=(e_face if speaker == "hack"
-                          and infer_emotion(scene) in ("happy", "idea",
-                                                       "shock")
-                          else "normal"),
-                    character="hack", speaking=(speaker == "hack"),
-                    ink=None if speaker == "hack" else dim)
-    _emphasis_stamp(img, draw, scene, WIDTH // 2, 886, t)
+
+    if comp in ("data_hero", "crowd"):
+        # データ主役: 中央〜全体8割を巨大数字・グラフ・群衆に使い、
+        # キャラは隅に小さく置く
+        _panel(draw, (170, 205, WIDTH - 170, 850),
+               outline=(203, 213, 225) if CUR_THEME == "unified"
+               else (51, 65, 85), width=4)
+        _draw_visual_content(img, draw, scene, index, t, duration,
+                             workdir, theme, (205, 228, WIDTH - 205, 828))
+        draw = _redraw(img)
+        _char_pair(draw, scene, index, t, (128, 850, 195),
+                   (WIDTH - 128, 850, 195))
+    elif comp == "closeup":
+        # ズーム・クローズアップ: ダラけ君を大きく、背後に薄い時計。
+        # ハック博士は右隅に小さく（左右固定は維持）
+        faint = _blend(SUBINK, BG_TOP, 0.72)
+        draw.ellipse([430 - 300, 520 - 300, 430 + 300, 520 + 300],
+                     outline=faint, width=10)
+        for k in range(12):
+            ang = k * math.pi / 6
+            draw.line([430 + 262 * math.cos(ang), 520 + 262 * math.sin(ang),
+                       430 + 292 * math.cos(ang), 520 + 292 * math.sin(ang)],
+                      fill=faint, width=8)
+        draw.line([430, 520, 430, 520 - 190], fill=faint, width=12)
+        draw.line([430, 520, 430 + 140, 520 + 80], fill=faint, width=12)
+        _char_pair(draw, scene, index, t, (430, 850, 520),
+                   (WIDTH - 215, 850, 285))
+        # 要点カード（右側・順番表示）
+        _panel(draw, (845, 385, 1495, 850),
+               outline=(203, 213, 225) if CUR_THEME == "unified"
+               else (51, 65, 85), width=4)
+        _draw_visual_content(img, draw, scene, index, t, duration,
+                             workdir, theme, (875, 410, 1465, 825))
+        draw = _redraw(img)
+        if speaker == "darake":
+            _speaker_bubble(draw, scene, index, t, (105, 200, 800, 290),
+                            430, 328)
+        else:
+            _speaker_bubble(draw, scene, index, t,
+                            (WIDTH - 800, 200, WIDTH - 105, 290),
+                            WIDTH - 215, 430)
+    else:
+        raise ValueError(f"unknown composition: {comp}")
+    _emphasis_stamp(img, draw, scene, WIDTH // 2, 120, t)
+
+
+def _redraw(img):
+    from PIL import ImageDraw
+    return ImageDraw.Draw(img, "RGBA")
+
 
 def draw_header(draw, scene, section_title, index, total, dx=0):
     """大見出しのみ（章バッジは廃止）。dx は互換用に残すが使わない。"""
@@ -4807,8 +4825,16 @@ def render_slide(scene, index, total, theme, section_title, out_path, workdir,
 
 def render_chapter_card(section_no, section_title, out_path, anim_base=False):
     from PIL import ImageDraw
-    img = bg_image()
+    apply_theme("unified", quiet=True)
+    img = bg_image().convert("RGBA")
     draw = ImageDraw.Draw(img, "RGBA")
+    draw_bg_pattern(draw, section_no)
+    tag = _SECTION_TAGS[min(max(section_no - 1, 0),
+                            len(_SECTION_TAGS) - 1)]
+    tag_font = get_font(34, "xbold")
+    tw = text_w(draw, " ".join(tag), tag_font)
+    draw.text(((WIDTH - tw) / 2, 300), " ".join(tag), font=tag_font,
+              fill=BLUE)
     font, lines, size = fit_text(draw, section_title, 1500, 2, 118,
                                  HEADING_MIN_SIZE, "black")
     y = 380
@@ -4817,13 +4843,16 @@ def render_chapter_card(section_no, section_title, out_path, anim_base=False):
         draw_label(draw, ((WIDTH - w) / 2, y), line, size, INK,
                    weight="black", kind="heading")
         y += int(size * 1.3)
-    draw.rectangle([WIDTH // 2 - 110, y + 8, WIDTH // 2 + 110, y + 18], fill=GOLD)
+    draw.rectangle([WIDTH // 2 - 110, y + 8, WIDTH // 2 + 110, y + 18],
+                   fill=BLUE)
     pose = SECTION_POSES[(section_no - 1) % len(SECTION_POSES)]
     if not anim_base:
-        draw_stick(draw, WIDTH // 2, y + 60, 240, pose,
-                   "magnifier" if section_no == 1 else "none")
+        draw_stick_anim(draw, WIDTH // 2 - 300, y + 300, 240, "question",
+                        0.6, flip=1, character="dara", face="question")
+        draw_stick_anim(draw, WIDTH // 2 + 300, y + 300, 240, "point",
+                        0.6, flip=-1, character="hack", face="normal")
     if out_path:
-        img.save(out_path)
+        img.convert("RGB").save(out_path)
     return img, (WIDTH // 2, y + 300, 240, pose)
 
 
@@ -4847,15 +4876,15 @@ THUMB_TEXT_BOXES = []  # 検証用: 直近レンダリングの文字インク�
 
 # sandwich_vs の配色バリエーション（上下帯・中央背景・ラベル）
 SANDWICH_PALETTES = [
-    {"top": (13, 27, 62), "bottom": (220, 38, 38),
+    {"top": (13, 27, 62), "bottom": (239, 68, 68),
      "bg": ((255, 255, 255), (226, 232, 240)), "burst": (203, 213, 225)},
-    {"top": (127, 29, 29), "bottom": (13, 27, 62),
+    {"top": (185, 28, 28), "bottom": (13, 27, 62),
      "bg": ((254, 249, 195), (253, 224, 171)), "burst": (252, 211, 77)},
     {"top": (22, 101, 52), "bottom": (190, 24, 93),
      "bg": ((240, 253, 244), (220, 252, 231)), "burst": (134, 239, 172)},
     {"top": (88, 28, 135), "bottom": (234, 88, 12),
      "bg": ((250, 245, 255), (237, 233, 254)), "burst": (196, 181, 253)},
-    {"top": (17, 24, 39), "bottom": (220, 38, 38),
+    {"top": (17, 24, 39), "bottom": (239, 68, 68),
      "bg": ((254, 252, 232), (254, 240, 138)), "burst": (250, 204, 21)},
     {"top": (12, 74, 110), "bottom": (22, 101, 52),
      "bg": ((240, 249, 255), (224, 242, 254)), "burst": (125, 211, 252)},
@@ -4882,29 +4911,9 @@ def choose_thumb_pattern(history):
                               THUMB_PATTERNS.index(q)))
 
 
-# 背景カラーテーマの回転順（制作時に直近と被らないよう選ぶ）
-DESIGN_ORDER = ["clean_white", "blackboard", "hazard_pop", "dark_mystery"]
-
-
 def choose_design(data, history):
-    """動画全体のカラーテーマを選ぶ（既存ストックにも効く制作時決定）。
-
-    台本指定の design が直近2本と被らなければそれを使い、被る場合は
-    DESIGN_ORDER の次のテーマへ回す（clean_white 固定化の防止）。
-    """
-    wanted = str((data or {}).get("design") or "clean_white")
-    if wanted not in DESIGN_ORDER:
-        wanted = "clean_white"
-    videos = (history or {}).get("videos") or []
-    recent = [v.get("design") for v in videos if v.get("design")]
-    if not recent:
-        return wanted
-    # 台本指定はほぼ clean_white に寄るため、直近の実績テーマの次へ
-    # 順に回して4テーマ全部が登場するようにする（絵の単調さ対策）。
-    last = recent[-1]
-    if last not in DESIGN_ORDER:
-        return wanted
-    return DESIGN_ORDER[(DESIGN_ORDER.index(last) + 1) % len(DESIGN_ORDER)]
+    """統一パレットのため常に unified（dark反転は場面限定で別判定）。"""
+    return "unified"
 
 
 def _thumb_gradient(top, bottom):
@@ -5007,6 +5016,18 @@ def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
     from PIL import Image, ImageDraw
     if pattern not in THUMB_PATTERNS:
         pattern = choose_thumb_pattern(history)
+    global _UNIFIED_VIDEO
+    _prev_unified = _UNIFIED_VIDEO
+    _UNIFIED_VIDEO = False  # サムネ10種の配色は変更しない
+    try:
+        return _render_thumbnail_inner(data, out_path, workdir, pattern,
+                                       history)
+    finally:
+        _UNIFIED_VIDEO = _prev_unified
+
+
+def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
+    from PIL import Image, ImageDraw
     top_text = str(data.get("thumb_top") or data.get("catch") or "")
     bot_text = str(data.get("thumb_bottom") or "")
     W, H = THUMB_W, THUMB_H
@@ -5125,9 +5146,9 @@ def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
                         shadow=False)
 
     elif pattern == "center_impact":
-        img = _thumb_gradient((185, 28, 28), (127, 29, 29))
+        img = _thumb_gradient((185, 28, 28), (185, 28, 28))
         draw = ImageDraw.Draw(img, "RGBA")
-        _thumb_burst(draw, W // 2, 400, (220, 38, 38), r_in=160)
+        _thumb_burst(draw, W // 2, 400, (239, 68, 68), r_in=160)
         draw.rounded_rectangle([290, 44, 990, 196], radius=76, fill=WHITE_C)
         _thumb_text_box(draw, (330, 56, 950, 184), top_text, BLACK_C,
                         stroke_fill=WHITE_C, max_size=112, shadow=False)
@@ -5284,8 +5305,7 @@ game（ゲーム）/ book（本・勉強）/ timer（タイマー）/ mirror（�
   題材のキーワード（名詞）が重なるのは構わない。ただし、ほぼ同一の文句を
   そのまま繰り返すのは避けること。
 - design: 動画全体のカラーテーマを1つ選ぶこと
-clean_white（クリーン白図解）/ blackboard（黒板講義風）/
-dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエロー＆ブラック）
+unified（統一パレット固定）
 - sections: 必ず8つのブロック構成（下記8ブロックと1対1対応）。各部に title
   （10文字以内の短い章タイトル）と summary（内容要約80文字程度）。
   フェーズの順序を入れ替えたり、部を増減したりしないこと
@@ -5358,7 +5378,7 @@ dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエ�
 "thumb_top": "サムネ上部：具体的な題材・状況（6〜12文字）",
 "thumb_bottom": "サムネ下部：核心の結論・結果（6〜12文字）",
 "motif": "cake",
-"design": "clean_white",
+"design": "unified",
 "description": "概要欄の文章（300文字程度）",
 "tags": ["タグ1", "タグ2", "タグ3", "タグ4", "タグ5"],
 "sections": [
@@ -7466,16 +7486,23 @@ def make_anim_segment(frames_dir, n_frames, hold_png, audio_path, out_path,
     return duration
 
 # ---------------------------------------------------------------- フレーム単位レンダリング
+def _draw_heading_for_comp(draw, scene, comp):
+    _draw_heading(draw, scene)
+
+
 def render_scene_frame(base_img, scene, index, total, section_title, t,
                        duration, subtitle_text, theme="", workdir=".",
                        block_t=None, block_duration=None,
-                       reveal_progress=None):
-    """構図A/B/Cの全画面フレーム＋1行字幕を返す（パワポ風レイアウト廃止）。
+                       reveal_progress=None, overlay=True):
+    """4レイアウトの全画面フレーム＋1行字幕を返す。
 
     話題ブロック内では代表シーンのキャンバス（図解・背景・モチーフ・
-    見出し）を維持し、block_t（ブロック開始からの秒数）で図解アニメ
-    ーションだけを段階的に進める。話者・感情・吹き出し文は現在シーン
-    のものを使うため、発話同期は崩れない。
+    見出し・構図）を維持し、block_t（ブロック開始からの秒数）で図解
+    アニメーションだけを段階的に進める。話者・感情・吹き出し文は現在
+    シーンのものを使うため、発話同期は崩れない。
+    配色は統一パレット。強調・シリアス場面のみダークネイビー反転。
+    overlay=False では見出し・字幕を描かず、カメラワーク後に呼び出し側
+    が固定表示する（ズームで文字が切れないため）。
     """
     from PIL import Image, ImageDraw
     FRAME_TEXT_BOXES.clear()
@@ -7493,9 +7520,16 @@ def render_scene_frame(base_img, scene, index, total, section_title, t,
             if scene.get(k) not in (None, ""):
                 merged[k] = scene[k]
         scene = merged
+    # 統一パレット／シリアス場面のみダークネイビー反転
+    comp_pre = scene_composition(scene, index)
+    try:
+        apply_theme("dark_navy" if scene.get("_dark_scene")
+                    and comp_pre not in ("split", "crowd", "prescription")
+                    else "unified", quiet=True)
+    except Exception:
+        pass
     vt = t if block_t is None else block_t
     vdur = duration if block_duration is None else block_duration
-    # 文字の順番表示用: ブロック進行を描画関数へ渡す
     scene["_reveal_t"] = vt
     scene["_reveal_dur"] = vdur
     if reveal_progress is not None:
@@ -7503,61 +7537,82 @@ def render_scene_frame(base_img, scene, index, total, section_title, t,
     else:
         scene.pop("_reveal_progress", None)
     block_id = int(scene.get("_block_id", index))
-    # 冒頭15秒は2.5秒ごとに構図フェーズを切り替える（背景色・装飾・
-    # モチーフの大きさが変わる。キャラ左右は固定のまま）。
     intro_phase = int(t // 2.5) % 2 if scene.get("_intro_cut") else 0
     scene["_intro_phase"] = intro_phase
     decor_seed = (block_id + 1 + VIDEO_VISUAL_SEED * 31
                   + (intro_phase * 17 if scene.get("_intro_cut") else 0))
-    img = bg_image().convert("RGBA")
     comp = scene_composition(scene, index)
-    if comp in ("comic", "giant", "prescription"):
-        # 背景色は話題ブロック単位で固定（冒頭だけフェーズで切替）。
-        # 開始位置は動画ごとにずらし、毎回同じ色順にならないようにする。
-        tints = [(255, 237, 213), (219, 234, 254), (220, 252, 231),
-                 (252, 231, 243), (237, 233, 254), (254, 249, 195),
-                 (207, 250, 254), (255, 228, 230), (224, 231, 255),
-                 (236, 252, 203)]
-        tint = Image.new("RGBA", (WIDTH, HEIGHT),
-                         tints[(block_id + VIDEO_VISUAL_SEED
-                                + intro_phase * 3) % len(tints)] + (46,))
-        img = Image.alpha_composite(img, tint)
-        _pat = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-        draw_bg_pattern(ImageDraw.Draw(_pat, "RGBA"), block_id,
-                        intro_phase)
-        img = Image.alpha_composite(img, _pat)
+
+    def _base_image():
+        img0 = bg_image().convert("RGBA")
+        if comp != "split":
+            _pat = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+            draw_bg_pattern(ImageDraw.Draw(_pat, "RGBA"), block_id,
+                            intro_phase)
+            img0 = Image.alpha_composite(img0, _pat)
+        return img0
+    img = _base_image()
     draw = ImageDraw.Draw(img, "RGBA")
-    if comp == "prescription":
-        layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), vt, decor_seed)
-        img = Image.alpha_composite(img, layer)
-        draw = ImageDraw.Draw(img, "RGBA")
-        _draw_heading(draw, scene)
-        _comp_prescription(img, draw, scene, index, vt)
-        draw = ImageDraw.Draw(img, "RGBA")
-    elif comp == "split":
-        _comp_split(img, draw, scene, index, vt)
-        _draw_heading(draw, scene, fill=(255, 255, 255),
-                      stroke_fill=(17, 24, 39))
-    elif comp == "giant":
-        layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), vt, decor_seed)
-        img = Image.alpha_composite(img, layer)
-        draw = ImageDraw.Draw(img, "RGBA")
-        _draw_heading(draw, scene)
-        _comp_giant(img, draw, scene, index, vt, vdur, workdir, theme)
-    else:
-        layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), vt, decor_seed)
-        img = Image.alpha_composite(img, layer)
-        draw = ImageDraw.Draw(img, "RGBA")
-        _draw_heading(draw, scene)
-        if (scene.get("visual_type") or "").lower() == "comic_4koma":
-            draw_comic(draw, scene)
+    try:
+        if comp == "prescription":
+            if overlay:
+                _draw_heading(draw, scene)
+            _comp_prescription(img, draw, scene, index, vt)
+            draw = ImageDraw.Draw(img, "RGBA")
+        elif comp == "split":
+            _comp_split(img, draw, scene, index, vt)
+            if overlay:
+                _draw_heading_for_comp(draw, scene, comp)
         else:
-            _comp_comic(img, draw, scene, index, vt)
-    draw_subtitle(draw, subtitle_text)
+            if overlay:
+                _draw_heading(draw, scene)
+            _comp_variety(img, draw, scene, index, vt, vdur, workdir,
+                          theme, comp)
+            draw = ImageDraw.Draw(img, "RGBA")
+    except Exception as e:  # noqa: BLE001
+        # 描画例外でも投稿を止めない: data_hero→closeup の順で描き直す
+        log(f"警告: レイアウト {comp} の描画に失敗したため"
+            f"フォールバックします: {str(e)[:160]}")
+        FRAME_TEXT_BOXES.clear()
+        FRAME_TEXT_META.clear()
+        FRAME_FIGURE_BOXES.clear()
+        comp = "data_hero"
+        img = _base_image()
+        draw = ImageDraw.Draw(img, "RGBA")
+        if overlay:
+            _draw_heading(draw, scene)
+        try:
+            _comp_variety(img, draw, scene, index, vt, vdur, workdir,
+                          theme, comp)
+        except Exception:
+            img = _base_image()
+            draw = ImageDraw.Draw(img, "RGBA")
+            if overlay:
+                _draw_heading(draw, scene)
+            comp = "closeup"
+            _comp_variety(img, draw, scene, index, vt, vdur, workdir,
+                          theme, comp)
+        scene["_composition"] = comp
+    if overlay:
+        draw_subtitle(draw, subtitle_text)
     return img
+
+
+def _camera_transform(img, zoom, focus_x=0.5, focus_y=0.48):
+    """ズーム＋フォーカス寄せのカメラワーク（切り出し→拡大）。
+
+    見出し・字幕は変換後に描くため、文字は切れず鮮明なまま。
+    """
+    from PIL import Image
+    zoom = max(1.0, min(1.15, float(zoom)))
+    if zoom <= 1.001:
+        return img
+    cw, ch = int(WIDTH / zoom), int(HEIGHT / zoom)
+    cx = max(cw / 2, min(WIDTH - cw / 2, focus_x * WIDTH))
+    cy = max(ch / 2, min(HEIGHT - ch / 2, focus_y * HEIGHT))
+    box = (int(cx - cw / 2), int(cy - ch / 2),
+           int(cx - cw / 2) + cw, int(cy - ch / 2) + ch)
+    return img.crop(box).resize((WIDTH, HEIGHT), Image.BICUBIC)
 
 
 def _pipe_frames_to_ffmpeg(frame_iter, n_frames, audio_path, se_path,
@@ -7567,15 +7622,16 @@ def _pipe_frames_to_ffmpeg(frame_iter, n_frames, audio_path, se_path,
     cmd = ["ffmpeg", "-y", "-f", "rawvideo", "-pix_fmt", "rgba",
            "-s", f"{WIDTH}x{HEIGHT}", "-r", str(ANIM_FPS), "-i", "-",
            "-i", audio_path]
-    # Ken Burns: 緩やかなズームイン/アウト（約4.5%）。拡大してから
+    # Ken Burns: ズームイン/アウト（約12%）。拡大してから
     # zoompanで切り出すため文字の鮮明さを保つ。
+    # シーン本体はPillow側カメラワーク（字幕固定）を使うため通常は未使用。
     if ken_burns:
         total_out = max(2, int(total_dur * 24))
         if ken_burns > 0:
-            zexpr = f"min(1.045,1+0.045*on/{total_out})"
+            zexpr = f"min(1.12,1+0.12*on/{total_out})"
         else:
-            zexpr = f"max(1.0,1.045-0.045*on/{total_out})"
-        vchain = (f"[0:v]fps=24,scale=2016:1134:flags=bicubic,"
+            zexpr = f"max(1.0,1.12-0.12*on/{total_out})"
+        vchain = (f"[0:v]fps=24,scale=2304:1296:flags=bicubic,"
                   f"zoompan=z='{zexpr}':x='iw/2-(iw/zoom/2)':"
                   f"y='ih/2-(ih/zoom/2)':d=1:s={WIDTH}x{HEIGHT}:fps=24,"
                   "format=yuv420p,settb=AVTB[v];")
@@ -7662,13 +7718,49 @@ def make_anim_scene_segment(scene, idx, total, theme, section_title, workdir,
     block_offset = float(scene.get("_block_offset") or 0.0)
     block_dur = float(scene.get("_block_duration_est") or 0.0) or None
 
+    # カメラワーク: ブロック単位で寄り/引き（10〜12%ズーム、
+    # 下部セーフゾーンへ内容が入らない範囲）。
+    # フォーカスは話者側（データ図解は中央）へ寄せ、見出し・字幕は
+    # 変換後に固定表示して文字が切れないようにする。
+    _bid = int(scene.get("_block_id", idx))
+    _zoom_amt = 0.10 + ((_bid + VIDEO_VISUAL_SEED) % 3) * 0.01
+    _push_in = ((_bid + VIDEO_VISUAL_SEED) % 2 == 0)
+    _comp_now = scene_composition(scene, idx)
+    _speaker_now = infer_speaker(scene, idx)
+    if _comp_now in ("data_hero", "crowd", "prescription"):
+        _focus_target = 0.5
+    elif _speaker_now == "darake":
+        _focus_target = 0.47
+    else:
+        _focus_target = 0.53
+
     def frames():
+        from PIL import ImageDraw
         for fi in range(n_frames):
             ft = fi / ANIM_FPS
-            yield render_scene_frame(
+            img = render_scene_frame(
                 base, scene, idx, total, section_title,
-                ft, duration, subtitle_at(ft), theme, workdir,
-                block_t=block_offset + ft, block_duration=block_dur)
+                ft, duration, "", theme, workdir,
+                block_t=block_offset + ft, block_duration=block_dur,
+                overlay=False)
+            if block_dur:
+                prog = max(0.0, min(1.0, (block_offset + ft) / block_dur))
+            else:
+                prog = max(0.0, min(1.0, ft / max(total_dur, 0.1)))
+            prog = prog * prog * (3 - 2 * prog)  # smoothstep
+            zoom = 1.0 + _zoom_amt * (prog if _push_in else 1.0 - prog)
+            focus_x = 0.5 + (_focus_target - 0.5) * min(1.0, ft / 1.2)
+            img = _camera_transform(img, zoom, focus_x, 0.51)
+            draw = ImageDraw.Draw(img, "RGBA")
+            heading_scene = dict(
+                scene,
+                heading=scene.get("_block_heading")
+                or scene.get("heading"))
+            heading_scene["_reveal_t"] = block_offset + ft
+            heading_scene["_reveal_dur"] = block_dur or duration
+            _draw_heading_for_comp(draw, heading_scene, _comp_now)
+            draw_subtitle(draw, subtitle_at(ft))
+            yield img
 
     emotion = infer_emotion(scene)
     se_volume = 0.85 if emotion in ("shock", "angry") else 0.55
@@ -7676,7 +7768,7 @@ def make_anim_scene_segment(scene, idx, total, theme, section_title, workdir,
         se_volume = se_volume_override
     _pipe_frames_to_ffmpeg(frames(), n_frames, audio_path, se_path,
                            total_dur, out_path, "アニメセグメント生成",
-                           ken_burns=1 if int(scene.get("_block_id", idx)) % 2 == 0 else -1,
+                           ken_burns=0,
                            se_volume=se_volume, pad_dur=pause)
     return duration
 
@@ -7705,8 +7797,11 @@ def make_anim_chapter_segment(section_no, section_title, out_path, workdir):
                                 section_no * 31)
             img = Image.alpha_composite(img, layer)
             draw = ImageDraw.Draw(img, "RGBA")
-            draw_stick_anim(draw, cx, ground, h, action, ft,
-                            face=_POSE_TO_FACE.get(pose, "normal"))
+            draw_stick_anim(draw, cx - 300, ground, h, "question", ft,
+                            flip=1, character="dara", face="question")
+            draw_stick_anim(draw, cx + 300, ground, h, "point", ft,
+                            flip=-1, character="hack", face="normal",
+                            speaking=True)
             yield img
 
     _pipe_frames_to_ffmpeg(frames(), n_frames, se_path, None,
@@ -8454,12 +8549,14 @@ def main():
     for key, sp in DIALOGUE_SPEAKERS.items():
         DIALOGUE_SPEAKER_IDS[key] = voicevox_speaker_id(
             sp["vv_name"], sp["vv_id"])
-    global VIDEO_VISUAL_SEED
+    global VIDEO_VISUAL_SEED, VIDEO_START_THEME
     VIDEO_VISUAL_SEED = (len(history.get("videos") or []) * 7
                          + sum(str(data.get("title") or "").encode("utf-8"))
                          % 13)
     log(f"視覚シード: {VIDEO_VISUAL_SEED}")
-    apply_theme(choose_design(data, history))
+    VIDEO_START_THEME = choose_design(data, history)
+    apply_theme(VIDEO_START_THEME)
+    log("配色: 統一パレット（オフホワイト＋方眼、シリアス場面のみダークネイビー反転）")
     # 概要欄の古いVOICEVOXクレジットは除く。Gemini TTS合成なら
     # クレジットは付けず、VOICEVOXフォールバックを使った場合のみ
     # アップロード直前に付け直す（下記）。
@@ -8582,6 +8679,7 @@ def main():
                      if sec_no < len(sections) else "")
         # 冒頭はタイトルカードで止めない（1秒目から本編開始）。カードは第2部以降のみ
         if sec_no != first_section:
+            apply_theme(theme_for_section(sec_no), quiet=True)
             card_seg = os.path.join(workdir, f"seg_{seg_idx:04d}.mp4")
             seg_idx += 1
             make_anim_chapter_segment(sec_no + 1, sec_title, card_seg, workdir)
@@ -8663,6 +8761,7 @@ def main():
     final_path = mixed
 
     thumb_path = os.path.join(workdir, "thumbnail.png")
+    apply_theme(VIDEO_START_THEME, quiet=True)
     thumb_pattern = render_thumbnail(data, thumb_path, workdir, history=history)
 
     # Gemini TTSのみならVOICEVOXクレジットなし。フォールバックを
@@ -8698,7 +8797,7 @@ def main():
         "intro_type": data.get("intro_type", ""),
         "published_at": datetime.now(timezone.utc).isoformat(),
         "view_count": 0,
-        "design": CUR_THEME,
+        "design": VIDEO_START_THEME,
         "speaker": current_speaker_label(),
         "thumb_pattern": thumb_pattern,
         "thumb_motif": infer_motif(data),
