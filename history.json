@@ -117,6 +117,29 @@
       "voicevox_fallback_speakers": [],
       "history_recovered": true,
       "history_recovered_note": "run #28で投稿済みだがhistoryコミット失敗のため2026-12-12に手動反映"
+    },
+    {
+      "date": "2026-12-12T09:29:22+00:00",
+      "theme": "三日坊主を100回繰り返すシミュレーション",
+      "title": "三日坊主を100回繰り返すと年間300日分の習慣が身につく理由",
+      "video_id": "cV273VAEgT4",
+      "privacy": "public",
+      "angle_type": "what_if_sim",
+      "sub_topic": "三日坊主",
+      "intro_type": "single_stat_shock",
+      "published_at": "2026-12-12T09:29:22.477059+00:00",
+      "view_count": 0,
+      "design": "unified",
+      "speaker": "Gemini TTS Algieba（ハック博士）/ Puck（ダラけ君）",
+      "thumb_pattern": "left_text_stick",
+      "thumb_motif": "brain",
+      "topic_id": 12,
+      "auto_approved": false,
+      "voicevox_fallback_speakers": [],
+      "duration_seconds": 621.5,
+      "script_chars": 3445,
+      "chars_per_second": 5.543,
+      "supplement_scenes": 0
     }
   ],
   "stock": [
@@ -44460,7 +44483,7 @@
     },
     {
       "id": "stock-015",
-      "status": "approved",
+      "status": "used",
       "created_at": "2026-12-11T10:34:22.565380+00:00",
       "angle_type": "what_if_sim",
       "sub_topic": "三日坊主",
@@ -47939,7 +47962,8 @@
           }
         ]
       },
-      "approved_at": "2026-12-12T07:10:42.513Z"
+      "approved_at": "2026-12-12T07:10:42.513Z",
+      "video_id": "cV273VAEgT4"
     },
     {
       "id": "stock-016",
@@ -55209,8 +55233,8 @@
     }
   ],
   "topics_queue_snapshot": {
-    "updated_at": "2026-12-11T08:20:54.361397+00:00",
-    "saved_at": "2026-12-11T11:28:12.752946+00:00",
+    "updated_at": "2026-12-12T09:29:22.477879+00:00",
+    "saved_at": "2026-12-12T09:29:22.479788+00:00",
     "queue": {
       "version": 2,
       "generated_at": "2026-12-11T08:20:54.361397+00:00",
@@ -55224,7 +55248,7 @@
           "visual_idea": "crowd_sim: 100人のうち気合組がスタートで固まる様子を色分け",
           "category": "逆説データ型",
           "sub_topic": "やる気",
-          "status": "done"
+          "status": "approved"
         },
         {
           "id": 2,
@@ -55334,7 +55358,7 @@
           "visual_idea": "crowd_sim: 倒れては起きる棒人間が前に進んでいく",
           "category": "人生・時間シミュレーション型",
           "sub_topic": "三日坊主",
-          "status": "approved"
+          "status": "done"
         },
         {
           "id": 13,
@@ -56644,7 +56668,8 @@
         "rules_updated_at": "2026-12-11T17:21:00+09:00",
         "note": "rulesは採用傾向の分析結果（Museが更新）。selection_history/statsは採用のたびに自動更新。",
         "rules_basis": "初回選定2026-12-11: 旧構成5ジャンル×20本=100本から29本採用。カテゴリ採用率は提示20本ベース。sub_topicは採用内訳の構成比（提示側の内訳が不明なため率ではない）。オールジャンル60本は未提示のため分析対象外。"
-      }
+      },
+      "updated_at": "2026-12-12T09:29:22.477879+00:00"
     },
     "refill_events": []
   },
@@ -56673,6 +56698,7 @@
     }
   ],
   "topics_done": [
-    1
+    1,
+    12
   ]
 }
