@@ -8466,10 +8466,11 @@ def bulk_draft_capacity(stock, requested):
     return min(max(0, int(requested or 0)), room)
 
 
-def next_stock_id(stock):
-    """新しい台本ID。既存IDの最大番号+1（削除で欠番があっても衝突しない）。"""
+def next_stock_id(stock, history=None):
+    """新しい台本ID。既存＋削除済みIDの最大番号+1（削除したIDを再利用しない）。"""
     nums = []
-    for e in stock:
+    entries = list(stock) + list((history or {}).get("removed_stock") or [])
+    for e in entries:
         m = re.fullmatch(r"stock-(\d+)", str(e.get("id") or ""))
         if m:
             nums.append(int(m.group(1)))
@@ -8647,7 +8648,7 @@ def main():
                                        topic=topic)
             mark_topic_used(history, topic)
             stock.append({
-                "id": next_stock_id(stock),
+                "id": next_stock_id(stock, history),
                 "status": "draft",
                 "created_at": datetime.now(timezone.utc).isoformat(),
                 "angle_type": angle,
@@ -8697,7 +8698,7 @@ def main():
                                    avoid_topics, avoid_intros, topic=topic)
         mark_topic_used(history, topic)
         stock.append({
-            "id": next_stock_id(stock),
+            "id": next_stock_id(stock, history),
             "status": "draft",
             "created_at": datetime.now(timezone.utc).isoformat(),
             "angle_type": angle,
