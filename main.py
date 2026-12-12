@@ -58,7 +58,18 @@ POINT_MIN_SIZE = 48     # 要点・比較ポイント・吹き出し
 LABEL_MIN_SIZE = 40     # ラベル・図解内文字
 
 MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview"]
-SCENE_MIN, SCENE_MAX = 50, 70  # 5段階構成・約4分半（2026-12-11改善）
+SCENE_MIN, SCENE_MAX = 75, 95  # 8ブロック構成・計約85シーン（2026-12-12 8分尺化）
+# 動画尺の絶対条件: 8分15秒〜9分15秒（495〜555秒）。8分未満は禁止。
+VIDEO_MIN_SECONDS = 495.0
+VIDEO_MAX_SECONDS = 555.0
+# 台本文字数（display_text合計、ブランド挿入前）。ブランド約85字込みで
+# 約3,150〜3,300字となり、話速350〜360字/分で495〜555秒に収まる想定。
+SCRIPT_CHAR_TARGET_MIN = 3050
+SCRIPT_CHAR_TARGET_MAX = 3200
+SCRIPT_CHAR_MIN = 2950   # これ未満は拡充再生成、それでも不足なら length_ng
+SCRIPT_CHAR_MAX = 3350   # これ超は圧縮再生成を1回
+SECTION_CHAR_TARGETS = {0: 130, 1: 440, 2: 440, 3: 440,
+                        4: 450, 5: 480, 6: 430, 7: 320}  # 合計3,130字
 
 # 公開設定は public 固定（2026-12-11 ユーザー指示）。
 # workflow 側の VIDEO_PRIVACY=private よりこちらを優先する。
@@ -4927,7 +4938,7 @@ game（ゲーム）/ book（本・勉強）/ timer（タイマー）/ mirror（�
 - design: 動画全体のカラーテーマを1つ選ぶこと
 clean_white（クリーン白図解）/ blackboard（黒板講義風）/
 dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエロー＆ブラック）
-- sections: 必ず5つの部構成（下記5段階と1対1対応）。各部に title
+- sections: 必ず8つのブロック構成（下記8ブロックと1対1対応）。各部に title
   （10文字以内の短い章タイトル）と summary（内容要約80文字程度）。
   フェーズの順序を入れ替えたり、部を増減したりしないこと
 - 【独自の視点は自然な会話に溶かす】他チャンネルでも言える一般論だけで
@@ -4938,25 +4949,42 @@ dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエ�
   実際に実験・測定したとは言わないこと（感想・解釈として語る）。
 - 【1テーマ完結・脱線禁止】解決策（ハック）は動画全体で【必ず1つだけ】。
   別のノウハウ・別の習慣・別のテーマを途中で混ぜないこと。
-  実験・データも【1つだけ】選び、説明は1回だけ。後半で同じ実験を
-  繰り返さないこと。同じ比喩・同じ結論の言い回しも章を変えて
-  2回以上繰り返さないこと（各章で必ず新しい情報へ進める）。
-  experiment（使う実験/データ1つ）と
-  solution（唯一の解決策1つ）をここで固定し、全編それ以外を出さないこと。
+  第1の実験・データ（experiment）は【1つだけ】選び、説明は第2ブロックで
+  1回だけ完結させること。後半で同じ実験を繰り返さないこと。
+  第5ブロック用に、常識的なNG対策が逆効果になることを示す【別の】データ
+  （ng_data）を1つだけ固定すること（experiment の再説明は禁止）。
+  同じ比喩・同じ結論の言い回しも章を変えて2回以上繰り返さないこと
+  （各ブロックで必ず新しい情報へ進める。水増し・ループ禁止）。
+  experiment / ng_data / solution（唯一の解決策1つ）をここで固定し、
+  全編それ以外を出さないこと。
+- 【尺】完成動画は8分15秒〜9分15秒。台本全体で約3,050〜3,200文字に
+  なる密度で企画すること（薄い内容を引き伸ばさない）。
 
-# ストーリー構成（一本道の5段階を厳守。順序逆転・脱線・重複は禁止）
-第1部 導入（0:00〜0:30）: あるある失敗コント＋結論（なぜ起きるか）を先に言う。
-  【冒頭15秒フック必須】挨拶・前置きは禁止。最初の15秒以内に
-  「視聴者の悩みへの強烈な一言＋この動画で得られる解決策（結論）の先出し」
-  を必ず入れること（結論を最後まで引っ張らない）
-第2部 データ・実験（0:30〜1:45）: experiment 1つだけで常識を否定する。
-  群衆シミュレーション/動くグラフで大きく見せる前提で summary を書く
-第3部 脳のメカニズム（1:45〜2:45）: なぜ脳がそう動くかを1つの図解で
-  噛み砕く。実験の再説明はしない（第2部で済んでいる）
-第4部 唯一の解決策（2:45〜3:45）: solution 1つだけを、今日からできる
-  具体的な1アクションと実践イメージで示す。別の対策を並べない
-第5部 脳内ハック処方箋（3:45〜ラスト）: 症状と処方薬（solution）を
-  1文で簡潔に提示して締める。新展開・新ノウハウを足さない
+# ストーリー構成（8ブロック一本道を厳守。順序逆転・脱線・重複は禁止）
+第1ブロック 結論先出し＆損失フック（0:00〜0:20 / 約130字）:
+  挨拶・前置き禁止。視聴者の痛みを突く強烈な一言＋「脳のバグを5分で
+  書き換える方法」を宣言し、結論を先出しする。あるある失敗コントもここ。
+  【冒頭15秒フック必須】最初の15秒以内に悩みへの一言と解決策の結論を出す
+第2ブロック 第1の事実（0:20〜1:35 / 約440字）: experiment 1つだけで
+  直感を裏切る統計・心理実験を提示し、1回限りで完結させる。
+  dynamic_chart で数値を大きく見せる前提で summary を書く
+第3ブロック 極端シミュレーション＆群衆比較（1:35〜2:50 / 約440字）:
+  第2ブロックとは別視点で「100人中何人が脱落するか」「1年で何時間失うか」を
+  crowd_sim / カウントアップで可視化する（実験の再説明は禁止）
+第4ブロック 脳メカニズム解剖（2:50〜4:05 / 約440字）: なぜバグが起きるかを
+  比喩を1つだけ使って解説。cross_section / flow の図解前提
+第5ブロック NG行動の破壊（4:05〜5:20 / 約450字）: 気合・完璧な計画・
+  ご褒美等の常識的対策がなぜ失敗するかを ng_data（第2データ）で論破。
+  ab_comparison 前提。第2ブロックの実験の再説明は禁止
+第6ブロック 5分ハック実践手順（5:20〜6:45 / 約480字）: solution 1つだけを
+  今日から迷わず実行できる3ステップで提示（1アクションの中の3ステップは可、
+  別対策の列挙は不可）。steps / camera_pan 前提
+第7ブロック 挫折パターン先回り＆Q&A（6:45〜7:55 / 約430字）:
+  ダラけ君が「でも三日坊主になったら？」「邪魔が入ったら？」と反論を代弁し、
+  博士が solution の範囲内で対処法を回答する（新ノウハウ追加禁止）
+第8ブロック 実践後の変化＆処方箋（7:55〜8:45 / 約320字）:
+  1ヶ月後の変化を見せ、症状と処方薬（solution）を1文で締める。
+  新展開・新ノウハウを足さない
 「最後のまとめ」の後に新しい話を始めたり、「ここからが本番」を
 フェーズと無関係に乱用したりしないこと。
 
@@ -4971,7 +4999,8 @@ dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエ�
 "theme": "テーマ（短い題名）",
 "core_message": "1番伝えたい結論を平易な1文で（30文字以内）",
 "unique_angle": "このチャンネル独自の比喩・言い換えを1文で",
-"experiment": "使う心理実験またはデータを1つだけ（名前と結論）",
+"experiment": "第2ブロックで使う心理実験またはデータを1つだけ（名前と結論）",
+"ng_data": "第5ブロックでNG対策を論破する別のデータを1つだけ（名前と結論）",
 "solution": "唯一の解決策を1つだけ（5分でできる具体アクション）",
 "symptom": "処方箋コーナー用: 視聴者の症状（悩み）を短く（20文字以内）",
 "prescription": "処方箋コーナー用: 5分でできる具体的アクション（30文字以内）",
@@ -4985,24 +5014,27 @@ dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエ�
 "description": "概要欄の文章（300文字程度）",
 "tags": ["タグ1", "タグ2", "タグ3", "タグ4", "タグ5"],
 "sections": [
-{{"title": "導入", "summary": "あるある失敗コント＋結論"}},
-{{"title": "データ", "summary": "実験1つで常識を否定"}},
-{{"title": "脳の仕組み", "summary": "1つの図解でメカニズム解説"}},
-{{"title": "解決策", "summary": "唯一の1アクションと実践イメージ"}},
-{{"title": "処方箋", "summary": "症状と処方薬を1文で"}}
+{{"title": "結論先出し", "summary": "損失フック＋結論宣言"}},
+{{"title": "第1の事実", "summary": "実験1つで常識を否定"}},
+{{"title": "群衆比較", "summary": "100人シミュレーション"}},
+{{"title": "脳の仕組み", "summary": "比喩1つでメカニズム解説"}},
+{{"title": "NG行動", "summary": "常識対策を第2データで論破"}},
+{{"title": "5分ハック", "summary": "1アクションを3ステップで"}},
+{{"title": "挫折対策", "summary": "反論Q&Aで先回り"}},
+{{"title": "処方箋", "summary": "1ヶ月後の変化＋処方薬を1文で"}}
 ]
 }}
 """
 
 ANGLE_GUIDES = {
-    "quiz_mystery": """構成タイプA「クイズ・推理型」（5段階の中で使う味付け。
+    "quiz_mystery": """構成タイプA「クイズ・推理型」（8ブロックの中で使う味付け。
 フェーズ順序は変えないこと）
 導入で2択クイズを出し、データ・実験パートで答え合わせをする。
 メカニズムで理由を明かし、解決策は1つだけ提示する。""",
-    "what_if_sim": """構成タイプB「もしもシミュレーション型」（5段階の中で使う味付け）
+    "what_if_sim": """構成タイプB「もしもシミュレーション型」（8ブロックの中で使う味付け）
 導入で「もし〜だったら」と仮定し、データパートは群衆シミュレーション/
 換算で変化を可視化する。解決策は1つだけ提示する。""",
-    "myth_buster": """構成タイプC「常識のウソ検証型」（5段階の中で使う味付け）
+    "myth_buster": """構成タイプC「常識のウソ検証型」（8ブロックの中で使う味付け）
 導入で思い込みを提示し、データ・実験1つで否定する。
 メカニズムで逆効果の理由を明かし、解決策は1つだけ提示する。""",
 }
@@ -5039,8 +5071,12 @@ chart_labels / chart_values を必ず入れること（心理実験の割合な�
   chart_labels（各8文字以内）と chart_values（具体数値）を必ず入れること
 - camera_pan: 横スクロール・カメラ追従。items（通過する目印、3〜5個、
   各14文字以内）を必ず入れること。時間の経過・人生換算・積み上げの場面で使うこと
-- データ・実験と脳のメカニズムのパートでは crowd_sim / dynamic_chart を
-  メイン画面として大きく使うこと（箇条書きスライドで済ませない）
+- 【演出ローテーション】ブロックごとにメイン演出を変えること:
+  第2ブロック=dynamic_chart / 第3ブロック=crowd_sim /
+  第4ブロック=cross_section・flow / 第5ブロック=ab_comparison /
+  第6ブロック=steps・camera_pan / 第7ブロック=scene再現。
+  同じ「脳イラスト＋箇条書き」が続かないようにすること
+  （箇条書きスライドで済ませない）
 - 【話題ブロック】連続3〜4シーンは同じ話題ブロックとして、同じ
   visual_type・同じ図解データ・同じ背景を維持すること（セリフごとに
   レイアウトやイラストを入れ替えない）。ブロック内では要素の
@@ -5068,33 +5104,56 @@ chart_values / layers / milestones / numbers / compare_points には必ず
 
 
 SECTION_GUIDES = {
-    0: """第1部【導入 0:00〜0:30】挨拶・前置きは一切入れないこと。
+    0: """第1ブロック【結論先出し＆損失フック 0:00〜0:20 / 約130字】
+挨拶・前置きは一切入れないこと。
 【冒頭15秒フック】最初の2〜3シーン以内に「視聴者の悩みへの強烈な
 一言＋解決策（結論）の先出し」を必ず入れること。
 ダラけ君の具体的な失敗シーン再現（あるあるコント）から入り、
-この部の中で結論（なぜ起きるか）を先に言い切ること。
+「脳のバグを5分で書き換える方法」を宣言して結論を先に言い切ること。
 解決策の詳しい説明や実験の手順にはまだ入らないこと。
 指定された導入パターンに厳密に従うこと。""",
-    1: """第2部【データ・実験 0:30〜1:45】experiment 1つだけで常識を否定する。
-実験の説明はこの部で1回だけ完結させる（参加者・条件・結果を簡潔に）。
-後半の部で同じ実験を繰り返さない前提で、ここで出し切ること。
-画面は crowd_sim（群衆シミュレーション）または dynamic_chart
-（動く棒グラフ）をメインに大きく使い、割合・数値を可視化すること。
-別の実験・別のデータを追加しないこと。""",
-    2: """第3部【脳のメカニズム 1:45〜2:45】なぜ脳がそう動くのかを、
-1つの図解（cross_section の層図解か flow）で噛み砕いて解説する。
-実験の再説明・データの繰り返しは禁止（第2部で済んでいる）。
-unique_angle の比喩をここで自然に使うこと。解決策はまだ出さない。""",
-    3: """第4部【唯一の解決策 2:45〜3:45】solution 1つだけを提示する。
-今日からできる具体的な1アクションと、ダラけ君が実践するイメージ
-（あるある場面での使い方）を示すこと。別の対策・別のノウハウ・
-3ステップ以上の手順列挙は禁止（1アクションの中の動きとして語る）。
-間違った対策との比較を入れる場合も、結論は solution 1つに絞ること。""",
-    4: """第5部【脳内ハック処方箋 3:45〜ラスト】症状と処方薬（solution）を
-1文で簡潔・自然な日本語で提示して締める。新しい話・新しい対策・
-実験の繰り返しは一切入れないこと。「最後のまとめ」の後に展開を
-足さないこと。処方箋コーナーは制作時に自動挿入されるので、
-ここでは締めの会話だけを書くこと。""",
+    1: """第2ブロック【第1の事実 0:20〜1:35 / 約440字】
+experiment 1つだけで直感を裏切る統計・心理実験を提示する。
+実験の説明はこのブロックで1回だけ完結させる（参加者・条件・結果を簡潔に）。
+後半のブロックで同じ実験を繰り返さない前提で、ここで出し切ること。
+画面は dynamic_chart（カウントアップ棒グラフ）をメインに大きく使い、
+割合・数値を可視化すること。別の実験・別のデータを追加しないこと。""",
+    2: """第3ブロック【極端シミュレーション＆群衆比較 1:35〜2:50 / 約440字】
+第2ブロックとは別視点で「100人中何人が脱落するか」「1年間で何時間・
+何日分を失うか」を換算・シミュレーションで見せる。
+画面は crowd_sim（群衆シミュレーション）をメインにし、カウントアップで
+規模を実感させること。実験の再説明・同じ数値の繰り返しは禁止。
+換算は捏造した統計として断定せず、シミュレーションとして提示すること。""",
+    3: """第4ブロック【脳メカニズム解剖 2:50〜4:05 / 約440字】
+なぜ脳がそう動くのか（本能・ドーパミン・決断疲れ等）を、比喩を
+1つだけ使って噛み砕いて解説する。unique_angle の比喩はここで使う。
+画面は cross_section（断面レイヤー）か flow の図解をメインにすること。
+実験・データの再説明は禁止（第2・3ブロックで済んでいる）。
+解決策はまだ出さない。""",
+    4: """第5ブロック【NG行動の破壊 4:05〜5:20 / 約450字】
+多くの人がやりがちな常識的対策（気合・完璧な計画・ご褒美等）が
+なぜ失敗・逆効果になるのかを、ng_data（第2のデータ）で論破する。
+画面は ab_comparison（NG行動 vs 仕組みの対策の2分割比較）をメインに
+すること。第2ブロックの experiment の再説明は禁止。
+結論は「意志力に頼る対策は構造的に失敗する」に絞ること。""",
+    5: """第6ブロック【5分ハック実践手順 5:20〜6:45 / 約480字】
+solution 1つだけを、今日から迷わず実行できる3ステップで提示する。
+3ステップは「1アクションの中の手順」であり、別対策の列挙は不可。
+ダラけ君が実践するイメージ（あるある場面での使い方）も示すこと。
+画面は steps（手順図解）または camera_pan（時間経過の横スクロール）を
+メインにすること。別のノウハウを混ぜないこと。""",
+    6: """第7ブロック【挫折パターン先回り＆Q&A 6:45〜7:55 / 約430字】
+ダラけ君が視聴者の反論を代弁する（「でも三日坊主になったら？」
+「急に邪魔が入ったら？」「忙しい日はどうするの？」等）。
+ハック博士は solution の範囲内で対処法を回答すること
+（新しい対策・新ノウハウの追加は禁止）。
+画面は mystery_reveal の scene 再現（あるある場面）を中心にすること。""",
+    7: """第8ブロック【実践後の変化＆処方箋 7:55〜8:45 / 約320字】
+solution を続けた1ヶ月後の変化（ビフォー・アフター）を具体的に見せ、
+症状と処方薬（solution）を1文で簡潔・自然な日本語で提示して締める。
+新しい話・新しい対策・実験の繰り返しは一切入れないこと。
+「最後のまとめ」の後に展開を足さないこと。処方箋コーナーは制作時に
+自動挿入されるので、ここでは締めの会話だけを書くこと。""",
 }
 
 
@@ -5129,9 +5188,11 @@ SECTION_PROMPT = """あなたはYouTube「2人掛け合いエンタメ解説」�
 この動画で1番伝えたい結論は「{core_message}」です。全シーンはこの結論に
 向けて組み立て、見出しや画面の文字もこの結論が伝わる言葉にすること。
 このチャンネル独自の切り口（unique_angle）は「{unique_angle}」です。
-使う実験・データは「{experiment}」1つだけ、解決策は「{solution}」
-1つだけに固定されています。別の実験・別の対策・別テーマのノウハウを
-この部に混ぜないこと。独自視点は定型フレーズを使わず、自然な
+使う第1の実験・データは「{experiment}」1つだけ（第2ブロック専用）、
+NG対策を論破する第2データは「{ng_data}」1つだけ（第5ブロック専用）、
+解決策は「{solution}」1つだけに固定されています。別の実験・別の対策・
+別テーマのノウハウをこの部に混ぜないこと。第2ブロックの実験を
+他のブロックで再説明しないこと。独自視点は定型フレーズを使わず、自然な
 リアクション・比喩として織り込むこと。実際に実験・測定・検証したとは
 絶対に言わないこと。
 第{no}部「{section_title}」のシーンを作成してください。
@@ -5148,6 +5209,9 @@ SECTION_PROMPT = """あなたはYouTube「2人掛け合いエンタメ解説」�
 # 共通ルール
 {{retry_note}}- シーン数は {count} シーン（1シーン = 1人のセリフ1〜2文、約4〜6秒。
   1シーンに2人のセリフを混ぜないこと）
+- 【文字数】この部のセリフ合計（display_text）は約{char_target}文字を
+  目安にすること（完成動画8分15秒〜9分15秒のため。薄く短くしない。
+  ただし同じ内容の繰り返しで水増ししないこと）
 - heading: そのシーンの大見出し（10文字以内。短い単語で）
 - 画面表示テキストの文字数上限（大きく読みやすく表示するため厳守。
   ナレーションの chunks とは別に短くすること）:
@@ -5266,7 +5330,7 @@ question_mark（？）/ exclamation（！）/ sweat（汗）
 {{"scenes": [シーンの配列]}}
 """
 
-SECTION_COUNTS = {0: 6, 1: 16, 2: 16, 3: 16, 4: 4}  # 5段階・計58シーン
+SECTION_COUNTS = {0: 4, 1: 12, 2: 12, 3: 12, 4: 12, 5: 13, 6: 12, 7: 8}  # 8ブロック・計85シーン
 
 
 def _gemini_json(client, prompt):
@@ -5872,7 +5936,7 @@ def script_quality_problems(scenes, section_idx=None):
         problems += [p for p in tts_qa_problems([sc])
                      if "助数詞重複" in p or "欠損" in p]
         sec = int(sc.get("section", section_idx or 0) or 0)
-        if "最後のまとめ" in text and sec < 4:
+        if "最後のまとめ" in text and sec < 7:
             problems.append(f"scene{i}: 「最後のまとめ」が早すぎる（フェーズ逆転）")
         if sec == 0 and i < 3 and any(w in text for w in
                                       ("こんにちは", "こんばんは", "今回は",
@@ -5899,9 +5963,12 @@ def script_quality_problems(scenes, section_idx=None):
                     f"scene{i}: 画面の数値{_v}{_u}がセリフと矛盾")
                 break
     if section_idx is None:
-        # 実験の説明は第2部（section=1）だけ。後半で繰り返していたら問題
+        # 第1実験の説明は第2ブロック（section=1）だけ。第5ブロック
+        # （section=4）の ng_data 言及は許可し、それ以外で実験・研究に
+        # 繰り返し言及していたら再説明の疑いとして問題にする
         late = [i for i, sc in enumerate(scenes)
-                if int(sc.get("section", 0) or 0) >= 3
+                if int(sc.get("section", 0) or 0) >= 2
+                and int(sc.get("section", 0) or 0) != 4
                 and ("実験" in str(sc.get("display_text") or "")
                      or "研究では" in str(sc.get("display_text") or ""))]
         if len(late) > 1:
@@ -6016,7 +6083,7 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
         intro_ng = cand.get("intro_type") in avoid_intros
         # タイトルは26〜30文字が目安。分かりやすさ優先で22〜34文字を許容し、
         # core_message（1番伝えたい結論）が無い企画はリトライ対象にする。
-        ok = (cand.get("title") and len(cand.get("sections") or []) >= 5
+        ok = (cand.get("title") and len(cand.get("sections") or []) >= 8
               and 22 <= title_len <= 34 and top and bottom and not overlap
               and bool(str(cand.get("core_message") or "").strip())
               and not topic_ng and not intro_ng)
@@ -6027,8 +6094,23 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
             f"サムネ重複 {'あり' if overlap else 'なし'}")
         data = cand
     sections = data.get("sections") or []
-    if not data.get("title") or len(sections) < 5:
+    if not data.get("title") or not sections:
         fail("Gemini の企画出力に title / sections が不足しています")
+    if len(sections) < 8:
+        # 8ブロックに満たない企画でも止めず、既定ブロックで補う
+        _defaults = [
+            {"title": "結論先出し", "summary": "損失フック＋結論宣言"},
+            {"title": "第1の事実", "summary": "実験1つで常識を否定"},
+            {"title": "群衆比較", "summary": "100人シミュレーション"},
+            {"title": "脳の仕組み", "summary": "比喩1つでメカニズム解説"},
+            {"title": "NG行動", "summary": "常識対策を第2データで論破"},
+            {"title": "5分ハック", "summary": "1アクションを3ステップで"},
+            {"title": "挫折対策", "summary": "反論Q&Aで先回り"},
+            {"title": "処方箋", "summary": "1ヶ月後の変化＋処方薬を1文で"},
+        ]
+        log(f"警告: 企画sectionsが{len(sections)}件のため既定8ブロックで補います")
+        sections = (sections + _defaults[len(sections):])[:8]
+        data["sections"] = sections
     if not (22 <= len(data["title"]) <= 34):
         log(f"警告: タイトルが {len(data['title'])} 文字で目安（22〜34文字）から外れています")
     if not str(data.get("core_message") or "").strip():
@@ -6039,14 +6121,16 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
     log(f"独自の切り口: {data.get('unique_angle', '')}")
     log(f"企画完了: テーマ『{data.get('theme')}』 部 {len(sections)}")
 
-    scenes = []
-    for i, sec in enumerate(sections[:5]):
+    def _gen_section(i, sec, count, char_target, extra_note="",
+                     prev_sp=None, base_index=0):
+        """1ブロック分のシーンを生成する（品質チェック再生成つき）。"""
         prompt = SECTION_PROMPT.format(
             edit_rules=edit_rules_text,
             theme=data.get("theme", ""), title=data.get("title", ""),
             core_message=data.get("core_message", ""),
             unique_angle=data.get("unique_angle", "独自の比喩で語る"),
             experiment=data.get("experiment", "（企画で決めた実験1つ）"),
+            ng_data=data.get("ng_data", "（企画で決めたNG論破データ1つ）"),
             solution=data.get("solution")
             or data.get("prescription", "5分でできる1アクション"),
             no=i + 1, section_title=sec.get("title", ""),
@@ -6056,9 +6140,9 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
                    + (INTRO_GUIDES.get(data.get("intro_type", ""), "")
                       if i == 0 else "")
                    + VISUAL_GUIDE_COMMON),
-            count=SECTION_COUNTS.get(i, 16))
+            count=count, char_target=char_target)
         got = []
-        retry_note = ""
+        retry_note = extra_note
         for attempt in range(3):
             part = _gemini_json(
                 client, prompt.replace("{retry_note}", retry_note))
@@ -6075,23 +6159,132 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
             problems += script_quality_problems(got, section_idx=i)
             if not problems:
                 break
-            log(f"第{i + 1}部 品質問題検出（{attempt + 1}/3）: "
+            log(f"第{i + 1}ブロック 品質問題検出（{attempt + 1}/3）: "
                 f"{problems[:5]}")
             retry_note = (
                 "# 【再生成・最重要】前回出力に問題がありました: "
                 f"{problems[:8]}。"
                 "ダミー文字・空データ・定型フレーズ（個人的には/正直、私は/"
                 "私なら）を使わず、一人称（ダラけ君=俺、ハック博士=私）を"
-                "守り、見出しは10文字以内で作り直してください。\n")
-        prev_sp = scenes[-1].get("speaker") if scenes else None
+                "守り、見出しは10文字以内で作り直してください。\n"
+                + extra_note)
+        out = []
         for sc in got:
             sc["section"] = i
             normalize_chunks(sc)
             sc = sanitize_scene_placeholders(sc, data)
-            sc = normalize_scene_dialogue(sc, len(scenes), prev_sp)
+            sc = normalize_scene_dialogue(
+                sc, base_index + len(out), prev_sp)
             prev_sp = sc["speaker"]
-            scenes.append(sc)
-        log(f"第{i + 1}部『{sec.get('title', '')}』: {len(got)} シーン")
+            out.append(sc)
+        return out
+
+    def _section_chars(scene_list):
+        per = {}
+        for sc in scene_list:
+            sec_no = int(sc.get("section", 0) or 0)
+            per[sec_no] = per.get(sec_no, 0) + len(
+                str(sc.get("display_text") or ""))
+        return per
+
+    scenes = []
+    for i, sec in enumerate(sections[:8]):
+        prev_sp = scenes[-1].get("speaker") if scenes else None
+        got = _gen_section(
+            i, sec, SECTION_COUNTS.get(i, 12),
+            SECTION_CHAR_TARGETS.get(i, 420),
+            prev_sp=prev_sp, base_index=len(scenes))
+        scenes.extend(got)
+        log(f"第{i + 1}ブロック『{sec.get('title', '')}』: "
+            f"{len(got)} シーン / "
+            f"{sum(len(s.get('display_text', '')) for s in got)} 文字")
+
+    # --- 生成時ガードレール（8分未満防止・上限オーバー防止）---
+    # 合計2,950字未満なら不足ブロック（目標差の大きい順、B5/B7優先）を
+    # 拡充再生成（最大2ラウンド）。3,350字超なら最長ブロックを圧縮（1回）。
+    for _round in range(2):
+        total_now = sum(len(s.get("display_text", "")) for s in scenes)
+        if total_now >= SCRIPT_CHAR_MIN:
+            break
+        per = _section_chars(scenes)
+        deficit = SCRIPT_CHAR_TARGET_MIN - total_now
+        # B5(section4)/B7(section6) を優先しつつ目標差の大きい順
+        order = sorted(
+            range(8),
+            key=lambda k: (SECTION_CHAR_TARGETS.get(k, 420)
+                           - per.get(k, 0)
+                           + (120 if k in (4, 6) else 0)),
+            reverse=True)
+        target_sec = order[0]
+        cur_chars = per.get(target_sec, 0)
+        new_target = cur_chars + deficit + 80
+        new_count = max(
+            SECTION_COUNTS.get(target_sec, 12),
+            int(new_target / 36) + 1)
+        log(f"文字数ガード: 合計{total_now}字（下限{SCRIPT_CHAR_MIN}字未満）"
+            f"のため第{target_sec + 1}ブロックを拡充再生成します"
+            f"（目標{new_target}字 / {new_count}シーン）")
+        before = [s for s in scenes
+                  if int(s.get("section", 0) or 0) < target_sec]
+        prev_sp = before[-1].get("speaker") if before else None
+        try:
+            regen = _gen_section(
+                target_sec, sections[target_sec], new_count, new_target,
+                extra_note=(
+                    "# 【拡充再生成】このブロックのセリフ合計を必ず"
+                    f"{new_target}文字前後にしてください。新しい具体例・"
+                    "反論・数値の換算を足して密度を上げ、同じ内容の"
+                    "繰り返しで水増ししないこと。\n"),
+                prev_sp=prev_sp, base_index=len(before))
+        except Exception as e:  # noqa: BLE001
+            log(f"拡充再生成に失敗（元のブロックを保持）: {str(e)[:120]}")
+            break
+        if sum(len(s.get("display_text", "")) for s in regen) <= cur_chars:
+            log("拡充再生成でも文字数が増えなかったため元のブロックを保持")
+            break
+        scenes = ([s for s in scenes
+                   if int(s.get("section", 0) or 0) != target_sec]
+                  + regen)
+        scenes.sort(key=lambda s: int(s.get("section", 0) or 0))
+    total_now = sum(len(s.get("display_text", "")) for s in scenes)
+    if total_now > SCRIPT_CHAR_MAX:
+        per = _section_chars(scenes)
+        target_sec = max(per, key=lambda k: per[k])
+        excess = total_now - SCRIPT_CHAR_TARGET_MAX
+        new_target = max(200, per[target_sec] - excess)
+        new_count = max(4, int(new_target / 38))
+        log(f"文字数ガード: 合計{total_now}字（上限{SCRIPT_CHAR_MAX}字超）"
+            f"のため最長ブロック第{target_sec + 1}を圧縮再生成します"
+            f"（目標{new_target}字 / {new_count}シーン）")
+        before = [s for s in scenes
+                  if int(s.get("section", 0) or 0) < target_sec]
+        prev_sp = before[-1].get("speaker") if before else None
+        try:
+            regen = _gen_section(
+                target_sec, sections[target_sec], new_count, new_target,
+                extra_note=(
+                    "# 【圧縮再生成】このブロックのセリフ合計を必ず"
+                    f"{new_target}文字前後に抑えてください。核心だけを"
+                    "残し、重複する説明を削ること。\n"),
+                prev_sp=prev_sp, base_index=len(before))
+            if 0 < sum(len(s.get("display_text", ""))
+                       for s in regen) < per[target_sec]:
+                scenes = ([s for s in scenes
+                           if int(s.get("section", 0) or 0) != target_sec]
+                          + regen)
+                scenes.sort(key=lambda s: int(s.get("section", 0) or 0))
+        except Exception as e:  # noqa: BLE001
+            log(f"圧縮再生成に失敗（元のブロックを保持）: {str(e)[:120]}")
+
+    # 演出ローテーションの分布チェック（偏りは警告のみ）
+    _visual_counts = {}
+    for sc in scenes:
+        vt = str(sc.get("visual_type") or "").lower()
+        _visual_counts[vt] = _visual_counts.get(vt, 0) + 1
+    log(f"演出分布: {_visual_counts}")
+    for _need in ("dynamic_chart", "crowd_sim", "ab_comparison"):
+        if not _visual_counts.get(_need):
+            log(f"警告: 演出ローテーションに {_need} がありません")
 
     scenes = _proofread_scenes(client, scenes)
     quality = script_quality_problems(scenes)
@@ -6102,7 +6295,17 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
         data["topic_title"] = topic.get("title", "")
     data["scenes"] = scenes
     total_chars = sum(len(s.get("display_text", "")) for s in scenes)
-    log(f"台本生成完了: シーン {len(scenes)} / 表示テキスト合計 {total_chars} 文字")
+    data["script_chars"] = total_chars
+    if total_chars < SCRIPT_CHAR_MIN:
+        # 拡充しても下限に届かない台本は自動承認対象から外す
+        # （短い動画の投稿を物理的に防ぐ。レビューで本人が承認すれば使える）
+        data["length_ng"] = True
+        log(f"警告: 台本{total_chars}字が下限{SCRIPT_CHAR_MIN}字未満のため"
+            "length_ngを付け、自動承認対象から外します")
+    else:
+        data.pop("length_ng", None)
+    log(f"台本生成完了: シーン {len(scenes)} / 表示テキスト合計 {total_chars} 文字"
+        f"（目標{SCRIPT_CHAR_TARGET_MIN}〜{SCRIPT_CHAR_TARGET_MAX}字）")
     if not (SCENE_MIN <= len(scenes) <= SCENE_MAX + 20):
         log(f"警告: シーン数が目安 ({SCENE_MIN}〜{SCENE_MAX}) から外れています")
     return data
@@ -7062,6 +7265,171 @@ def upload_video(video_path, thumb_path, data):
 
 
 
+# ---------------------------------------------------------------- 実尺ガード（8分未満防止）
+def _pause_after_scene(scenes, idx):
+    """シーン後の間（話者交代0.6秒 / 同話者継続0.4秒）。制作ループと共通。"""
+    scene = scenes[idx]
+    next_scene = scenes[idx + 1] if idx + 1 < len(scenes) else None
+    if next_scene is not None and int(
+            next_scene.get("section", 0) or 0) == int(
+            scene.get("section", 0) or 0) and \
+            infer_speaker(next_scene, idx + 1) != infer_speaker(scene, idx):
+        return SCENE_PAUSE_CHANGE
+    return SCENE_PAUSE_SAME
+
+
+def _total_video_seconds(scenes, audio_durs):
+    """音声実測＋間＋章カードの総尺（秒）。audio_durs は id(scene)->秒。"""
+    sections_seen = []
+    for s in scenes:
+        sec_no = s.get("section", 0)
+        if sec_no not in sections_seen:
+            sections_seen.append(sec_no)
+    total = max(0, len(sections_seen) - 1) * CARD_SECONDS
+    for idx, scene in enumerate(scenes):
+        total += audio_durs.get(id(scene), 0.0)
+        total += _pause_after_scene(scenes, idx)
+    return total
+
+
+def _chunk_display_text(text, size=16):
+    """補足セリフを字幕チャンク（文節目安16字）に割る。"""
+    chunks = []
+    for sent in split_sentences(text) or [text]:
+        rest = sent
+        while len(rest) > size:
+            cut = size
+            for sep in "、・":
+                pos = rest.rfind(sep, 6, size + 1)
+                if pos >= 6:
+                    cut = pos + 1
+                    break
+            chunks.append(rest[:cut])
+            rest = rest[cut:]
+        if rest:
+            chunks.append(rest)
+    return [{"display_text": c, "tts_text": c} for c in chunks if c]
+
+
+_SUPPLEMENT_QA = [
+    ("でも俺、三日坊主になったらどうするんですか？",
+     "大丈夫。途切れた日は失敗じゃなくて、脳が新しい回路を作っている"
+     "途中の証拠だよ。大事なのは翌日に同じ5分をもう一度やること。"
+     "完璧な連続記録より、戻ってくる回数の方が脳には効くんだ。"),
+    ("急に邪魔が入って5分取れなかったら？",
+     "その日は1分だけでもいい。ゼロと1分は脳にとって全然違う。"
+     "始める合図を守ることが目的だから、短くても実行した事実が"
+     "次の日のハードルを下げてくれるよ。"),
+    ("忙しくて疲れてる日は、正直やりたくないです…",
+     "そういう日こそ仕組みの出番だよ。気合で乗り切ろうとすると"
+     "脳は全力で抵抗する。でも5分だけ、と決まっていれば"
+     "抵抗する理由がなくなる。疲れた日用に小さく始めるのがコツだね。"),
+    ("やっても効果を感じなかったら、やめたくなりそうです",
+     "効果は最初の1週間は見えにくいものだよ。脳の回路が変わる前に"
+     "諦めるのが一番もったいない。まずは2週間、やったかどうかだけを"
+     "記録して。変化は後からまとめてやってくるから。"),
+    ("周りに宣言した方が続くんじゃないですか？",
+     "宣言で満足してしまうと、脳はもう達成した気分になってしまう。"
+     "だから静かに5分だけやって、終わった事実を自分で確認する方が"
+     "長続きするんだよ。"),
+    ("完璧にできない日があると、全部ダメな気がします",
+     "完璧主義は脳のバグそのものだね。60点の日も記録に残せば、"
+     "1ヶ月後には大きな差になる。ゼロの日を作らないことが"
+     "一番の近道だよ。"),
+]
+
+
+def _supplement_template_scenes(data, need_chars, start_pair=0):
+    """Gemini補足生成が使えない場合の定型Q&A掛け合い（解決策の範囲内）。"""
+    solution = str(data.get("prescription") or data.get("solution")
+                   or "5分だけ環境を変える")
+    scenes = []
+    total = 0
+    pair_idx = start_pair
+    while total < need_chars and len(scenes) < 16:
+        q, a = _SUPPLEMENT_QA[pair_idx % len(_SUPPLEMENT_QA)]
+        pair_idx += 1
+        if pair_idx == start_pair + 1:
+            a = a + f"今日の処方は「{solution}」。まずはそれだけでいいんだ。"
+        for speaker, text, emotion, heading in (
+                ("darake", q, "sad", "でも心配…"),
+                ("hack", a, "idea", "大丈夫な理由")):
+            scenes.append({
+                "speaker": speaker, "emotion": emotion,
+                "heading": heading, "visual_type": "mystery_reveal",
+                "diagram_type": "text", "statement": heading,
+                "points": [solution[:18]],
+                "se_type": "question" if speaker == "darake" else "idea",
+                "pose": "troubled" if speaker == "darake" else "idea",
+                "action": "tired" if speaker == "darake" else "point",
+                "prop": "sweat" if speaker == "darake" else "bulb",
+                "motif": data.get("motif") or "brain",
+                "supplement": True,
+                "chunks": _chunk_display_text(text),
+            })
+            total += len(text)
+    return scenes
+
+
+def _make_supplement_scenes(data, need_chars, round_no=0):
+    """不足尺を埋める補足Q&A掛け合いを生成する（B7形式）。
+
+    既存の解決策の範囲内のみ。新ノウハウ・新実験は禁止。
+    Gemini生成に失敗・不足した場合は定型Q&Aで補う。
+    """
+    solution = str(data.get("solution") or data.get("prescription")
+                   or "5分でできる1アクション")
+    scenes = []
+    try:
+        api_key = os.environ.get("GEMINI_API_KEY")
+        if api_key:
+            from google import genai
+            client = genai.Client(api_key=api_key)
+            prompt = (
+                "YouTube掛け合い台本の補足シーンを作ってください。\n"
+                f"テーマ: {data.get('theme', '')} / 結論: "
+                f"{data.get('core_message', '')}\n"
+                f"唯一の解決策: {solution}\n"
+                "ダラけ君（視聴者代表、1人称は俺）が挫折への不安・反論を"
+                "代弁し、ハック博士（1人称は私）が解決策の範囲内で"
+                "対処法を答えるQ&A掛け合いを書くこと。"
+                "新しい対策・新しい実験・新しいデータは絶対に追加しないこと。"
+                "定型フレーズ（個人的には/正直、私は/私なら）は禁止。"
+                f"セリフ合計は約{need_chars}文字、"
+                f"{max(2, int(need_chars / 40))}シーン前後。"
+                "各シーンは speaker（darake/hack交互）、emotion、"
+                "heading（10文字以内）、chunks（display_text 12〜18文字と"
+                "tts_text 読みのペア）を持つこと。\n"
+                '出力はJSONのみ: {"scenes": [...]}')
+            result = _gemini_json(client, prompt)
+            for sc in result.get("scenes") or []:
+                if not isinstance(sc, dict):
+                    continue
+                sc.setdefault("visual_type", "mystery_reveal")
+                sc.setdefault("diagram_type", "text")
+                sc.setdefault("statement",
+                              str(sc.get("heading") or "挫折対策")[:24])
+                sc.setdefault("points", [solution[:18]])
+                sc.setdefault("se_type", "pop")
+                sc.setdefault("pose", "think")
+                sc.setdefault("action", "idle")
+                sc.setdefault("prop", "none")
+                sc.setdefault("motif", data.get("motif") or "brain")
+                sc["supplement"] = True
+                normalize_chunks(sc)
+                if sc.get("display_text"):
+                    scenes.append(sc)
+    except Exception as e:  # noqa: BLE001
+        log(f"補足掛け合いのGemini生成に失敗（定型で補います）: "
+            f"{str(e)[:120]}")
+        scenes = []
+    got_chars = sum(len(s.get("display_text", "")) for s in scenes)
+    if got_chars < need_chars:
+        scenes.extend(_supplement_template_scenes(
+            data, need_chars - got_chars, start_pair=round_no * 2))
+    return scenes
+
+
 # ---------------------------------------------------------------- 台本ストック選択
 def _oldest_stock(stock, status):
     """指定statusの台本のうち一番古いもの（created_at順、同点は登録順）。"""
@@ -7086,7 +7454,13 @@ def select_stock_entry(stock):
     entry = _oldest_stock(stock, "approved")
     if entry is not None:
         return entry, False
-    entry = _oldest_stock(stock, "draft")
+    # length_ng（文字数下限未満）台本は自動承認しない（8分未満防止）。
+    # 本人がレビューで承認した場合は approved として通常通り使われる。
+    _drafts = [e for e in stock
+               if e.get("status") == "draft"
+               and not e.get("length_ng")
+               and not (e.get("data") or {}).get("length_ng")]
+    entry = _oldest_stock(_drafts, "draft")
     if entry is not None:
         entry["status"] = "approved"
         entry["auto_approved"] = True
@@ -7294,6 +7668,7 @@ def main():
                 "theme": new_data.get("theme", ""),
                 "title": new_data.get("title", ""),
                 "topic_id": new_data.get("topic_id"),
+                "length_ng": bool(new_data.get("length_ng")),
                 "data": new_data,
             })
             save_history(history)
@@ -7343,6 +7718,7 @@ def main():
             "theme": new_data.get("theme", ""),
             "title": new_data.get("title", ""),
             "topic_id": new_data.get("topic_id"),
+            "length_ng": bool(new_data.get("length_ng")),
             "data": new_data,
         })
         save_history(history)
@@ -7370,6 +7746,98 @@ def main():
     sections = data.get("sections") or []
     theme = data.get("theme", "")
 
+    # --- TTS先行2パス＋実尺ガード（8分15秒未満防止）---
+    # 全シーンの音声を先に合成して総尺を確定し、495秒未満なら
+    # 補足Q&A掛け合いを処方箋・締めフレーズの前に追加合成する。
+    # 承認済み台本自体は書き換えない（ブランドシーンと同じ制作時挿入）。
+    audio_cache = {}   # id(scene) -> (wav_path, chunk_durs, duration)
+    audio_durs = {}    # id(scene) -> duration
+
+    def _synth_scene(scene, idx):
+        audio_wav = os.path.join(workdir, f"audio_{idx:04d}.wav")
+        chunk_durs = make_scene_audio(
+            scene.get("chunks") or [
+                {"display_text": scene.get("display_text", ""),
+                 "tts_text": scene.get("tts_text", "")}],
+            audio_wav, workdir, idx, scene=scene)
+        dur = audio_duration(audio_wav)
+        audio_cache[id(scene)] = (audio_wav, chunk_durs, dur)
+        audio_durs[id(scene)] = dur
+        return dur
+
+    for _idx, _scene in enumerate(scenes):
+        _synth_scene(_scene, _idx)
+    total_seconds = _total_video_seconds(scenes, audio_durs)
+    script_chars = sum(len(str(s.get("display_text") or ""))
+                       for s in scenes)
+    chars_per_second = (script_chars / total_seconds
+                        if total_seconds > 0 else 5.9)
+    supplement_count = 0
+    log(f"実尺チェック: 総尺 {total_seconds:.1f} 秒 / {script_chars} 文字"
+        f"（{chars_per_second:.2f} 字/秒、下限{VIDEO_MIN_SECONDS:.0f}秒）")
+    for _round in range(2):
+        if total_seconds >= VIDEO_MIN_SECONDS:
+            break
+        need_seconds = VIDEO_MIN_SECONDS - total_seconds + 5.0
+        need_chars = int(need_seconds * chars_per_second) + 40
+        log(f"実尺ガード: {need_seconds:.1f}秒不足のため補足掛け合いを"
+            f"追加します（約{need_chars}文字、{_round + 1}/2ラウンド）")
+        supp = _make_supplement_scenes(data, need_chars, round_no=_round)
+        if not supp:
+            log("警告: 補足シーンを生成できませんでした（続行）")
+            break
+        # 挿入位置: 処方箋コーナーの直前（無ければ締めフレーズ直前、無ければ末尾）
+        insert_pos = len(scenes)
+        for _i, _s in enumerate(scenes):
+            if str(_s.get("visual_type") or "").lower() == "prescription":
+                insert_pos = _i
+                break
+        else:
+            for _i in range(len(scenes) - 1, -1, -1):
+                if scenes[_i].get("brand"):
+                    insert_pos = _i
+                    break
+        section_no = (scenes[insert_pos].get("section", 0)
+                      if insert_pos < len(scenes)
+                      else scenes[-1].get("section", 0))
+        prev_sp = (scenes[insert_pos - 1].get("speaker")
+                   if insert_pos > 0 else None)
+        prepared = []
+        for _j, _sc in enumerate(supp):
+            _sc["section"] = section_no
+            normalize_chunks(_sc)
+            _sc = sanitize_scene_placeholders(_sc, data)
+            _sc = normalize_scene_dialogue(
+                _sc, insert_pos + _j, prev_sp)
+            prev_sp = _sc["speaker"]
+            _sc["heading"] = str(_sc.get("heading") or "")[:10]
+            prepared.append(_sc)
+        scenes[insert_pos:insert_pos] = prepared
+        assign_visual_blocks(scenes)
+        for _j, _sc in enumerate(prepared):
+            _synth_scene(_sc, 10000 + _round * 100 + _j)
+        supplement_count += len(prepared)
+        total_seconds = _total_video_seconds(scenes, audio_durs)
+        script_chars = sum(len(str(s.get("display_text") or ""))
+                           for s in scenes)
+        chars_per_second = (script_chars / total_seconds
+                            if total_seconds > 0 else chars_per_second)
+        log(f"実尺ガード: 補足{len(prepared)}シーン追加後の総尺 "
+            f"{total_seconds:.1f} 秒")
+    if total_seconds < VIDEO_MIN_SECONDS:
+        log(f"警告: 補足後も総尺{total_seconds:.1f}秒で下限"
+            f"{VIDEO_MIN_SECONDS:.0f}秒未満です（投稿は続行）")
+    if total_seconds > VIDEO_MAX_SECONDS:
+        # 既存ストックの上限超えは移行期間として許容（制作時に削れない）
+        log(f"警告: 総尺{total_seconds:.1f}秒が上限{VIDEO_MAX_SECONDS:.0f}秒を"
+            "超えています（既存ストック許容のため続行）")
+    prod_stats = {
+        "duration_seconds": round(total_seconds, 1),
+        "script_chars": script_chars,
+        "chars_per_second": round(chars_per_second, 3),
+        "supplement_scenes": supplement_count,
+    }
+
     segments = []
     timeline = 0.0
     seg_idx = 0
@@ -7395,11 +7863,7 @@ def main():
 
         for scene in [s for s in scenes if s.get("section", 0) == sec_no]:
             idx = scenes.index(scene)
-            audio_wav = os.path.join(workdir, f"audio_{idx:04d}.wav")
-            chunk_durs = make_scene_audio(
-                scene.get("chunks") or [{"display_text": scene.get("display_text", ""),
-                                         "tts_text": scene.get("tts_text", "")}],
-                audio_wav, workdir, idx, scene=scene)
+            audio_wav, chunk_durs, _audio_dur = audio_cache[id(scene)]
             vtype = (scene.get("visual_type") or "").lower()
             st = (scene.get("se_type") or "").lower()
             emo = infer_emotion(scene)
@@ -7429,19 +7893,13 @@ def main():
             chunks = scene.get("chunks") or [
                 {"display_text": scene.get("display_text", "")}]
             # セリフ後の間: 話者交代0.6秒 / 同話者継続0.4秒
-            next_scene = scenes[idx + 1] if idx + 1 < len(scenes) else None
-            if next_scene is not None and int(
-                    next_scene.get("section", 0) or 0) == sec_no and \
-                    infer_speaker(next_scene, idx + 1) != infer_speaker(scene, idx):
-                pause_after = SCENE_PAUSE_CHANGE
-            else:
-                pause_after = SCENE_PAUSE_SAME
+            pause_after = _pause_after_scene(scenes, idx)
             bid = int(scene.get("_block_id", idx))
             scene["_block_offset"] = block_elapsed.get(bid, 0.0)
             remaining = max(int(scene.get("_block_size", 1))
                             - int(scene.get("_block_index", 0)) - 1, 0)
             scene["_block_duration_est"] = (
-                scene["_block_offset"] + audio_duration(audio_wav)
+                scene["_block_offset"] + _audio_dur
                 + pause_after + remaining * 4.5)
             dur = make_anim_scene_segment(
                 scene, idx, len(scenes), theme, sec_title, workdir,
@@ -7520,6 +7978,10 @@ def main():
         or data.get("topic_id"),
         "auto_approved": bool(stock_entry and stock_entry.get("auto_approved")),
         "voicevox_fallback_speakers": list(VOICEVOX_FALLBACK_SPEAKERS),
+        "duration_seconds": prod_stats["duration_seconds"],
+        "script_chars": prod_stats["script_chars"],
+        "chars_per_second": prod_stats["chars_per_second"],
+        "supplement_scenes": prod_stats["supplement_scenes"],
     })
     if stock_entry is not None:
         stock_entry["status"] = "used"
