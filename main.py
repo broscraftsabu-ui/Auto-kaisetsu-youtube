@@ -59,15 +59,14 @@ LABEL_MIN_SIZE = 40     # ラベル・図解内文字
 
 MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview"]
 SCENE_MIN, SCENE_MAX = 75, 95  # 8ブロック構成・計約85シーン（2026-12-12 8分尺化）
-# 動画尺の絶対条件: 8分15秒〜9分15秒（495〜555秒）。8分未満は禁止。
+# 動画尺の絶対条件: 8分15秒以上（495秒以上、上限なし。2026-12-12
+# ユーザー指示で上限を撤廃）。8分未満は禁止。
 VIDEO_MIN_SECONDS = 495.0
-VIDEO_MAX_SECONDS = 555.0
-# 台本文字数（display_text合計、ブランド挿入前）。ブランド約85字込みで
-# 約3,150〜3,300字となり、話速350〜360字/分で495〜555秒に収まる想定。
+# 台本文字数（display_text合計、ブランド挿入前）の目安。ブランド約85字
+# 込みで約3,150字以上となり、話速350〜360字/分で495秒以上になる想定。
+# 長くなる分には問題ないため、文字数の上限ガードは置かない。
 SCRIPT_CHAR_TARGET_MIN = 3050
-SCRIPT_CHAR_TARGET_MAX = 3200
 SCRIPT_CHAR_MIN = 2950   # これ未満は拡充再生成、それでも不足なら length_ng
-SCRIPT_CHAR_MAX = 3350   # これ超は圧縮再生成を1回
 SECTION_CHAR_TARGETS = {0: 130, 1: 440, 2: 440, 3: 440,
                         4: 450, 5: 480, 6: 430, 7: 320}  # 合計3,130字
 
@@ -4977,7 +4976,7 @@ dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエ�
   （各ブロックで必ず新しい情報へ進める。水増し・ループ禁止）。
   experiment / ng_data / solution（唯一の解決策1つ）をここで固定し、
   全編それ以外を出さないこと。
-- 【尺】完成動画は8分15秒〜9分15秒。台本全体で約3,050〜3,200文字に
+- 【尺】完成動画は8分15秒以上（上限なし）。台本全体で約3,050文字以上に
   なる密度で企画すること（薄い内容を引き伸ばさない）。
 
 # ストーリー構成（8ブロック一本道を厳守。順序逆転・脱線・重複は禁止）
@@ -5230,7 +5229,7 @@ NG対策を論破する第2データは「{ng_data}」1つだけ（第5ブロッ
 {{retry_note}}- シーン数は {count} シーン（1シーン = 1人のセリフ1〜2文、約4〜6秒。
   1シーンに2人のセリフを混ぜないこと）
 - 【文字数】この部のセリフ合計（display_text）は約{char_target}文字を
-  目安にすること（完成動画8分15秒〜9分15秒のため。薄く短くしない。
+  目安にすること（完成動画8分15秒以上のため。薄く短くしない。
   ただし同じ内容の繰り返しで水増ししないこと）
 - heading: そのシーンの大見出し（10文字以内。短い単語で）
 - 画面表示テキストの文字数上限（大きく読みやすく表示するため厳守。
@@ -6235,9 +6234,9 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
             f"{len(got)} シーン / "
             f"{sum(len(s.get('display_text', '')) for s in got)} 文字")
 
-    # --- 生成時ガードレール（8分未満防止・上限オーバー防止）---
+    # --- 生成時ガードレール（8分未満防止のみ。上限なし）---
     # 合計2,950字未満なら不足ブロック（目標差の大きい順、B5/B7優先）を
-    # 拡充再生成（最大2ラウンド）。3,350字超なら最長ブロックを圧縮（1回）。
+    # 拡充再生成（最大2ラウンド）。長くなる分には圧縮・リジェクトしない。
     for _round in range(2):
         total_now = sum(len(s.get("display_text", "")) for s in scenes)
         if total_now >= SCRIPT_CHAR_MIN:
@@ -6282,36 +6281,6 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
                    if int(s.get("section", 0) or 0) != target_sec]
                   + regen)
         scenes.sort(key=lambda s: int(s.get("section", 0) or 0))
-    total_now = sum(len(s.get("display_text", "")) for s in scenes)
-    if total_now > SCRIPT_CHAR_MAX:
-        per = _section_chars(scenes)
-        target_sec = max(per, key=lambda k: per[k])
-        excess = total_now - SCRIPT_CHAR_TARGET_MAX
-        new_target = max(200, per[target_sec] - excess)
-        new_count = max(4, int(new_target / 38))
-        log(f"文字数ガード: 合計{total_now}字（上限{SCRIPT_CHAR_MAX}字超）"
-            f"のため最長ブロック第{target_sec + 1}を圧縮再生成します"
-            f"（目標{new_target}字 / {new_count}シーン）")
-        before = [s for s in scenes
-                  if int(s.get("section", 0) or 0) < target_sec]
-        prev_sp = before[-1].get("speaker") if before else None
-        try:
-            regen = _gen_section(
-                target_sec, sections[target_sec], new_count, new_target,
-                extra_note=(
-                    "# 【圧縮再生成】このブロックのセリフ合計を必ず"
-                    f"{new_target}文字前後に抑えてください。核心だけを"
-                    "残し、重複する説明を削ること。\n"),
-                prev_sp=prev_sp, base_index=len(before))
-            if 0 < sum(len(s.get("display_text", ""))
-                       for s in regen) < per[target_sec]:
-                scenes = ([s for s in scenes
-                           if int(s.get("section", 0) or 0) != target_sec]
-                          + regen)
-                scenes.sort(key=lambda s: int(s.get("section", 0) or 0))
-        except Exception as e:  # noqa: BLE001
-            log(f"圧縮再生成に失敗（元のブロックを保持）: {str(e)[:120]}")
-
     # 演出ローテーションの分布チェック（偏りは警告のみ）
     _visual_counts = {}
     for sc in scenes:
@@ -6341,7 +6310,7 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
     else:
         data.pop("length_ng", None)
     log(f"台本生成完了: シーン {len(scenes)} / 表示テキスト合計 {total_chars} 文字"
-        f"（目標{SCRIPT_CHAR_TARGET_MIN}〜{SCRIPT_CHAR_TARGET_MAX}字）")
+        f"（目安{SCRIPT_CHAR_TARGET_MIN}字以上・上限なし）")
     if not (SCENE_MIN <= len(scenes) <= SCENE_MAX + 20):
         log(f"警告: シーン数が目安 ({SCENE_MIN}〜{SCENE_MAX}) から外れています")
     return data
@@ -8241,10 +8210,7 @@ def main():
     if total_seconds < VIDEO_MIN_SECONDS:
         log(f"警告: 補足後も総尺{total_seconds:.1f}秒で下限"
             f"{VIDEO_MIN_SECONDS:.0f}秒未満です（投稿は続行）")
-    if total_seconds > VIDEO_MAX_SECONDS:
-        # 既存ストックの上限超えは移行期間として許容（制作時に削れない）
-        log(f"警告: 総尺{total_seconds:.1f}秒が上限{VIDEO_MAX_SECONDS:.0f}秒を"
-            "超えています（既存ストック許容のため続行）")
+    # 尺の上限はなし（2026-12-12 ユーザー指示）。長尺でも警告しない。
     prod_stats = {
         "duration_seconds": round(total_seconds, 1),
         "script_chars": script_chars,
