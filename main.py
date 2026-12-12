@@ -5963,9 +5963,9 @@ def choose_thumb_pattern(history, data=None):
 _THUMB_HIGHLIGHT_WORDS = (
     # 複合語を先に（単語の真っ二つ分割を防ぐ）
     "三日坊主", "逆効果", "勘違い", "思い込み", "先延ばし", "集中力",
-    "完了率", "成功率", "依存", "スマホ", "停止", "危険", "完了",
-    "成功", "失敗", "集中", "消える", "半分", "脳", "バグ", "逆転",
-    "別人", "挫折", "急上昇", "急落")
+    "完了率", "成功率", "バッテリー", "NG行動", "依存", "スマホ",
+    "停止", "危険", "完了", "成功", "失敗", "集中", "消える", "半分",
+    "脳内", "脳", "バグ", "逆転", "別人", "挫折", "急上昇", "急落")
 _THUMB_PARTICLES = ("でも", "だけ", "ほど", "から", "まで", "より",
                     "は", "が", "を", "に", "で", "と", "も", "の")
 
@@ -6042,7 +6042,7 @@ def _thumb_segments(text, sub_color, accent_color):
 
 def _thumb_rich_text(draw, box, text, sub_color=(255, 255, 255),
                      accent_color=(250, 204, 21), max_size=150,
-                     align="center"):
+                     align="center", angle=0):
     """サムネ専用タイポグラフィ: 部分ハイライト＋二重縁取り＋影。
 
     描画は必ず4パス（2026-12-12 文字潰れバグ修正）:
@@ -6058,6 +6058,23 @@ def _thumb_rich_text(draw, box, text, sub_color=(255, 255, 255),
     if not plain.strip():
         return 0
     x0, y0, x1, y1 = box
+    if angle:
+        # 斜め配置（-5〜-7度）: 別レイヤーに4パス描画してから回転合成。
+        # 回転しても4パスの順序は保たれるので文字潰れは起きない。
+        from PIL import Image, ImageDraw
+        base_img = draw._image
+        layer = Image.new("RGBA", base_img.size, (0, 0, 0, 0))
+        size = _thumb_rich_text(ImageDraw.Draw(layer, "RGBA"), box, text,
+                                sub_color=sub_color,
+                                accent_color=accent_color,
+                                max_size=max_size, align=align, angle=0)
+        rotated = layer.rotate(-angle, resample=Image.BICUBIC,
+                               center=((x0 + x1) / 2, (y0 + y1) / 2))
+        if base_img.mode == "RGBA":
+            base_img.alpha_composite(rotated)
+        else:
+            base_img.paste(rotated, (0, 0), rotated)
+        return size
     segs = _thumb_segments(text, sub_color, accent_color)
 
     def seg_font(seg_text, size):
@@ -6134,6 +6151,51 @@ def _thumb_stick(draw, cx, ground, h, action, t, character,
     col = (203, 213, 225) if dark_bg else (30, 41, 59)
     draw_stick_anim(draw, cx, ground, h, action, t, flip=flip,
                     ink=col, head=col, character=character)
+
+
+def _thumb_bust(draw, cx, action, t, character="dara", dark_bg=True,
+                flip=1, h=840, ground=1090):
+    """上半身ドアップ: 腰から上だけ画面下部から見切れさせて大きく描く。
+
+    全身引きの2〜2.5倍サイズにし、頭頂が上部文字帯（y<175）へ
+    食い込まない高さに置く。全身単色ルールは _thumb_stick が守る。
+    """
+    _thumb_stick(draw, cx, ground, h, action, t, character,
+                 dark_bg=dark_bg, flip=flip)
+
+
+def _thumb_grid_bg(base=(248, 250, 252), grid=(203, 213, 225), step=72):
+    """真っ白〜極薄グレーの方眼背景（B/Dのハイコントラスト用）。"""
+    from PIL import Image, ImageDraw
+    img = Image.new("RGB", (THUMB_W, THUMB_H), base)
+    draw = ImageDraw.Draw(img, "RGBA")
+    for gx in range(0, THUMB_W + 1, step):
+        draw.line([gx, 0, gx, THUMB_H], fill=grid, width=2)
+    for gy in range(0, THUMB_H + 1, step):
+        draw.line([0, gy, THUMB_W, gy], fill=grid, width=2)
+    return img
+
+
+def _thumb_ribbon(draw, box, text, fill, sub_color=(255, 255, 255),
+                  accent_color=(250, 204, 21), max_size=96, angle=-5):
+    """斜め帯（リボン座布団）＋極太文字。帯と文字を同じ角度で傾ける。"""
+    from PIL import Image, ImageDraw
+    x0, y0, x1, y1 = box
+    base_img = draw._image
+    layer = Image.new("RGBA", base_img.size, (0, 0, 0, 0))
+    ldraw = ImageDraw.Draw(layer, "RGBA")
+    skew = 34
+    ldraw.polygon([(x0 + skew, y0), (x1, y0), (x1 - skew, y1), (x0, y1)],
+                  fill=fill, outline=(255, 255, 255), width=6)
+    _thumb_rich_text(ldraw, (x0 + 26, y0 + 6, x1 - 26, y1 - 6), text,
+                     sub_color=sub_color, accent_color=accent_color,
+                     max_size=max_size, angle=0)
+    rotated = layer.rotate(-angle, resample=Image.BICUBIC,
+                           center=((x0 + x1) / 2, (y0 + y1) / 2))
+    if base_img.mode == "RGBA":
+        base_img.alpha_composite(rotated)
+    else:
+        base_img.paste(rotated, (0, 0), rotated)
 
 
 def _thumb_vignette(img, strength=170):
@@ -6303,33 +6365,32 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
         draw = ImageDraw.Draw(img, "RGBA")
         draw.polygon([(760, 0), (W, 0), (W, H), (520, H)],
                      fill=(219, 234, 254))
-        # イナズマ風の斜め分割ライン
         bolt = [(760, 0), (700, 210), (742, 210), (640, 470),
                 (684, 470), (520, H)]
-        draw.line(bolt, fill=(250, 204, 21), width=26, joint="curve")
-        draw.line(bolt, fill=(255, 255, 255), width=8, joint="curve")
-        _thumb_stick(draw, 270, 705, 420, "tired", 0.7, "dara",
+        draw.line(bolt, fill=(250, 204, 21), width=30, joint="curve")
+        draw.line(bolt, fill=(255, 255, 255), width=9, joint="curve")
+        _thumb_stick(draw, 270, 718, 480, "tired", 0.7, "dara",
                      dark_bg=True)
-        _thumb_stick(draw, 1010, 690, 470, "celebrate", 0.4, "hack",
+        _thumb_stick(draw, 1010, 705, 520, "celebrate", 0.4, "hack",
                      dark_bg=False, flip=-1)
-        _thumb_rich_text(draw, (24, 8, 700, 190), top_text,
+        _thumb_rich_text(draw, (84, 14, 780, 206), top_text,
                          sub_color=WHITE_C, accent_color=(239, 68, 68),
-                         max_size=104, align="left")
-        _thumb_rich_text(draw, (600, 500, W - 24, 700), bot_text,
+                         max_size=116, align="left", angle=-5)
+        _thumb_rich_text(draw, (580, 492, W - 24, 706), bot_text,
                          sub_color=(15, 23, 42),
                          accent_color=(37, 99, 235),
-                         max_size=104, align="right")
+                         max_size=116, align="right", angle=-5)
 
     elif pattern == "giant_number":
-        # B: 巨大数字・データ衝撃型。数字は画面高さの約50%。
-        img = _thumb_gradient((13, 27, 62), (2, 6, 23))
+        # B: 巨大数字・データ衝撃型。真っ白方眼背景＋極太赤数字で
+        # ハイコントラストに（2026-12-12 迫力強化）。
+        img = _thumb_grid_bg()
         draw = ImageDraw.Draw(img, "RGBA")
-        _thumb_burst(draw, 360, 380, (30, 58, 138), r_in=240)
+        _thumb_burst(draw, 370, 390, (191, 219, 254), r_in=250)
         token = _thumb_number_token(data) or "10倍"
         m = _THUMB_NUMBER_RE.search(token)
         num_part = m.group(1) if m else token
         unit_part = m.group(2) if m else ""
-        # 巨大数字（Montserrat Black、二重縁取り＋影）
         size = 400
         while size > 160:
             f_num = get_font(size, "numblack")
@@ -6337,17 +6398,15 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
             w_num = draw.textlength(num_part, font=f_num)
             w_unit = draw.textlength(unit_part, font=f_unit) \
                 if unit_part else 0
-            if w_num + w_unit + 26 <= 740:
+            if w_num + w_unit + 26 <= 760:
                 break
             size -= 16
-        x, y = 78, 360 - size * 0.52  # 左マージンを増やしフチ欠け防止
-        # 4パス描画（影→黒フチ→白フチ→本体）。単位「回」等の中抜きが
-        # 潰れないようフチは細めにし、数字との間隔も空ける
+        x, y = 66, 372 - size * 0.52
         _passes = ((10, 12, (0, 0, 0), int(size * 0.055), (0, 0, 0)),
                    (0, 0, (0, 0, 0), int(size * 0.055), (0, 0, 0)),
                    (0, 0, (255, 255, 255), int(size * 0.026),
                     (255, 255, 255)),
-                   (0, 0, (250, 204, 21), 0, (250, 204, 21)))
+                   (0, 0, (220, 38, 38), 0, (220, 38, 38)))
         for dx, dy, fill, sw, sf in _passes:
             draw.text((x + dx, y + dy), num_part, font=f_num, fill=fill,
                       stroke_width=sw, stroke_fill=sf)
@@ -6356,209 +6415,259 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
                           unit_part, font=f_unit, fill=fill,
                           stroke_width=max(0, int(sw * 0.7)),
                           stroke_fill=sf)
-        # 右側: 大きくリアクションするダラけ君＋モチーフ
-        draw_motif(draw, infer_motif(data), 1060, 185, 260, 0.6)
+        draw_motif(draw, infer_motif(data), 1075, 172, 245, 0.6)
         _positive = any(w in (top_text + bot_text + str(data.get("title") or ""))
                         for w in ("達成", "完了", "成功", "倍", "伸び",
                                   "続く", "習慣", "別人", "300日"))
-        _thumb_stick(draw, 1035, 712, 390,
+        _thumb_stick(draw, 1040, 718, 445,
                      "celebrate" if _positive else "surprise", 0.3,
-                     "dara", dark_bg=True, flip=-1)
-        _thumb_rich_text(draw, (30, 14, 860, 165), top_text,
-                         sub_color=WHITE_C, accent_color=(239, 68, 68),
-                         max_size=88, align="left")
-        _thumb_rich_text(draw, (30, 548, 880, 712), bot_text,
-                         sub_color=WHITE_C, accent_color=(250, 204, 21),
-                         max_size=96, align="left")
+                     "dara", dark_bg=False, flip=-1)
+        _thumb_rich_text(draw, (30, 10, 920, 172), top_text,
+                         sub_color=(15, 23, 42),
+                         accent_color=(220, 38, 38),
+                         max_size=104, align="left", angle=-5)
+        _thumb_ribbon(draw, (28, 548, 790, 694), bot_text, NAVY,
+                      sub_color=WHITE_C, accent_color=(250, 204, 21),
+                      max_size=102, angle=-5)
 
     elif pattern == "closeup_burst":
-        # C: キャラ大クローズアップ＋集中線＋ビネット。上下帯なし。
+        # C: 上半身ドアップ＋集中線＋ビネット。腰から上だけ見切れ拡大。
         img = _thumb_gradient((30, 27, 75), (2, 6, 23))
         draw = ImageDraw.Draw(img, "RGBA")
         for k in range(48):
             ang = 2 * math.pi * k / 48
             draw.line([640 + 190 * math.cos(ang), 360 + 190 * math.sin(ang),
                        640 + 1050 * math.cos(ang), 360 + 1050 * math.sin(ang)],
-                      fill=(67, 56, 202), width=9)
-        # ダラけ君とモチーフを中央寄りに大きく。上下文字のセーフエリア
-        # （上 y<175 / 下 y>545）と頭が重ならない配置にする
-        draw_motif(draw, infer_motif(data), 905, 375, 470, 0.5)
-        _thumb_stick(draw, 445, 555, 335, "surprise", 0.35, "dara",
-                     dark_bg=True)
+                      fill=(67, 56, 202), width=10)
+        draw_motif(draw, infer_motif(data), 925, 395, 530, 0.5)
+        _thumb_bust(draw, 430, "surprise", 0.35, "dara", dark_bg=True,
+                    h=840, ground=1090)
         img = _thumb_vignette(img)
         draw = ImageDraw.Draw(img, "RGBA")
-        _thumb_rich_text(draw, (24, 6, 820, 172), top_text,
+        _thumb_rich_text(draw, (52, 12, 888, 186), top_text,
                          sub_color=WHITE_C, accent_color=(250, 204, 21),
-                         max_size=100, align="left")
-        _thumb_rich_text(draw, (36, 548, 760, 706), bot_text,
+                         max_size=118, align="left", angle=-6)
+        _thumb_rich_text(draw, (90, 518, 860, 690), bot_text,
                          sub_color=WHITE_C, accent_color=(239, 68, 68),
-                         max_size=100, align="left")
+                         max_size=118, align="left", angle=-6)
 
     elif pattern == "bar_arrow_jump":
-        # D: 棒グラフ急上昇/急落比較型
-        img = _thumb_gradient((15, 23, 42), (2, 6, 23))
+        # D: 棒グラフ急上昇/急落。真っ白方眼＋太い棒＋大きな数値ラベル。
+        # 文字はキャラと被らない上段に置く。
+        img = _thumb_grid_bg()
         draw = ImageDraw.Draw(img, "RGBA")
         decline = any(w in (top_text + bot_text
                             + str(data.get("title") or ""))
                       for w in ("急落", "低下", "半減", "下がる", "落ちる",
                                 "減る", "消える"))
-        base_y = 610
-        draw.line([70, base_y, 640, base_y], fill=(148, 163, 184), width=8)
-        heights = (430, 150) if decline else (150, 430)
-        cols = ((148, 163, 184), (239, 68, 68)) if decline else \
+        base_y = 652
+        draw.line([60, base_y, 660, base_y], fill=(15, 23, 42), width=10)
+        heights = (470, 180) if decline else (180, 470)
+        cols = ((148, 163, 184), (220, 38, 38)) if decline else \
             ((100, 116, 139), (37, 99, 235))
+        token = _thumb_number_token(data) or "10倍"
+        short_label = "1倍" if "倍" in token else ""
         for i, (bh, col) in enumerate(zip(heights, cols)):
-            bx = 130 + i * 270
-            draw.rounded_rectangle([bx, base_y - bh, bx + 190, base_y],
-                                   radius=14, fill=col,
-                                   outline=WHITE_C, width=6)
-        # 極太矢印（急上昇=右上 / 急落=右下）
+            bx = 115 + i * 275
+            draw.rounded_rectangle([bx, base_y - bh, bx + 228, base_y],
+                                   radius=16, fill=col,
+                                   outline=(15, 23, 42), width=7)
         if decline:
-            pts = [(150, 205), (470, 430)]
-            head = [(470, 430), (400, 425), (445, 365)]
+            pts = [(180, 255), (520, 470)]
+            head = [(520, 470), (430, 462), (482, 382)]
         else:
-            pts = [(150, 430), (470, 205)]
-            head = [(470, 205), (400, 210), (445, 270)]
-        draw.line(pts, fill=(239, 68, 68), width=42)
-        draw.line(pts, fill=(250, 204, 21), width=16)
-        draw.polygon(head, fill=(239, 68, 68), outline=WHITE_C)
-        _thumb_stick(draw, 1065, 712, 400,
-                     "tired" if decline else "surprise", 0.3, "dara",
-                     dark_bg=True, flip=-1)
-        _thumb_rich_text(draw, (660, 30, W - 120, 210), top_text,
-                         sub_color=WHITE_C, accent_color=(250, 204, 21),
-                         max_size=104, align="left")
-        _thumb_rich_text(draw, (640, 500, 1015, 690), bot_text,
-                         sub_color=WHITE_C, accent_color=(239, 68, 68),
-                         max_size=104, align="left")
+            pts = [(180, 470), (520, 255)]
+            head = [(520, 255), (430, 263), (482, 343)]
+        draw.line(pts, fill=(220, 38, 38), width=52)
+        draw.line(pts, fill=(250, 204, 21), width=20)
+        draw.polygon(head, fill=(220, 38, 38), outline=(15, 23, 42))
+        # 数値ラベルは矢印の後に描き、矢印に隠れないようにする
+        for i, bh in enumerate(heights):
+            bx = 115 + i * 275
+            label = token if bh == max(heights) else short_label
+            if label and bh == max(heights):
+                _thumb_rich_text(draw, (bx + 8, base_y - bh + 18,
+                                        bx + 220, base_y - bh + 132),
+                                 label, sub_color=WHITE_C,
+                                 accent_color=(250, 204, 21), max_size=84)
+            elif label:
+                _thumb_rich_text(draw, (bx - 30, base_y - bh - 118,
+                                        bx + 198, base_y - bh - 8),
+                                 label, sub_color=(15, 23, 42),
+                                 accent_color=(220, 38, 38), max_size=84,
+                                 align="left")
+        _thumb_bust(draw, 1025, "tired" if decline else "surprise", 0.3,
+                    "dara", dark_bg=False, flip=-1, h=810, ground=1085)
+        _thumb_ribbon(draw, (34, 22, 632, 152), bot_text, NAVY,
+                      sub_color=WHITE_C, accent_color=(250, 204, 21),
+                      max_size=94, angle=-6)
+        _thumb_rich_text(draw, (648, 16, W - 24, 212), top_text,
+                         sub_color=(15, 23, 42),
+                         accent_color=(220, 38, 38),
+                         max_size=128, align="left", angle=-6)
 
     elif pattern == "stamp_warning":
-        # E: 赤スタンプ警告・禁止型
-        img = _thumb_gradient((69, 10, 10), (2, 6, 23))
+        # E: 赤スタンプ警告。警告イエロー＋赤集中線、スタンプと
+        # コピーの言葉重複を避ける。
+        img = Image.new("RGB", (W, H), (250, 204, 21))
         draw = ImageDraw.Draw(img, "RGBA")
-        _thumb_burst(draw, 640, 360, (127, 29, 29), r_in=260)
-        draw_motif(draw, infer_motif(data), 640, 365, 540, 0.5)
+        for k in range(40):
+            ang = 2 * math.pi * k / 40
+            draw.line([760 + 240 * math.cos(ang), 375 + 240 * math.sin(ang),
+                       760 + 1050 * math.cos(ang), 375 + 1050 * math.sin(ang)],
+                      fill=(220, 38, 38), width=11)
         stamp_word = "NG"
         for w in ("今すぐやめろ", "逆効果", "禁止", "NG"):
             if w in (top_text + bot_text + str(data.get("title") or "")):
                 stamp_word = w
                 break
+        top_line = top_text
+        bot_line = bot_text
+        if stamp_word in top_line and top_line.strip() != stamp_word:
+            top_line = "良かれと思って"
+        if stamp_word in bot_line and bot_line.strip() != stamp_word:
+            bot_line = "やってるNG行動"
+        draw_motif(draw, infer_motif(data), 815, 400, 530, 0.5)
+        _thumb_bust(draw, 245, "surprise", 0.35, "dara", dark_bg=False,
+                    h=830, ground=1095)
         layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         ldraw = ImageDraw.Draw(layer, "RGBA")
-        sw = 300 + len(stamp_word) * 150
-        ldraw.rounded_rectangle([640 - sw / 2, 275, 640 + sw / 2, 445],
-                                radius=26, outline=(239, 68, 68), width=26)
-        ldraw.rounded_rectangle([640 - sw / 2 + 22, 297,
-                                 640 + sw / 2 - 22, 423],
-                                radius=18, outline=(239, 68, 68), width=7)
-        _thumb_rich_text(ldraw, (640 - sw / 2 + 30, 288,
-                                 640 + sw / 2 - 30, 432), stamp_word,
-                         sub_color=(239, 68, 68),
-                         accent_color=(239, 68, 68), max_size=150)
+        sw = 360 + len(stamp_word) * 175
+        ldraw.rounded_rectangle([815 - sw / 2, 262, 815 + sw / 2, 488],
+                                radius=30, fill=(255, 255, 255, 225),
+                                outline=(220, 38, 38), width=34)
+        ldraw.rounded_rectangle([815 - sw / 2 + 28, 290,
+                                 815 + sw / 2 - 28, 460],
+                                radius=20, outline=(220, 38, 38), width=9)
+        _thumb_rich_text(ldraw, (815 - sw / 2 + 36, 282,
+                                 815 + sw / 2 - 36, 468), stamp_word,
+                         sub_color=(220, 38, 38),
+                         accent_color=(220, 38, 38), max_size=185)
         img = Image.alpha_composite(
             img.convert("RGBA"),
-            layer.rotate(11, resample=Image.BICUBIC, center=(640, 360)))
+            layer.rotate(11, resample=Image.BICUBIC, center=(815, 375)))
         draw = ImageDraw.Draw(img, "RGBA")
-        _thumb_rich_text(draw, (24, 10, 840, 180), top_text,
-                         sub_color=WHITE_C, accent_color=(250, 204, 21),
-                         max_size=100, align="left")
-        _thumb_rich_text(draw, (440, 545, W - 30, 706), bot_text,
-                         sub_color=WHITE_C, accent_color=(239, 68, 68),
-                         max_size=100, align="right")
+        _thumb_rich_text(draw, (52, 14, 948, 194), top_line,
+                         sub_color=(15, 23, 42),
+                         accent_color=(220, 38, 38),
+                         max_size=118, align="left", angle=-6)
+        _thumb_ribbon(draw, (470, 556, W - 28, 700), bot_line, NAVY,
+                      sub_color=WHITE_C, accent_color=(250, 204, 21),
+                      max_size=104, angle=-5)
 
     elif pattern == "brain_xray":
-        # F: 脳内レントゲン・バグ拡大型
+        # F: 脳内レントゲン。ドアップしたダラけ君の頭をスキャン円で
+        # 拡大し火花と1%警告を映す。文字と円は重ねない。
         img = _thumb_gradient((8, 47, 73), (2, 6, 23))
         draw = ImageDraw.Draw(img, "RGBA")
         for gx in range(0, W, 80):
             draw.line([gx, 0, gx, H], fill=(12, 74, 110), width=2)
         for gy in range(0, H, 80):
             draw.line([0, gy, W, gy], fill=(12, 74, 110), width=2)
-        draw_brain_icon(draw, 430, 380, 255)
-        # スキャン円（虫眼鏡）で内部を拡大表示
-        draw.ellipse([640, 110, 1080, 550], fill=(15, 23, 42, 235),
-                     outline=WHITE_C, width=18)
-        draw.line([1010, 500, 1180, 670], fill=WHITE_C, width=34)
-        draw.line([1010, 500, 1180, 670], fill=(100, 116, 139), width=18)
-        # 警告三角
-        draw.polygon([(860, 175), (755, 355), (965, 355)],
+        _thumb_bust(draw, 500, "surprise", 0.35, "dara", dark_bg=True,
+                    h=880, ground=1110)
+        draw.ellipse([595, 125, 1005, 535], fill=(15, 23, 42, 238),
+                     outline=WHITE_C, width=20)
+        draw.line([955, 485, 1145, 675], fill=WHITE_C, width=38)
+        draw.line([955, 485, 1145, 675], fill=(100, 116, 139), width=20)
+        for sx, sy, ln, ang in ((700, 230, 95, -0.6), (800, 195, 110, 0.2),
+                                (905, 245, 90, 0.9), (735, 320, 80, -1.2),
+                                (880, 330, 85, 1.4)):
+            pts = [(sx, sy)]
+            for i in range(1, 5):
+                px_ = sx + ln * i / 4 * math.cos(ang) + (26 if i % 2 else -26) * math.sin(ang)
+                py_ = sy + ln * i / 4 * math.sin(ang) - (26 if i % 2 else -26) * math.cos(ang)
+                pts.append((px_, py_))
+            draw.line(pts, fill=(250, 204, 21), width=13, joint="curve")
+            draw.line(pts, fill=(239, 68, 68), width=6, joint="curve")
+        draw.polygon([(800, 300), (715, 440), (885, 440)],
                      fill=(250, 204, 21), outline=(0, 0, 0))
-        _thumb_text_box(draw, (800, 240, 920, 350), "!", BLACK_C,
-                        stroke_fill=(250, 204, 21), max_size=110,
+        _thumb_text_box(draw, (752, 352, 848, 438), "!", BLACK_C,
+                        stroke_fill=(250, 204, 21), max_size=96,
                         shadow=False)
-        # 1%バッテリー
-        draw.rounded_rectangle([735, 405, 955, 485], radius=14,
+        draw.rounded_rectangle([690, 452, 910, 512], radius=13,
                                outline=WHITE_C, width=8)
-        draw.rectangle([955, 428, 982, 462], fill=WHITE_C)
-        draw.rectangle([745, 415, 765, 475], fill=(239, 68, 68))
-        _thumb_text_box(draw, (770, 405, 950, 485), "1%", (239, 68, 68),
-                        max_size=64, shadow=False)
-        _thumb_rich_text(draw, (24, 8, 760, 175), top_text,
+        draw.rectangle([910, 470, 936, 494], fill=WHITE_C)
+        draw.rectangle([699, 461, 718, 503], fill=(239, 68, 68))
+        _thumb_text_box(draw, (724, 452, 904, 512), "1%", (239, 68, 68),
+                        max_size=54, shadow=False)
+        _thumb_rich_text(draw, (84, 12, 860, 178), top_text,
                          sub_color=WHITE_C, accent_color=(250, 204, 21),
-                         max_size=100, align="left")
-        _thumb_rich_text(draw, (30, 548, 820, 706), bot_text,
+                         max_size=112, align="left", angle=-5)
+        _thumb_rich_text(draw, (88, 534, 720, 704), bot_text,
                          sub_color=WHITE_C, accent_color=(239, 68, 68),
-                         max_size=100, align="left")
+                         max_size=118, align="left", angle=-6)
 
     elif pattern == "before_after":
-        # G: ビフォーアフター進化型
+        # G: ビフォーアフター。キャラ大きく、矢印太く光らせ、ラベルは
+        # 下端から上げて赤/青帯座布団で大きく。
         img = Image.new("RGB", (W, H), (69, 10, 10))
         draw = ImageDraw.Draw(img, "RGBA")
         draw.rectangle([W // 2, 0, W, H], fill=(219, 234, 254))
-        _thumb_burst(draw, 960, 330, (191, 219, 254), r_in=170)
+        _thumb_burst(draw, 960, 320, (147, 197, 253), r_in=180)
         left_label = str(data.get("thumb_left") or top_text or "1日目：挫折")
         right_label = str(data.get("thumb_right") or bot_text
                           or "1ヶ月後：別人")
-        _thumb_stick(draw, 300, 560, 400, "tired", 0.8, "dara",
+        _thumb_stick(draw, 295, 548, 475, "tired", 0.8, "dara",
                      dark_bg=True)
-        _thumb_stick(draw, 975, 560, 430, "celebrate", 0.4, "dara",
+        _thumb_stick(draw, 980, 565, 455, "celebrate", 0.4, "dara",
                      dark_bg=False, flip=-1)
-        # 中央グラデーション矢印 ▶▶
-        for i, col in enumerate(((239, 68, 68), (245, 158, 11),
+        for glow_w, alpha in ((34, 70), (20, 110)):
+            for i in range(3):
+                ax = 512 + i * 86
+                draw.polygon([(ax - glow_w, 252 - glow_w // 2),
+                              (ax + 104 + glow_w, 360),
+                              (ax - glow_w, 468 + glow_w // 2)],
+                             fill=(250, 204, 21, alpha))
+        for i, col in enumerate(((220, 38, 38), (245, 158, 11),
                                  (250, 204, 21))):
-            ax = 545 + i * 72
-            draw.polygon([(ax, 285), (ax + 78, 360), (ax, 435)],
-                         fill=col, outline=WHITE_C)
-        _thumb_rich_text(draw, (40, 578, 580, 700), left_label,
-                         sub_color=WHITE_C, accent_color=(239, 68, 68),
-                         max_size=72)
-        _thumb_rich_text(draw, (700, 578, 1240, 700), right_label,
-                         sub_color=(15, 23, 42),
-                         accent_color=(37, 99, 235), max_size=72)
+            ax = 512 + i * 86
+            draw.polygon([(ax, 252), (ax + 104, 360), (ax, 468)],
+                         fill=col, outline=WHITE_C, width=6)
+        _thumb_ribbon(draw, (34, 540, 596, 682), left_label,
+                      (185, 28, 28), sub_color=WHITE_C,
+                      accent_color=(250, 204, 21), max_size=96, angle=-5)
+        _thumb_ribbon(draw, (684, 540, 1246, 682), right_label, NAVY,
+                      sub_color=WHITE_C, accent_color=(250, 204, 21),
+                      max_size=96, angle=-5)
 
     elif pattern == "two_choice_quiz":
-        # H: 二択クイズ・疑問煽り型
+        # H: 二択クイズ。ネタバレ厳禁——左右対等な色・思考ポーズ、
+        # 紙吹雪なし、巨大な？で迷わせる。
         img = _thumb_gradient((30, 27, 75), (2, 6, 23))
         draw = ImageDraw.Draw(img, "RGBA")
         question = str(data.get("thumb_question") or
                        (top_text if ("？" in top_text or "?" in top_text
                                      or "どっち" in top_text)
                         else "続くのはどっち？"))
-        label_a = str(data.get("thumb_a") or "A：気合で頑張る")
-        label_b = str(data.get("thumb_b") or
-                      ("B：" + bot_text if bot_text else "B：仕組みで続く"))
-        _thumb_rich_text(draw, (120, 8, W - 140, 165), question,
+        label_a = str(data.get("thumb_a") or "A：毎日1時間")
+        label_b = str(data.get("thumb_b") or "B：3日坊主100回")
+        if any(w in label_a for w in ("挫折", "失敗", "続かない", "負け")):
+            label_a = "A：毎日1時間"
+        if any(w in label_b for w in ("仕組みで続く", "成功", "正解",
+                                      "勝ち", "別人", "続く")):
+            label_b = "B：3日坊主100回"
+        _thumb_rich_text(draw, (70, 2, W - 110, 182), question,
                          sub_color=WHITE_C, accent_color=(250, 204, 21),
-                         max_size=104)
-        for i, (px0, fill, action, dark) in enumerate((
-                (46, (69, 10, 10), "tired", True),
-                (668, (219, 234, 254), "celebrate", False))):
+                         max_size=130, angle=-5)
+        for i, (px0, fill) in enumerate(((42, (127, 29, 29)),
+                                         (672, (30, 58, 138)))):
             px1 = px0 + 566
-            draw.rounded_rectangle([px0, 185, px1, 690], radius=28,
-                                   fill=fill, outline=WHITE_C, width=7)
-            _thumb_stick(draw, px0 + 283, 560, 330, action, 0.5, "dara",
-                         dark_bg=dark, flip=1 if i == 0 else -1)
-            _thumb_text_box(draw, (px0 + 24, 578, px1 - 24, 678),
-                            label_a if i == 0 else label_b,
-                            WHITE_C if dark else (15, 23, 42),
-                            stroke_fill=(0, 0, 0) if dark else WHITE_C,
-                            max_size=62)
-        # 片方に大きな？
-        f_q = get_font(210, "numblack")
-        for dx, dy, fill, sw in ((8, 9, (0, 0, 0), 18),
-                                 (0, 0, (250, 204, 21), 12)):
-            draw.text((1085 + dx, 150 + dy), "?", font=f_q, fill=fill,
-                      stroke_width=sw, stroke_fill=(0, 0, 0))
+            draw.rounded_rectangle([px0, 192, px1, 694], radius=30,
+                                   fill=fill, outline=WHITE_C, width=8)
+            _thumb_bust(draw, px0 + 283, "idle", 0.5, "dara",
+                        dark_bg=True, flip=1 if i == 0 else -1,
+                        h=760, ground=1025)
+            _thumb_ribbon(draw, (px0 + 18, 562, px1 - 18, 678),
+                          label_a if i == 0 else label_b, (15, 23, 42),
+                          sub_color=WHITE_C,
+                          accent_color=(250, 204, 21), max_size=72,
+                          angle=-4)
+        draw.ellipse([548, 268, 732, 452], fill=(250, 204, 21),
+                     outline=(15, 23, 42), width=10)
+        _thumb_text_box(draw, (568, 282, 712, 442), "?", (15, 23, 42),
+                        stroke_fill=(250, 204, 21), max_size=168,
+                        shadow=False)
 
     elif pattern == "sandwich_vs":
         # 配色はタイトル等から決定的に選び、毎回同じ見た目にならないようにする
@@ -6826,6 +6935,13 @@ OUTLINE_PROMPT = """あなたはYouTube「人の心理」解説チャンネル�
   diag_vs（対比・逆転）/ giant_number（数字衝撃）/ closeup_burst（危機感）/
   bar_arrow_jump（グラフ急変）/ stamp_warning（NG警告）/ brain_xray（脳内拡大）/
   before_after（進化）/ two_choice_quiz（二択クイズ）
+  【stamp_warning の重複禁止】スタンプ文字（NG/逆効果/禁止/今すぐやめろ）と
+  thumb_top / thumb_bottom で同じ言葉を重複させないこと。スタンプが
+  「逆効果」ならコピーは「良かれと思って」「やってるNG行動」等の別フックにする。
+  【two_choice_quiz のネタバレ厳禁】thumb_question と thumb_a / thumb_b を
+  入れること。選択肢は「A：毎日1時間」vs「B：3日坊主100回」のように
+  パッと見で迷う対比にし、どちらが正解か分かる表現（「仕組みで続く」
+  「成功」「挫折」等の勝者/敗者の明示）は絶対に書かないこと。
 - 【抽象語の禁止】「真実」「罠」「カラクリ」「衝撃」「正体」「秘密」等の抽象語
   だけで題材や結論が分からないタイトル／サムネ文は禁止。使う場合も必ず
   具体的な題材と結果を併記すること。
@@ -6939,6 +7055,9 @@ unified（統一パレット固定）
 "thumb_bottom": "サムネ文言2：3〜6文字のパワーワード（合計10〜14文字）",
 "thumb_number": "数字が主役なら例「10倍」「88%」、なければ空文字",
 "thumb_pattern_hint": "diag_vs / giant_number / closeup_burst / bar_arrow_jump / stamp_warning / brain_xray / before_after / two_choice_quiz のいずれか",
+"thumb_question": "two_choice_quiz のときだけ問い（例「続くのはどっち？」）、他は空文字",
+"thumb_a": "two_choice_quiz の選択肢A（例「A：毎日1時間」、正解が分かる表現禁止）、他は空文字",
+"thumb_b": "two_choice_quiz の選択肢B（例「B：3日坊主100回」、正解が分かる表現禁止）、他は空文字",
 "motif": "cake",
 "design": "unified",
 "description": "概要欄の文章（300文字程度）",
