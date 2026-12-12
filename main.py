@@ -349,6 +349,14 @@ _FONT_URLS = {
     "heading": "https://raw.githubusercontent.com/google/fonts/main/ofl/zenkakugothicnew/ZenKakuGothicNew-Black.ttf",
     # 吹き出し・字幕用 Zen Maru Gothic Bold（OFL、丸みで親しみやすく）。
     "round": "https://raw.githubusercontent.com/google/fonts/main/ofl/zenmarugothic/ZenMaruGothic-Bold.ttf",
+    # サムネ専用（いずれも OFL、商用利用可。日本語フォントは数MB級で
+    # リポジトリ同梱が重いため既存方式と同じ実行時取得にする）:
+    # 極太インパクト見出し Dela Gothic One /
+    # 心理・警告ワード用極太明朝 Noto Serif JP（可変を900で固定）/
+    # 巨大数字用 Anton。
+    "dela": "https://raw.githubusercontent.com/google/fonts/main/ofl/delagothicone/DelaGothicOne-Regular.ttf",
+    "serifblack": "https://raw.githubusercontent.com/google/fonts/main/ofl/notoserifjp/NotoSerifJP%5Bwght%5D.ttf",
+    "anton": "https://raw.githubusercontent.com/google/fonts/main/ofl/anton/Anton-Regular.ttf",
 }
 # フォント取得失敗時の代替順（本番で崩れないためのフォールバック）
 _FONT_FALLBACKS = {
@@ -356,6 +364,9 @@ _FONT_FALLBACKS = {
     "round": ("round", "xbold", "bold"),
     "num": ("num", "black", "xbold", "bold"),
     "numblack": ("num", "black", "xbold", "bold"),
+    "dela": ("dela", "heading", "black", "xbold", "bold"),
+    "serifblack": ("serifblack", "heading", "black", "xbold", "bold"),
+    "anton": ("anton", "num", "black", "xbold", "bold"),
 }
 _FONT_FILES = {}
 _FALLBACK_FONT = None
@@ -426,6 +437,12 @@ def get_font(size, weight="bold"):
         try:
             # Montserrat可変フォント: num=ExtraBold(800) / numblack=Black(900)
             font.set_variation_by_axes([900 if weight == "numblack" else 800])
+        except Exception:
+            pass
+    elif weight == "serifblack":
+        try:
+            # Noto Serif JP可変フォントをBlack(900)で固定
+            font.set_variation_by_axes([900])
         except Exception:
             pass
     return font
@@ -6004,16 +6021,35 @@ def _thumb_segments(text, sub_color, accent_color):
             if text[m.end():]:
                 segs.append((text[m.end():], sub_color, 1.0))
             return segs
+    # 「1日目：挫折」「A：毎日1時間」型はコロンで区切り、後半を強調。
+    # 数字側（1日）だけを強調すると「目」など単語の途中で切れるため。
+    for sep in ("：", ":"):
+        if sep in text:
+            label, _, value = text.partition(sep)
+            if label and value:
+                return [(label + sep, sub_color, 1.0),
+                        (value, accent_color, 1.45)]
     span = None
-    m = _THUMB_NUMBER_RE.search(text)
-    if m:
-        # 数字の直前の短い漢字接頭（年間300日 の「年間」）も同じ強調に
-        # 含め、サブ側の小文字が大文字のフチに潰されないようにする
+    matches = list(_THUMB_NUMBER_RE.finditer(text))
+    if matches:
+        # 数字が複数ある場合は衝撃の大きい方を強調（B：3日坊主100回
+        # では「3日」ではなく「100回」。単語の真っ二つを防ぐ）
+        m = max(matches, key=lambda mm: (
+            mm.group(2) in _THUMB_STRONG_UNITS, float(mm.group(1))))
+        # 数字の直前の接頭は「年間300日」のような決まった語だけ同じ
+        # 強調に含める。「完了率10倍」の「完了率」は独立した単語なので
+        # 含めず、「完了率」＋「10倍」の自然な区切りで分ける
+        # （旧実装は直前2漢字を無条件に含め「完」＋「了率10倍」と
+        # 単語の途中で色・サイズが変わっていた）。
         a = m.start()
-        while a > 0 and m.start() - a < 2 and \
-                "一" <= text[a - 1] <= "鿿":
-            a -= 1
-        span = (a, m.end())
+        for prefix in ("年間", "月間", "週間", "合計", "最大", "わずか"):
+            if text[:a].endswith(prefix):
+                a -= len(prefix)
+                break
+        b = m.end()
+        while b < len(text) and text[b] in "！？!?":
+            b += 1
+        span = (a, b)
     else:
         for w in _THUMB_HIGHLIGHT_WORDS:
             i = text.find(w)
@@ -6042,17 +6078,76 @@ def _thumb_segments(text, sub_color, accent_color):
     return segs
 
 
+# 心理・警告・シリアス強調ワード（極太明朝 Noto Serif JP Black で描く）
+_THUMB_CRISIS_WORDS = (
+    "逆効果", "脳が停止", "停止", "挫折", "危険", "依存", "失敗",
+    "禁止", "やめろ", "危機", "中毒", "暴走", "フリーズ", "壊れる",
+    "消える", "急落", "低下", "半減", "NG行動")
+
+
+def _thumb_gradient_pair(col):
+    """強調色に対する縦グラデーション（上→下）。対象外は None。"""
+    r, g, b = col[:3]
+    if r > 180 and g < 110 and b < 110:  # 赤系
+        return ((255, 75, 75), (220, 38, 38))
+    if r > 200 and g > 150 and b < 110:  # 黄系
+        return ((254, 240, 138), (245, 158, 11))
+    if b > 180 and r < 130:  # 青系
+        return ((96, 165, 250), (37, 99, 235))
+    return None
+
+
+def _paste_gradient_text(base_img, items, pair):
+    """items=[(x, y, text, font)] を縦グラデーションで base_img に描く。"""
+    from PIL import Image, ImageDraw
+    mask = Image.new("L", base_img.size, 0)
+    mdraw = ImageDraw.Draw(mask)
+    for x, y, text, font in items:
+        mdraw.text((x, y), text, font=font, fill=255)
+    bbox = mask.getbbox()
+    if not bbox:
+        return
+    gw, gh = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    grad = Image.new("RGBA", (gw, gh))
+    gpx = grad.load()
+    top, bottom = pair
+    for yy in range(gh):
+        t = yy / max(1, gh - 1)
+        row = tuple(int(top[i] + (bottom[i] - top[i]) * t)
+                    for i in range(3)) + (255,)
+        for xx in range(gw):
+            gpx[xx, yy] = row
+    base_img.paste(grad, (bbox[0], bbox[1]), mask.crop(bbox))
+
+
+def _composite_layer(base_img, layer):
+    if base_img.mode == "RGBA":
+        base_img.alpha_composite(layer)
+    else:
+        base_img.paste(layer, (0, 0), layer)
+
+
+def _rotate_layer_2x(layer, pil_angle, center):
+    """最終サイズのレイヤーを2倍に拡大して回転し LANCZOS で戻す。"""
+    from PIL import Image
+    big = layer.resize((layer.width * 2, layer.height * 2), Image.LANCZOS)
+    rotated = big.rotate(pil_angle, resample=Image.BICUBIC,
+                         center=(center[0] * 2, center[1] * 2))
+    return rotated.resize(layer.size, Image.LANCZOS)
+
+
+def _downscale_rotated(big_layer, pil_angle, center2, out_size):
+    """2倍解像度で描画済みレイヤーを回転し LANCZOS で最終サイズへ。"""
+    from PIL import Image
+    rotated = big_layer.rotate(pil_angle, resample=Image.BICUBIC,
+                               center=center2)
+    return rotated.resize(out_size, Image.LANCZOS)
 def _thumb_rich_text(draw, box, text, sub_color=(255, 255, 255),
                      accent_color=(250, 204, 21), max_size=150,
-                     align="center", angle=0):
-    """サムネ専用タイポグラフィ: 部分ハイライト＋二重縁取り＋影。
-
-    描画は必ず4パス（2026-12-12 文字潰れバグ修正）:
-    ①全文字ドロップシャドウ → ②全文字外側黒フチ → ③全文字内側白フチ
-    → ④全文字本体色。1文字ずつ仕上げると隣の大文字の太いフチが
-    小文字を塗り潰すため、レイヤーごとに全文字を描く。フチは字面の
-    中抜き（間・回・脳等）が潰れない太さに抑え、字間はフチ分を確保。
-    """
+                     align="center", angle=0, borderless=False, shadow=True):
+    # Dela / Noto Serif JP Black / Anton, gradient accent, 4-pass,
+    # proportional stroke, borderless ribbon mode, baseline aligned,
+    # angled text rendered at 2x and downscaled with LANCZOS.
     if isinstance(text, dict):
         plain = str(text.get("sub") or "") + str(text.get("em") or "")
     else:
@@ -6061,84 +6156,120 @@ def _thumb_rich_text(draw, box, text, sub_color=(255, 255, 255),
         return 0
     x0, y0, x1, y1 = box
     if angle:
-        # 斜め配置（-5〜-7度）: 別レイヤーに4パス描画してから回転合成。
-        # 回転しても4パスの順序は保たれるので文字潰れは起きない。
         from PIL import Image, ImageDraw
         base_img = draw._image
-        layer = Image.new("RGBA", base_img.size, (0, 0, 0, 0))
-        size = _thumb_rich_text(ImageDraw.Draw(layer, "RGBA"), box, text,
-                                sub_color=sub_color,
-                                accent_color=accent_color,
-                                max_size=max_size, align=align, angle=0)
-        rotated = layer.rotate(-angle, resample=Image.BICUBIC,
-                               center=((x0 + x1) / 2, (y0 + y1) / 2))
-        if base_img.mode == "RGBA":
-            base_img.alpha_composite(rotated)
-        else:
-            base_img.paste(rotated, (0, 0), rotated)
-        return size
+        layer = Image.new("RGBA", (base_img.width * 2,
+                                   base_img.height * 2), (0, 0, 0, 0))
+        size = _thumb_rich_text(
+            ImageDraw.Draw(layer, "RGBA"),
+            (x0 * 2, y0 * 2, x1 * 2, y1 * 2), text,
+            sub_color=sub_color, accent_color=accent_color,
+            max_size=max_size * 2, align=align, angle=0,
+            borderless=borderless, shadow=shadow)
+        rotated = _downscale_rotated(layer, -angle,
+                                     ((x0 + x1), (y0 + y1)), base_img.size)
+        _composite_layer(base_img, rotated)
+        return size // 2
     segs = _thumb_segments(text, sub_color, accent_color)
+    crisis_spans = []
+    for w in _THUMB_CRISIS_WORDS:
+        start = 0
+        while True:
+            i = plain.find(w, start)
+            if i < 0:
+                break
+            crisis_spans.append((i, i + len(w)))
+            start = i + len(w)
 
-    def seg_font(seg_text, size):
-        weight = "numblack" if re.fullmatch(r"[0-9.%％]+", seg_text) \
-            else "heading"
+    def char_font(ch, size, idx, scale=1.45):
+        if ch.isascii() and (ch.isdigit() or ch.isalpha() or ch in ".%"):
+            weight = "anton"
+        elif any(a <= idx < b for a, b in crisis_spans):
+            weight = "serifblack"
+        elif scale > 1.0:
+            weight = "dela"
+        else:
+            # サブの小文字はDelaだと字面が潰れるため Zen Kaku Black
+            weight = "heading"
         return get_font(max(20, int(size)), weight)
 
-    def stroke_w(size):
-        return max(4, int(size * 0.085))
+    def black_w(size, scale=1.45):
+        if borderless:
+            return 0
+        # 強調は黒0.11/白0.05。サブ小文字は字面が潰れないよう細めに比例
+        return max(3, int(size * (0.11 if scale > 1.0 else 0.07)))
 
-    def measure(base):
-        total_w, max_h = 0.0, 0
-        for seg_text, _col, scale in segs:
+    def white_w(size, scale=1.45):
+        if borderless:
+            return 0
+        return max(2, int(size * (0.05 if scale > 1.0 else 0.03)))
+
+    def layout(base):
+        glyphs = []
+        cx = 0.0
+        idx = 0
+        top_rel, bot_rel = 0.0, 0.0
+        for seg_text, col, scale in segs:
             size = base * scale
-            font = seg_font(seg_text, size)
             for ch in seg_text:
-                # フチ2枚分＋余白の字間を確保し隣文字に食い込ませない
-                total_w += draw.textlength(ch, font=font) \
-                    + stroke_w(size) * 1.7
-            max_h = max(max_h, size)
-        return total_w, max_h * 1.22
+                font = char_font(ch, size, idx, scale)
+                ascent, _descent = font.getmetrics()
+                bb = draw.textbbox((0, 0), ch, font=font)
+                top_rel = min(top_rel, bb[1] - ascent)
+                bot_rel = max(bot_rel, bb[3] - ascent)
+                adv = draw.textlength(ch, font=font) + black_w(size, scale) * 1.2
+                glyphs.append([cx, ch, font, size, col, scale, ascent])
+                cx += adv
+                idx += 1
+        total_w = cx + black_w(base * 1.45) * 0.8
+        total_h = (bot_rel - top_rel) + black_w(base * 1.45) * 2
+        return glyphs, total_w, total_h, top_rel
 
     base = float(max_size)
     while base > 34:
-        w, h = measure(base)
+        _g, w, h, _t = layout(base)
         if w <= (x1 - x0) and h <= (y1 - y0):
             break
         base -= 4
-    w, h = measure(base)
+    glyphs, w, h, top_rel = layout(base)
     if align == "left":
-        cx = x0 + stroke_w(base * 1.45)
+        start_x = x0 + black_w(base * 1.45)
     elif align == "right":
-        cx = x1 - w
+        start_x = x1 - w
     else:
-        cx = x0 + ((x1 - x0) - w) / 2
-    top_y = y0 + max(0.0, ((y1 - y0) - h) / 2)
-    glyphs = []
-    for seg_text, col, scale in segs:
-        size = base * scale
-        font = seg_font(seg_text, size)
-        for ch in seg_text:
-            adv = draw.textlength(ch, font=font) + stroke_w(size) * 1.7
-            y = top_y + (base * 1.45 - size) * 0.82
-            glyphs.append((cx, y, ch, font, size, col))
-            cx += adv
-    # ① 全文字ドロップシャドウ
-    for cx, y, ch, font, size, col in glyphs:
-        draw.text((cx + size * 0.045, y + size * 0.05), ch, font=font,
-                  fill=(0, 0, 0), stroke_width=stroke_w(size),
-                  stroke_fill=(0, 0, 0))
-    # ② 全文字外側黒フチ
-    for cx, y, ch, font, size, col in glyphs:
-        draw.text((cx, y), ch, font=font, fill=(0, 0, 0),
-                  stroke_width=stroke_w(size), stroke_fill=(0, 0, 0))
-    # ③ 全文字内側白フチ
-    for cx, y, ch, font, size, col in glyphs:
-        draw.text((cx, y), ch, font=font, fill=(255, 255, 255),
-                  stroke_width=max(2, int(size * 0.038)),
-                  stroke_fill=(255, 255, 255))
-    # ④ 全文字本体色（フチなしで字面をそのまま出す）
-    for cx, y, ch, font, size, col in glyphs:
-        draw.text((cx, y), ch, font=font, fill=col)
+        start_x = x0 + ((x1 - x0) - w) / 2
+    baseline = y0 + max(0.0, ((y1 - y0) - h) / 2) \
+        - top_rel + black_w(base * 1.45)
+    placed = [(start_x + gx, baseline - ascent, ch, font, size, col, scale)
+              for gx, ch, font, size, col, scale, ascent in glyphs]
+    for cx, y, ch, font, size, col, _scale in placed:
+        if not shadow:
+            break
+        if borderless:
+            draw.text((cx + size * 0.02, y + size * 0.025), ch, font=font,
+                      fill=(0, 0, 0, 110))
+        else:
+            draw.text((cx + size * 0.045, y + size * 0.05), ch, font=font,
+                      fill=(0, 0, 0), stroke_width=black_w(size, _scale),
+                      stroke_fill=(0, 0, 0))
+    if not borderless:
+        for cx, y, ch, font, size, col, _scale in placed:
+            draw.text((cx, y), ch, font=font, fill=(0, 0, 0),
+                      stroke_width=black_w(size, _scale),
+                      stroke_fill=(0, 0, 0))
+        for cx, y, ch, font, size, col, _scale in placed:
+            draw.text((cx, y), ch, font=font, fill=(255, 255, 255),
+                      stroke_width=white_w(size, _scale),
+                      stroke_fill=(255, 255, 255))
+    grad_groups = {}
+    for cx, y, ch, font, size, col, scale in placed:
+        pair = _thumb_gradient_pair(col) if scale > 1.0 else None
+        if pair:
+            grad_groups.setdefault(pair, []).append((cx, y, ch, font))
+        else:
+            draw.text((cx, y), ch, font=font, fill=col)
+    for pair, items in grad_groups.items():
+        _paste_gradient_text(draw._image, items, pair)
     THUMB_TEXT_BOXES.append((x0, y0, x1, y1))
     return int(base)
 
@@ -6247,22 +6378,22 @@ def _thumb_ribbon(draw, box, text, fill, sub_color=(255, 255, 255),
     from PIL import Image, ImageDraw
     x0, y0, x1, y1 = box
     base_img = draw._image
-    layer = Image.new("RGBA", base_img.size, (0, 0, 0, 0))
+    # 2倍解像度で帯と文字を描画・回転し LANCZOS 縮小合成（ジャギー解消）。
+    # リボン上の文字はフチなし（borderless）で小文字潰れをゼロにする。
+    layer = Image.new("RGBA", (base_img.width * 2, base_img.height * 2),
+                      (0, 0, 0, 0))
     ldraw = ImageDraw.Draw(layer, "RGBA")
-    skew = 34
-    ldraw.polygon([(x0 + skew, y0), (x1, y0), (x1 - skew, y1), (x0, y1)],
-                  fill=fill, outline=(255, 255, 255), width=6)
-    # 斜め帯の左右の傾き分（skew）より内側に文字枠を取り、
-    # 端の文字がリボンからはみ出さないよう auto-fit させる
-    _thumb_rich_text(ldraw, (x0 + 70, y0 + 6, x1 - 70, y1 - 6), text,
+    skew = 68
+    ldraw.polygon([(x0 * 2 + skew, y0 * 2), (x1 * 2, y0 * 2),
+                   (x1 * 2 - skew, y1 * 2), (x0 * 2, y1 * 2)],
+                  fill=fill, outline=(255, 255, 255), width=12)
+    _thumb_rich_text(ldraw, ((x0 + 56) * 2, (y0 + 6) * 2,
+                             (x1 - 56) * 2, (y1 - 6) * 2), text,
                      sub_color=sub_color, accent_color=accent_color,
-                     max_size=max_size, angle=0)
-    rotated = layer.rotate(-angle, resample=Image.BICUBIC,
-                           center=((x0 + x1) / 2, (y0 + y1) / 2))
-    if base_img.mode == "RGBA":
-        base_img.alpha_composite(rotated)
-    else:
-        base_img.paste(rotated, (0, 0), rotated)
+                     max_size=max_size * 2, angle=0, borderless=True)
+    rotated = _downscale_rotated(layer, -angle, ((x0 + x1), (y0 + y1)),
+                                 base_img.size)
+    _composite_layer(base_img, rotated)
 
 
 def _thumb_vignette(img, strength=170):
@@ -6319,17 +6450,18 @@ def _thumb_gradient(top, bottom):
     return img
 
 
-def _thumb_fit(draw, text, max_w, max_h, start_size, min_size=56):
+def _thumb_fit(draw, text, max_w, max_h, start_size, min_size=56,
+               weight="dela"):
     """枠（幅・高さ両方）に収まる最大フォントを実測で選ぶ。"""
     size = start_size
     while size > min_size:
-        font = get_font(size, "black")
+        font = get_font(size, weight)
         bbox = draw.textbbox((0, 0), text, font=font,
-                             stroke_width=max(4, size // 10))
+                             stroke_width=max(3, int(size * 0.11)))
         if bbox[2] - bbox[0] <= max_w and bbox[3] - bbox[1] <= max_h:
             return font, size
         size -= 4
-    return get_font(min_size, "black"), min_size
+    return get_font(min_size, weight), min_size
 
 
 def _thumb_text_box(draw, box, text, fill, stroke_fill=(0, 0, 0),
@@ -6345,17 +6477,23 @@ def _thumb_text_box(draw, box, text, fill, stroke_fill=(0, 0, 0),
     # 下限（56px）でも収まらない長文は縮めず短縮する。
     # max_size が56未満の小ラベルは従来どおり収まるサイズまで縮める。
     eff_min = min(56, max_size)
+    if re.fullmatch(r"[0-9A-Za-z.%!?]+", text):
+        weight = "anton"
+    elif any(w in text for w in _THUMB_CRISIS_WORDS):
+        weight = "serifblack"
+    else:
+        weight = "dela"
     while len(text) > 4 and max_size >= 56:
         font, size = _thumb_fit(draw, text, x1 - x0, y1 - y0, max_size,
-                                min_size=eff_min)
+                                min_size=eff_min, weight=weight)
         bbox = draw.textbbox((0, 0), text, font=font,
-                             stroke_width=max(4, size // 10))
+                             stroke_width=max(3, int(size * 0.11)))
         if bbox[2] - bbox[0] <= x1 - x0 and bbox[3] - bbox[1] <= y1 - y0:
             break
         text = text[:-2].rstrip() + "…"
     font, size = _thumb_fit(draw, text, x1 - x0, y1 - y0, max_size,
-                            min_size=eff_min)
-    stroke = max(4, size // 10)
+                            min_size=eff_min, weight=weight)
+    stroke = max(3, int(size * 0.11))
     bbox = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
     if align == "left":
@@ -6460,8 +6598,8 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
         unit_part = m.group(2) if m else ""
         size = 400
         while size > 160:
-            f_num = get_font(size, "numblack")
-            f_unit = get_font(int(size * 0.42), "heading")
+            f_num = get_font(size, "anton")
+            f_unit = get_font(int(size * 0.42), "dela")
             w_num = draw.textlength(num_part, font=f_num)
             w_unit = draw.textlength(unit_part, font=f_unit) \
                 if unit_part else 0
@@ -6469,11 +6607,11 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
                 break
             size -= 16
         x, y = 66, 372 - size * 0.52
-        _passes = ((10, 12, (0, 0, 0), int(size * 0.055), (0, 0, 0)),
-                   (0, 0, (0, 0, 0), int(size * 0.055), (0, 0, 0)),
-                   (0, 0, (255, 255, 255), int(size * 0.026),
-                    (255, 255, 255)),
-                   (0, 0, (220, 38, 38), 0, (220, 38, 38)))
+        # フチはサイズ比例（黒0.11/白0.05）。本体は赤グラデーション。
+        _bw, _ww = int(size * 0.11), int(size * 0.05)
+        _passes = ((10, 12, (0, 0, 0), _bw, (0, 0, 0)),
+                   (0, 0, (0, 0, 0), _bw, (0, 0, 0)),
+                   (0, 0, (255, 255, 255), _ww, (255, 255, 255)))
         for dx, dy, fill, sw, sf in _passes:
             draw.text((x + dx, y + dy), num_part, font=f_num, fill=fill,
                       stroke_width=sw, stroke_fill=sf)
@@ -6482,6 +6620,12 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
                           unit_part, font=f_unit, fill=fill,
                           stroke_width=max(0, int(sw * 0.7)),
                           stroke_fill=sf)
+        _items = [(x, y, num_part, f_num)]
+        if unit_part:
+            _items.append((x + w_num + 26, y + size * 0.46,
+                           unit_part, f_unit))
+        _paste_gradient_text(img, _items,
+                             _thumb_gradient_pair((220, 38, 38)))
         draw_motif(draw, infer_motif(data), 1075, 172, 245, 0.6)
         _positive = any(w in (top_text + bot_text + str(data.get("title") or ""))
                         for w in ("達成", "完了", "成功", "倍", "伸び",
@@ -6559,7 +6703,8 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
                 _thumb_rich_text(draw, (bx + 8, base_y - bh + 18,
                                         bx + 220, base_y - bh + 132),
                                  label, sub_color=WHITE_C,
-                                 accent_color=(250, 204, 21), max_size=84)
+                                 accent_color=(250, 204, 21), max_size=84,
+                                 borderless=True)
             elif label:
                 _thumb_rich_text(draw, (bx - 30, base_y - bh - 118,
                                         bx + 198, base_y - bh - 8),
@@ -6571,7 +6716,7 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
         _thumb_ribbon(draw, (34, 22, 632, 152), bot_text, NAVY,
                       sub_color=WHITE_C, accent_color=(250, 204, 21),
                       max_size=94, angle=-6)
-        _thumb_rich_text(draw, (648, 16, W - 24, 212), top_text,
+        _thumb_rich_text(draw, (612, 52, W - 152, 244), top_text,
                          sub_color=(15, 23, 42),
                          accent_color=(220, 38, 38),
                          max_size=128, align="left", angle=-6)
@@ -6613,10 +6758,11 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
         _thumb_rich_text(ldraw, (815 - sw / 2 + 36, 282,
                                  815 + sw / 2 - 36, 468), stamp_word,
                          sub_color=(220, 38, 38),
-                         accent_color=(220, 38, 38), max_size=185)
+                         accent_color=(220, 38, 38), max_size=148,
+                         borderless=True, shadow=False)
         img = Image.alpha_composite(
             img.convert("RGBA"),
-            layer.rotate(11, resample=Image.BICUBIC, center=(815, 375)))
+            _rotate_layer_2x(layer, 11, (815, 375)))
         draw = ImageDraw.Draw(img, "RGBA")
         _thumb_rich_text(draw, (52, 14, 948, 194), top_line,
                          sub_color=(15, 23, 42),
@@ -6917,8 +7063,8 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
         _thumb_text_box(ldraw, (48, 420, 1050, 660), bot_text, YEL,
                         max_size=162, align="left")
         img = Image.alpha_composite(img.convert("RGBA"),
-                                    layer.rotate(3.5, resample=Image.BICUBIC,
-                                                 center=(W // 2, H // 2)))
+                                    _rotate_layer_2x(layer, 3.5,
+                                                     (W // 2, H // 2)))
         draw = ImageDraw.Draw(img, "RGBA")
 
     elif pattern == "bubble_big_bottom":
