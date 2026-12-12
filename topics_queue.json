@@ -411,7 +411,7 @@
       "visual_idea": "camera_pan: ダラけ君が目覚まし時計の看板を通過し続ける",
       "category": "オールジャンル",
       "sub_topic": "朝起きられない",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 42,
@@ -421,7 +421,7 @@
       "visual_idea": "crowd_sim: 100人のうちスヌーズ組が布団に戻る様子を色分け",
       "category": "オールジャンル",
       "sub_topic": "朝起きられない",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 43,
@@ -481,7 +481,7 @@
       "visual_idea": "dynamic_chart: 3条件の棒が競い合って伸びる",
       "category": "オールジャンル",
       "sub_topic": "集中力",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 49,
@@ -491,7 +491,7 @@
       "visual_idea": "crowd_sim: 周りの100人の集中が伝染する様子",
       "category": "オールジャンル",
       "sub_topic": "やる気",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 50,
@@ -551,7 +551,7 @@
       "visual_idea": "dynamic_chart: 倍速が上がるほど理解度の棒が下がる",
       "category": "オールジャンル",
       "sub_topic": "集中力",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 56,
@@ -561,7 +561,7 @@
       "visual_idea": "camera_pan: 短い看板が高速で流れ長文で止まる",
       "category": "オールジャンル",
       "sub_topic": "スマホ依存",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 57,
@@ -571,7 +571,7 @@
       "visual_idea": "dynamic_chart: あと1回の回数がカウントアップする",
       "category": "オールジャンル",
       "sub_topic": "スマホ依存",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 58,
@@ -611,7 +611,7 @@
       "visual_idea": "crowd_sim: 選択肢の数だけ棒人間が迷子になる",
       "category": "オールジャンル",
       "sub_topic": "決断疲れ",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 62,
@@ -641,7 +641,7 @@
       "visual_idea": "dynamic_chart: 習慣化の曲線が緩やかに上がる",
       "category": "オールジャンル",
       "sub_topic": "三日坊主",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 65,
@@ -651,7 +651,7 @@
       "visual_idea": "crowd_sim: 4日目で脱落する群衆が色分けされる",
       "category": "オールジャンル",
       "sub_topic": "三日坊主",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 66,
@@ -731,7 +731,7 @@
       "visual_idea": "crowd_sim: 100人のうち自分を見ている人数を色分け",
       "category": "オールジャンル",
       "sub_topic": "完璧主義",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 74,
@@ -741,7 +741,7 @@
       "visual_idea": "dynamic_chart: 思い出し回数が日ごとに減る曲線",
       "category": "オールジャンル",
       "sub_topic": "やる気",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 75,
@@ -751,7 +751,7 @@
       "visual_idea": "crowd_sim: 100人の中で自分の位置が光る",
       "category": "オールジャンル",
       "sub_topic": "やる気",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 76,
@@ -851,7 +851,7 @@
       "visual_idea": "dynamic_chart: 時間配分の棒が入れ替わる",
       "category": "オールジャンル",
       "sub_topic": "完璧主義",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 86,
@@ -861,7 +861,7 @@
       "visual_idea": "camera_pan: 教科書のページをパンして色の洪水を見る",
       "category": "オールジャンル",
       "sub_topic": "集中力",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 87,
@@ -881,7 +881,7 @@
       "visual_idea": "dynamic_chart: ミス回数が90分過ぎに跳ね上がる",
       "category": "オールジャンル",
       "sub_topic": "集中力",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 89,
@@ -891,7 +891,7 @@
       "visual_idea": "character: ハック博士が休憩の質を図解する",
       "category": "オールジャンル",
       "sub_topic": "スマホ依存",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 90,
@@ -991,7 +991,7 @@
       "visual_idea": "character: ダラけ君の頭上の渦が紙に移る",
       "category": "オールジャンル",
       "sub_topic": "決断疲れ",
-      "status": "pending"
+      "status": "approved"
     },
     {
       "id": 100,
@@ -1295,6 +1295,168 @@
         "action": "approved",
         "at": "2026-12-11T08:18:25.905Z",
         "round": "first"
+      },
+      {
+        "id": 41,
+        "label": "#041",
+        "title": "朝起きられないのは根性不足じゃない",
+        "category": "オールジャンル",
+        "sub_topic": "朝起きられない",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 42,
+        "label": "#042",
+        "title": "目覚ましを10個かけると逆に起きられない",
+        "category": "オールジャンル",
+        "sub_topic": "朝起きられない",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 48,
+        "label": "#048",
+        "title": "音楽を聞きながら勉強は本当に効くか",
+        "category": "オールジャンル",
+        "sub_topic": "集中力",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 49,
+        "label": "#049",
+        "title": "友達と勉強するとサボる人、進む人",
+        "category": "オールジャンル",
+        "sub_topic": "やる気",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 55,
+        "label": "#055",
+        "title": "動画を倍速で見ると理解が落ちる境界",
+        "category": "オールジャンル",
+        "sub_topic": "集中力",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 56,
+        "label": "#056",
+        "title": "短い動画ばかり見ると長文が読めない",
+        "category": "オールジャンル",
+        "sub_topic": "スマホ依存",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 57,
+        "label": "#057",
+        "title": "ゲームをやめられない脳の報酬設計",
+        "category": "オールジャンル",
+        "sub_topic": "スマホ依存",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 61,
+        "label": "#061",
+        "title": "選べないのは情報不足じゃなく過多",
+        "category": "オールジャンル",
+        "sub_topic": "決断疲れ",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 64,
+        "label": "#064",
+        "title": "習慣は21日で身につくは本当か",
+        "category": "オールジャンル",
+        "sub_topic": "三日坊主",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 65,
+        "label": "#065",
+        "title": "三日坊主は4日目に仕掛けがある",
+        "category": "オールジャンル",
+        "sub_topic": "三日坊主",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 73,
+        "label": "#073",
+        "title": "他人の目を気にしすぎる脳の誤算",
+        "category": "オールジャンル",
+        "sub_topic": "完璧主義",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 74,
+        "label": "#074",
+        "title": "恥ずかしさは数分で消えるのに残る理由",
+        "category": "オールジャンル",
+        "sub_topic": "やる気",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 75,
+        "label": "#075",
+        "title": "比べる相手を間違えると自信が消える",
+        "category": "オールジャンル",
+        "sub_topic": "やる気",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 85,
+        "label": "#085",
+        "title": "ノートをきれいに書くほど覚えない罠",
+        "category": "オールジャンル",
+        "sub_topic": "完璧主義",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 86,
+        "label": "#086",
+        "title": "蛍光ペンを引くほど大事な所が消える",
+        "category": "オールジャンル",
+        "sub_topic": "集中力",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 88,
+        "label": "#088",
+        "title": "集中力は90分で切れるようにできている",
+        "category": "オールジャンル",
+        "sub_topic": "集中力",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 89,
+        "label": "#089",
+        "title": "休憩でスマホを見ると休めていない理由",
+        "category": "オールジャンル",
+        "sub_topic": "スマホ依存",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
+      },
+      {
+        "id": 99,
+        "label": "#099",
+        "title": "悩みを紙に書くと頭が軽くなる理由",
+        "category": "オールジャンル",
+        "sub_topic": "決断疲れ",
+        "action": "approved",
+        "at": "2026-12-12T09:49:28.936871+00:00"
       }
     ],
     "rules": [
@@ -1308,10 +1470,10 @@
       "タイトルは短く結果が単体で分かる: 採用タイトル平均16.6字。「具体的な題材＋意外な結果/問い」が一目で分かる形にし、一般論・抽象語だけのタイトルは避ける"
     ],
     "stats": {
-      "updated_at": "2026-12-11T08:22:38.932132+00:00",
+      "updated_at": "2026-12-12T09:49:28.937087+00:00",
       "total_in_queue": 100,
-      "approved_or_done": 29,
-      "selection_events": 29,
+      "approved_or_done": 47,
+      "selection_events": 47,
       "by_category": {
         "逆説データ型": {
           "approved": 8,
@@ -1359,8 +1521,8 @@
           "first_round_rate": 0.25
         },
         "オールジャンル": {
-          "approved": 0,
-          "pending": 60,
+          "approved": 18,
+          "pending": 42,
           "done": 0,
           "total_in_queue": 60,
           "first_round_presented": null,
@@ -1370,60 +1532,60 @@
       },
       "by_sub_topic": {
         "やる気": {
-          "approved": 2,
-          "pending": 14,
+          "approved": 5,
+          "pending": 11,
           "done": 0,
           "total_in_queue": 16,
-          "share_of_approved": 0.069
+          "share_of_approved": 0.106
         },
         "三日坊主": {
-          "approved": 4,
-          "pending": 7,
+          "approved": 6,
+          "pending": 5,
           "done": 0,
           "total_in_queue": 11,
-          "share_of_approved": 0.138
+          "share_of_approved": 0.128
         },
         "朝起きられない": {
-          "approved": 3,
-          "pending": 4,
+          "approved": 5,
+          "pending": 2,
           "done": 0,
           "total_in_queue": 7,
-          "share_of_approved": 0.103
+          "share_of_approved": 0.106
         },
         "先延ばし": {
           "approved": 2,
           "pending": 8,
           "done": 0,
           "total_in_queue": 10,
-          "share_of_approved": 0.069
+          "share_of_approved": 0.043
         },
         "完璧主義": {
-          "approved": 5,
-          "pending": 4,
+          "approved": 7,
+          "pending": 2,
           "done": 0,
           "total_in_queue": 9,
-          "share_of_approved": 0.172
+          "share_of_approved": 0.149
         },
         "集中力": {
-          "approved": 6,
-          "pending": 21,
+          "approved": 10,
+          "pending": 17,
           "done": 0,
           "total_in_queue": 27,
-          "share_of_approved": 0.207
+          "share_of_approved": 0.213
         },
         "決断疲れ": {
-          "approved": 5,
-          "pending": 7,
+          "approved": 7,
+          "pending": 5,
           "done": 0,
           "total_in_queue": 12,
-          "share_of_approved": 0.172
+          "share_of_approved": 0.149
         },
         "スマホ依存": {
-          "approved": 2,
-          "pending": 6,
+          "approved": 5,
+          "pending": 3,
           "done": 0,
           "total_in_queue": 8,
-          "share_of_approved": 0.069
+          "share_of_approved": 0.106
         }
       },
       "note": "pendingは未選定を含む（却下ではない）。カテゴリ採用率は初回選定（各20本提示）ベースのfirst_round_rateを見ること。オールジャンルは初回未提示。"
@@ -1431,5 +1593,6 @@
     "rules_updated_at": "2026-12-11T17:21:00+09:00",
     "note": "rulesは採用傾向の分析結果（Museが更新）。selection_history/statsは採用のたびに自動更新。",
     "rules_basis": "初回選定2026-12-11: 旧構成5ジャンル×20本=100本から29本採用。カテゴリ採用率は提示20本ベース。sub_topicは採用内訳の構成比（提示側の内訳が不明なため率ではない）。オールジャンル60本は未提示のため分析対象外。"
-  }
+  },
+  "updated_at": "2026-12-12T09:49:28.937098+00:00"
 }
