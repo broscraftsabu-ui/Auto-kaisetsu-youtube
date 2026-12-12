@@ -1053,7 +1053,7 @@ def draw_brain_icon(draw, cx, cy, r):
 
 # ---------------------------------------------------------------- 独自ブランド要素
 def draw_character_marks(draw, head_cx, head_cy, r, character, ink, t=0.0,
-                         face=None, head_fill=None):
+                         face=None, head_fill=None, sweat_scale=1.0):
     """看板キャラの区別アイコン（最小限）。
 
     hack=頭上のミニマル電球＋白い眼鏡 / dara=汗1〜2個のみ。
@@ -1086,7 +1086,7 @@ def draw_character_marks(draw, head_cx, head_cy, r, character, ink, t=0.0,
             sx = head_cx + sgn * r * 1.18
             sy = head_cy - r * 0.42 + ((t * 0.7 + (0.5 if sgn > 0 else 0))
                                        % 1.0) * r * 0.55
-            sr = r * 0.17
+            sr = r * 0.17 * sweat_scale
             draw.polygon([(sx, sy - sr * 1.5),
                           (sx - sr * 0.8, sy + sr * 0.4),
                           (sx + sr * 0.8, sy + sr * 0.4)],
@@ -2178,7 +2178,8 @@ def _draw_face(draw, cx, cy, r, face, ink, t, look_dx=0, look_dy=0,
 
 def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
                     head=None, face=None, character=None, speaking=False,
-                    zzz_top_limit=None):
+                    zzz_top_limit=None, listener_marks=True,
+                    sweat_scale=1.0):
     """関節のある棒人間を action に合わせてアニメーション描画する。
 
     cx=中心x, ground=地面y, h=全高, t=シーン開始からの秒数。
@@ -2272,12 +2273,12 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
     shoulder = (sh_x, sh_y)
     # 話者判別は微拡大＋口パク＋吹き出しで行う（黄色ハロー・集中線は廃止）
 
-    if not speaking and character in ("dara", "hack"):
+    if listener_marks and not speaking and character in ("dara", "hack"):
         # 聞き手リアクション: ダラけ君=汗、ハック博士=うなずき線
         if character == "dara":
             sy = head_cy - r * 0.55 + ((t * 0.7) % 1.0) * h * 0.14
             sx = head_cx - m * r * 1.18
-            sr = h * 0.038
+            sr = h * 0.038 * sweat_scale
             draw.polygon([(sx, sy - sr * 1.6), (sx - sr * 0.8, sy + sr * 0.4),
                           (sx + sr * 0.8, sy + sr * 0.4)],
                          fill=(96, 165, 250, 220))
@@ -2454,7 +2455,8 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
     _draw_face(draw, head_cx, head_cy, r, face, face_ink, t,
                look_dx=m * r * 0.08, look_dy=look_dy, speaking=speaking)
     draw_character_marks(draw, head_cx, head_cy, r, character, face_ink,
-                         t=t, face=face, head_fill=head_fill)
+                         t=t, face=face, head_fill=head_fill,
+                         sweat_scale=sweat_scale)
     # 話者判別: 微拡大（speaking時にh×1.045）＋吹き出し＋ジェスチャー。
     # 口は描かない。
 
@@ -2506,7 +2508,7 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
         # 汗
         sy = head_cy - r * 0.4 + ((t * 0.8) % 1.0) * h * 0.16
         sx = head_cx - r * 1.05
-        sr = h * 0.05
+        sr = h * 0.05 * sweat_scale
         draw.polygon([(sx, sy - sr * 1.5), (sx - sr * 0.8, sy + sr * 0.4),
                       (sx + sr * 0.8, sy + sr * 0.4)], fill=(96, 165, 250))
         draw.ellipse([sx - sr * 0.8, sy, sx + sr * 0.8, sy + sr * 1.4],
@@ -6149,19 +6151,82 @@ def _thumb_stick(draw, cx, ground, h, action, t, character,
     頭だけ別色のパンダ/心霊化を防ぐ（2026-12-12 バグ修正）。
     """
     col = (203, 213, 225) if dark_bg else (30, 41, 59)
+    # 聞き手マーク（博士のうなずき弧）は頭頂のゴミ線に見えるため
+    # サムネでは描かない。汗も腕と重ならないよう控えめに。
     draw_stick_anim(draw, cx, ground, h, action, t, flip=flip,
-                    ink=col, head=col, character=character)
+                    ink=col, head=col, character=character,
+                    listener_marks=False, sweat_scale=0.68)
 
 
 def _thumb_bust(draw, cx, action, t, character="dara", dark_bg=True,
-                flip=1, h=840, ground=1090):
-    """上半身ドアップ: 腰から上だけ画面下部から見切れさせて大きく描く。
+                flip=1, h=680, ground=1010):
+    """上半身ドアップ: 胸〜両肩・腕のポーズが見える専用描画。
 
-    全身引きの2〜2.5倍サイズにし、頭頂が上部文字帯（y<175）へ
-    食い込まない高さに置く。全身単色ルールは _thumb_stick が守る。
+    全身棒人間をそのまま拡大すると頭だけ巨大化し、肩と腕が頭と
+    画面下に隠れて「丸い頭＋細い棒」のお団子シルエットになる。
+    そのため頭は相対的に小さく、肩幅と腕を大きく取った上半身
+    専用の比率で描く（1.5〜1.7倍相当）。全身単色ルールは維持。
     """
-    _thumb_stick(draw, cx, ground, h, action, t, character,
-                 dark_bg=dark_bg, flip=flip)
+    col = (203, 213, 225) if dark_bg else (30, 41, 59)
+    m = 1 if flip >= 0 else -1
+    r = h * 0.155
+    head_cx = cx + m * h * 0.02
+    head_cy = ground - h * 0.90
+    sh_y = ground - h * 0.69
+    lw = max(16, int(h * 0.045))
+    # 腕の手先（ポーズ別）。両肩・両腕が画面内に収まる位置に置く
+    if action == "surprise":
+        hands = [(cx - h * 0.30, sh_y - h * 0.24),
+                 (cx + h * 0.30, sh_y - h * 0.24)]
+    elif action == "celebrate":
+        hands = [(cx - h * 0.32, sh_y - h * 0.30),
+                 (cx + h * 0.32, sh_y - h * 0.30)]
+    elif action == "tired":
+        hands = [(cx - h * 0.26, sh_y + h * 0.26),
+                 (cx + h * 0.26, sh_y + h * 0.26)]
+    else:  # idle 等: 片手上げ・片手下げの説明ジェスチャー
+        hands = [(cx - m * h * 0.28, sh_y + h * 0.16),
+                 (cx + m * h * 0.30, sh_y - h * 0.18)]
+    # 胴体（肩から画面下へ見切れ）
+    draw.line([cx, sh_y, cx, ground + h * 0.10], fill=col, width=lw)
+    # 両肩〜腕（肘を外へ張って肩幅を見せる）
+    for hx, hy in hands:
+        side = 1 if hx >= cx else -1
+        elbow = (cx + side * h * 0.24, (sh_y + hy) / 2 + h * 0.05)
+        _seg(draw, (cx, sh_y), elbow, (hx, hy), col, lw)
+        draw.ellipse([hx - lw * 0.55, hy - lw * 0.55,
+                      hx + lw * 0.55, hy + lw * 0.55], fill=col)
+    draw.ellipse([cx - lw / 2, sh_y - lw / 2, cx + lw / 2, sh_y + lw / 2],
+                 fill=col)
+    # 頭（単色シルエット＋白丸目。博士は眼鏡で区別、頭頂ピンなし）
+    draw.ellipse([head_cx - r, head_cy - r, head_cx + r, head_cy + r],
+                 fill=col)
+    lum = 0.299 * col[0] + 0.587 * col[1] + 0.114 * col[2]
+    face_ink = (15, 23, 42) if lum > 140 else (248, 250, 252)
+    face = {"surprise": "surprise", "celebrate": "happy",
+            "tired": "tired"}.get(action, "normal")
+    _draw_face(draw, head_cx, head_cy, r, face, face_ink, t,
+               look_dx=m * r * 0.08)
+    if character == "hack":
+        glass = (15, 23, 42) if lum > 140 else (248, 250, 252)
+        ex, ey, gr = r * 0.38, head_cy - r * 0.08, r * 0.32
+        for sgn in (-1, 1):
+            bx = head_cx + sgn * ex
+            draw.ellipse([bx - gr, ey - gr * 0.82, bx + gr, ey + gr * 0.82],
+                         outline=glass, width=max(3, int(r * 0.10)))
+        draw.line([head_cx - ex + gr, ey, head_cx + ex - gr, ey],
+                  fill=glass, width=max(3, int(r * 0.10)))
+    elif face != "happy":
+        # 汗は控えめに（腕と重ならない小ささ・位置）
+        for sgn in (-1, 1):
+            sx = head_cx + sgn * r * 1.22
+            sy = head_cy - r * 0.35 + (r * 0.30 if sgn > 0 else 0)
+            sr = r * 0.115
+            draw.polygon([(sx, sy - sr * 1.5), (sx - sr * 0.8, sy + sr * 0.4),
+                          (sx + sr * 0.8, sy + sr * 0.4)],
+                         fill=(96, 165, 250))
+            draw.ellipse([sx - sr * 0.8, sy, sx + sr * 0.8,
+                          sy + sr * 1.4], fill=(96, 165, 250))
 
 
 def _thumb_grid_bg(base=(248, 250, 252), grid=(203, 213, 225), step=72):
@@ -6187,7 +6252,9 @@ def _thumb_ribbon(draw, box, text, fill, sub_color=(255, 255, 255),
     skew = 34
     ldraw.polygon([(x0 + skew, y0), (x1, y0), (x1 - skew, y1), (x0, y1)],
                   fill=fill, outline=(255, 255, 255), width=6)
-    _thumb_rich_text(ldraw, (x0 + 26, y0 + 6, x1 - 26, y1 - 6), text,
+    # 斜め帯の左右の傾き分（skew）より内側に文字枠を取り、
+    # 端の文字がリボンからはみ出さないよう auto-fit させる
+    _thumb_rich_text(ldraw, (x0 + 70, y0 + 6, x1 - 70, y1 - 6), text,
                      sub_color=sub_color, accent_color=accent_color,
                      max_size=max_size, angle=0)
     rotated = layer.rotate(-angle, resample=Image.BICUBIC,
@@ -6441,7 +6508,7 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
                       fill=(67, 56, 202), width=10)
         draw_motif(draw, infer_motif(data), 925, 395, 530, 0.5)
         _thumb_bust(draw, 430, "surprise", 0.35, "dara", dark_bg=True,
-                    h=840, ground=1090)
+                    h=680, ground=1010)
         img = _thumb_vignette(img)
         draw = ImageDraw.Draw(img, "RGBA")
         _thumb_rich_text(draw, (52, 12, 888, 186), top_text,
@@ -6466,7 +6533,10 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
         cols = ((148, 163, 184), (220, 38, 38)) if decline else \
             ((100, 116, 139), (37, 99, 235))
         token = _thumb_number_token(data) or "10倍"
-        short_label = "1倍" if "倍" in token else ""
+        # 低い棒は「1倍」ではなく「従来」、高い棒は先端に「10倍！」
+        short_label = "従来"
+        tall_label = token + "！" if token.endswith("倍") \
+            and not decline else token
         for i, (bh, col) in enumerate(zip(heights, cols)):
             bx = 115 + i * 275
             draw.rounded_rectangle([bx, base_y - bh, bx + 228, base_y],
@@ -6484,7 +6554,7 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
         # 数値ラベルは矢印の後に描き、矢印に隠れないようにする
         for i, bh in enumerate(heights):
             bx = 115 + i * 275
-            label = token if bh == max(heights) else short_label
+            label = tall_label if bh == max(heights) else short_label
             if label and bh == max(heights):
                 _thumb_rich_text(draw, (bx + 8, base_y - bh + 18,
                                         bx + 220, base_y - bh + 132),
@@ -6497,7 +6567,7 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
                                  accent_color=(220, 38, 38), max_size=84,
                                  align="left")
         _thumb_bust(draw, 1025, "tired" if decline else "surprise", 0.3,
-                    "dara", dark_bg=False, flip=-1, h=810, ground=1085)
+                    "dara", dark_bg=False, flip=-1, h=680, ground=1005)
         _thumb_ribbon(draw, (34, 22, 632, 152), bot_text, NAVY,
                       sub_color=WHITE_C, accent_color=(250, 204, 21),
                       max_size=94, angle=-6)
@@ -6528,8 +6598,9 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
         if stamp_word in bot_line and bot_line.strip() != stamp_word:
             bot_line = "やってるNG行動"
         draw_motif(draw, infer_motif(data), 815, 400, 530, 0.5)
-        _thumb_bust(draw, 245, "surprise", 0.35, "dara", dark_bg=False,
-                    h=830, ground=1095)
+        # 頭頂が左上コピー「書くほど停止」に重ならないよう右下へ
+        _thumb_bust(draw, 295, "surprise", 0.35, "dara", dark_bg=False,
+                    h=660, ground=1000)
         layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         ldraw = ImageDraw.Draw(layer, "RGBA")
         sw = 360 + len(stamp_word) * 175
@@ -6565,7 +6636,7 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
         for gy in range(0, H, 80):
             draw.line([0, gy, W, gy], fill=(12, 74, 110), width=2)
         _thumb_bust(draw, 500, "surprise", 0.35, "dara", dark_bg=True,
-                    h=880, ground=1110)
+                    h=680, ground=1010)
         draw.ellipse([595, 125, 1005, 535], fill=(15, 23, 42, 238),
                      outline=WHITE_C, width=20)
         draw.line([955, 485, 1145, 675], fill=WHITE_C, width=38)
@@ -6624,10 +6695,10 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
             ax = 512 + i * 86
             draw.polygon([(ax, 252), (ax + 104, 360), (ax, 468)],
                          fill=col, outline=WHITE_C, width=6)
-        _thumb_ribbon(draw, (34, 540, 596, 682), left_label,
+        _thumb_ribbon(draw, (50, 526, 582, 668), left_label,
                       (185, 28, 28), sub_color=WHITE_C,
                       accent_color=(250, 204, 21), max_size=96, angle=-5)
-        _thumb_ribbon(draw, (684, 540, 1246, 682), right_label, NAVY,
+        _thumb_ribbon(draw, (698, 526, 1230, 668), right_label, NAVY,
                       sub_color=WHITE_C, accent_color=(250, 204, 21),
                       max_size=96, angle=-5)
 
@@ -6657,11 +6728,11 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
                                    fill=fill, outline=WHITE_C, width=8)
             _thumb_bust(draw, px0 + 283, "idle", 0.5, "dara",
                         dark_bg=True, flip=1 if i == 0 else -1,
-                        h=760, ground=1025)
-            _thumb_ribbon(draw, (px0 + 18, 562, px1 - 18, 678),
+                        h=545, ground=925)
+            _thumb_ribbon(draw, (px0 + 10, 558, px1 - 10, 680),
                           label_a if i == 0 else label_b, (15, 23, 42),
                           sub_color=WHITE_C,
-                          accent_color=(250, 204, 21), max_size=72,
+                          accent_color=(250, 204, 21), max_size=60,
                           angle=-4)
         draw.ellipse([548, 268, 732, 452], fill=(250, 204, 21),
                      outline=(15, 23, 42), width=10)
