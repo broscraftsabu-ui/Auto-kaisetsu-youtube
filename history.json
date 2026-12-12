@@ -14741,7 +14741,7 @@
           {
             "speaker": "hack",
             "emotion": "neutral",
-            "heading": "ブドウ糖の研究",
+            "heading": "注意資源の消耗",
             "block_id": 0,
             "visual_type": "cross_section",
             "se_type": "pop",
@@ -15013,7 +15013,7 @@
           {
             "speaker": "hack",
             "emotion": "neutral",
-            "heading": "ブドウ糖の枯渇",
+            "heading": "ブレーキ不全",
             "block_id": 2,
             "visual_type": "cross_section",
             "se_type": "pop",
