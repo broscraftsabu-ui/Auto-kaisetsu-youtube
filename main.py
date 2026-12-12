@@ -5848,7 +5848,8 @@ def render_chapter_card(section_no, section_title, out_path, anim_base=False):
 
 
 # ---------------------------------------------------------------- サムネイル
-# 2026-12-12 再構築: A〜Hの騒がしい装飾路線（集中線・斜めリボン・
+# 2026-12-12 再構築（後にデータ・ストーリー構図へ全面刷新）:
+# A〜Hの騒がしい装飾路線（集中線・斜めリボン・
 # 二重太フチ・原色背景・紙吹雪・丸バッジ）を廃止し、I・J・Kの
 # 「引き算デザイン」を拡大・洗練した主力5パターンに一本化する。
 #   clean_statement    余白×巨大1フレーズ＋キャラ1人（I進化版）
@@ -5862,10 +5863,14 @@ def render_chapter_card(section_no, section_title, out_path, anim_base=False):
 # 旧A〜Kと旧10パターンの描画コードは明示指定時のみ残し、
 # 自動選択では使わない。
 THUMB_W, THUMB_H = 1280, 720
-THUMB_PATTERNS = ["clean_statement", "clean_chart", "clean_silhouette",
-                  "clean_giant_number", "clean_split"]
+THUMB_PATTERNS = ["story_cliff_chart", "story_scale_tower",
+                  "story_weight_crush", "story_crowd_pyramid",
+                  "story_energy_drain"]
 THUMB_MINIMAL_PATTERNS = tuple(THUMB_PATTERNS)
-THUMB_OLD_PATTERNS = ["diag_vs", "giant_number", "closeup_burst",
+THUMB_OLD_PATTERNS = ["clean_statement", "clean_chart",
+                      "clean_silhouette", "clean_giant_number",
+                      "clean_split",
+                      "diag_vs", "giant_number", "closeup_burst",
                       "bar_arrow_jump", "stamp_warning", "brain_xray",
                       "before_after", "two_choice_quiz",
                       "minimal_single_word", "minimal_data_graph",
@@ -5932,25 +5937,33 @@ def _thumb_number_token(data):
 
 # 旧パターン名のヒントが来たら洗練5パターンの対応先へ読み替える
 _THUMB_HINT_ALIASES = {
-    "diag_vs": "clean_split", "before_after": "clean_split",
-    "two_choice_quiz": "clean_split", "giant_number": "clean_giant_number",
-    "closeup_burst": "clean_silhouette", "brain_xray": "clean_silhouette",
-    "minimal_silhouette": "clean_silhouette",
-    "bar_arrow_jump": "clean_chart", "minimal_data_graph": "clean_chart",
-    "stamp_warning": "clean_statement",
-    "minimal_single_word": "clean_statement",
+    "diag_vs": "story_weight_crush", "before_after": "story_scale_tower",
+    "two_choice_quiz": "story_weight_crush",
+    "giant_number": "story_scale_tower",
+    "closeup_burst": "story_energy_drain",
+    "brain_xray": "story_energy_drain",
+    "minimal_silhouette": "story_energy_drain",
+    "bar_arrow_jump": "story_cliff_chart",
+    "minimal_data_graph": "story_cliff_chart",
+    "stamp_warning": "story_weight_crush",
+    "minimal_single_word": "story_crowd_pyramid",
+    "clean_statement": "story_crowd_pyramid",
+    "clean_chart": "story_cliff_chart",
+    "clean_silhouette": "story_energy_drain",
+    "clean_giant_number": "story_scale_tower",
+    "clean_split": "story_weight_crush",
 }
 
 
 def choose_thumb_pattern(history, data=None):
-    """洗練・引き算サムネ主力5パターンから企画の切り口で選ぶ。
+    """データ・ストーリー構図5パターンから企画の切り口で選ぶ。
 
-    - 数字が主役（〇%・〇倍・2桁以上の回数等）→ clean_giant_number
-    - 急落・脱落・率の変化など図解1つで伝わる → clean_chart
-    - スマホ依存・脳が溶ける等の雰囲気比喩 → clean_silhouette
-    - NG vs OK・対比ワード2つ → clean_split
-    - それ以外（短い1フレーズの断定）→ clean_statement
-    旧A〜Kのヒントは対応する新パターンへ読み替える。
+    - 急落・脱落・率の変化を統計チャートで見せる → story_cliff_chart
+    - 倍・回数・日数の圧倒的縮尺差 → story_scale_tower
+    - TODO/タスクの重圧・抱える vs 絞る対比 → story_weight_crush
+    - 100人分布・上位〇%の生存者可視化 → story_crowd_pyramid
+    - スマホ依存・脳バッテリー消耗の仕組み図解 → story_energy_drain
+    旧パターンのヒントは対応する新パターンへ読み替える。
     直前動画と同パターンになる場合は、次点との差が小さいときだけ回避。
     """
     data = data or {}
@@ -5962,35 +5975,43 @@ def choose_thumb_pattern(history, data=None):
                     ("title", "theme", "thumb_top", "thumb_bottom",
                      "thumb_minimal", "core_message", "sub_topic"))
     scores = {q: 0.0 for q in THUMB_PATTERNS}
-    scores["clean_statement"] = 1.0  # 既定は余白×1フレーズ
+    scores["story_cliff_chart"] = 1.0  # 既定は精密データチャート
     token = _thumb_number_token(data)
+    if any(w in text for w in ("急落", "脱落", "折れ線", "グラフ",
+                               "日目", "完了率", "成功率", "半減",
+                               "消える", "続かない", "三日坊主")):
+        scores["story_cliff_chart"] += 4
     if token:
         unit = _THUMB_NUMBER_RE.search(token)
-        strong = unit and (unit.group(2) in _THUMB_STRONG_UNITS
-                           or float(unit.group(1)) >= 10)
-        # 「3つ」のような小さい個数は対比の脇役なので巨大数字にしない
-        scores["clean_giant_number"] += 5 if strong else 1
-    if any(w in text for w in ("急落", "脱落", "折れ線", "グラフ",
-                               "日目で終了", "完了率", "成功率",
-                               "半減", "倍増", "推移")):
-        scores["clean_chart"] += 4
-    if any(w in text for w in ("溶ける", "シルエット", "止まっている",
-                               "スマホ依存", "依存", "中毒", "電池切れ",
-                               "脳内バッテリー")):
-        scores["clean_silhouette"] += 4
-    if any(w in text for w in ("vs", "VS", "対比", "ほど", "逆効果",
-                               "勘違い", "思い込み", "NG", "間違い",
-                               "ビフォー", "アフター", "どっち")):
-        scores["clean_split"] += 3
+        if unit and unit.group(2) in ("倍", "回", "日") \
+                and float(unit.group(1)) >= 10:
+            scores["story_scale_tower"] += 5
+        if unit and unit.group(2) in ("%", "％"):
+            scores["story_cliff_chart"] += 2
+            scores["story_crowd_pyramid"] += 2
+    if any(w in text for w in ("倍", "タワー", "積み重ね", "年間",
+                               "100回", "300日", "縮尺", "高さ")):
+        scores["story_scale_tower"] += 3
+    if any(w in text for w in ("TODO", "タスク", "やることリスト",
+                               "抱える", "絞る", "リスト", "付箋",
+                               "重圧", "押し潰", "10個", "3つ")):
+        scores["story_weight_crush"] += 4
     if data.get("thumb_a") and data.get("thumb_b"):
-        scores["clean_split"] += 4
+        scores["story_weight_crush"] += 3
+    if any(w in text for w in ("100人", "上位", "分布", "何人",
+                               "生存", "ピラミッド", "少数派",
+                               "大多数", "みんな")):
+        scores["story_crowd_pyramid"] += 4
+    if any(w in text for w in ("スマホ", "依存", "中毒", "通知",
+                               "バッテリー", "電池", "消耗", "溶ける",
+                               "脳内", "ドーパミン", "SNS")):
+        scores["story_energy_drain"] += 4
     videos = (history or {}).get("videos") or []
     last = videos[-1].get("thumb_pattern") if videos else None
     ranked = sorted(THUMB_PATTERNS, key=lambda q: -scores[q])
     if ranked[0] == last and scores[ranked[0]] - scores[ranked[1]] <= 1:
         return ranked[1]
     return ranked[0]
-
 
 _THUMB_HIGHLIGHT_WORDS = (
     # 複合語を先に（単語の真っ二つ分割を防ぐ）
@@ -6722,12 +6743,654 @@ def _thumb_stripes(draw, y0, y1, col_a=(17, 24, 39), col_b=(250, 204, 21)):
                       (x + (y1 - y0), y0)], fill=col_a)
 
 
-def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
-    """サムネイル (1280x720) を洗練・引き算の主力5パターンから選んで描く。
+# ---- データ・ストーリーサムネ (2026-12-12 全面刷新) ----
+# 「文字＋横に棒立ちキャラ」を全廃し、画面の65%以上を使って
+# 実験・統計・物理メタファーそのものを描く5パターン。
+#   story_cliff_chart    精密データ急落・落下グラフ型
+#   story_scale_tower    圧倒的縮尺差・高さ比較グラフ型
+#   story_weight_crush   物理メタファー・重圧比較型
+#   story_crowd_pyramid  100人分布・生存者可視化型
+#   story_energy_drain   脳内メカニズム・システム図解型
+#
+# 描画方式の選定: 本番はGitHub Actionsで動くが、ワークフローファイルは
+# コネクタ経由でpushできない(403)。Playwrightはブラウザ本体の
+# インストール手順がワークフロー側に必要で、cairosvgはlibcairo等の
+# システムライブラリ依存があり、どちらもワークフロー変更なしでは
+# Actions上で確実に動く保証がない。そのため既存依存(Pillow)のみで
+# 3倍スーパーサンプリング描画→LANCZOS縮小し、ドロップシャドウ
+# (ガウスぼかし)・ラジアルグラデーション・精密方眼・ベジェ曲線
+# (Catmull-Romサンプリング)でSVG級の質感を出す方式にした。
+# 依存追加ゼロでローカルとActionsの出力が完全一致する。
+STORY_PATTERNS = ["story_cliff_chart", "story_scale_tower",
+                  "story_weight_crush", "story_crowd_pyramid",
+                  "story_energy_drain"]
+_STORY_SS = 3  # スーパーサンプリング倍率
 
-    集中線・斜めリボン・二重太フチ・バッジ等の騒がしい装飾は使わず、
-    余白と巨大な1フレーズ/図解/数字で引く。旧A〜Kと旧10パターンは
-    明示指定時のみ描画し、自動選択では使わない。
+
+class _SC:
+    """1280x720座標で描き、内部では3倍解像度でラスタライズする画布。"""
+
+    def __init__(self, dark=False):
+        from PIL import Image, ImageDraw, ImageFilter
+        self._Image, self._ImageDraw = Image, ImageDraw
+        self._filter = ImageFilter
+        self.s = _STORY_SS
+        self.dark = dark
+        self.img = self._bg(dark)
+        self.draw = ImageDraw.Draw(self.img, "RGBA")
+
+    def _bg(self, dark):
+        # 微細なラジアルグラデーション＋精密方眼で、のっぺり感を消す
+        Image = self._Image
+        small_w, small_h = 160, 90
+        cx, cy = (0.38, 0.34) if not dark else (0.62, 0.42)
+        inner = (15, 23, 42) if dark else (255, 255, 255)
+        outer = (7, 11, 22) if dark else (241, 245, 249)
+        px = []
+        for yy in range(small_h):
+            for xx in range(small_w):
+                d = ((xx / small_w - cx) ** 2
+                     + (yy / small_h - cy) ** 2) ** 0.5
+                t = min(1.0, d / 0.85)
+                px.append(tuple(int(inner[i] + (outer[i] - inner[i]) * t)
+                                for i in range(3)))
+        img = Image.new("RGB", (small_w, small_h))
+        img.putdata(px)
+        img = img.resize((THUMB_W * self.s, THUMB_H * self.s),
+                         Image.Resampling.BICUBIC)
+        draw = self._ImageDraw.Draw(img, "RGBA")
+        grid = (148, 163, 184, 26) if dark else (148, 163, 184, 44)
+        step = 64 * self.s
+        for gx in range(0, THUMB_W * self.s + 1, step):
+            draw.line([gx, 0, gx, THUMB_H * self.s], fill=grid,
+                      width=self.s)
+        for gy in range(0, THUMB_H * self.s + 1, step):
+            draw.line([0, gy, THUMB_W * self.s, gy], fill=grid,
+                      width=self.s)
+        return img
+
+    def p(self, x, y):
+        return (x * self.s, y * self.s)
+
+    def line(self, pts, fill, width=4, joint="curve"):
+        self.draw.line([self.p(x, y) for x, y in pts], fill=fill,
+                       width=max(1, int(width * self.s)), joint=joint)
+        r = width * self.s / 2
+        for x, y in (pts[0], pts[-1]):
+            cx, cy = self.p(x, y)
+            self.draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=fill)
+
+    def curve(self, pts, fill, width=4):
+        """Catmull-Romスプラインで滑らかな曲線を描く。"""
+        if len(pts) < 3:
+            self.line(pts, fill, width)
+            return
+        ext = [pts[0]] + list(pts) + [pts[-1]]
+        sampled = []
+        for i in range(len(ext) - 3):
+            p0, p1, p2, p3 = ext[i:i + 4]
+            for j in range(24):
+                t = j / 24
+                t2, t3 = t * t, t * t * t
+                sampled.append(tuple(
+                    0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * t
+                           + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2
+                           + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3)
+                    for k in (0, 1)))
+        sampled.append(pts[-1])
+        self.line(sampled, fill, width)
+
+    def ellipse(self, box, fill=None, outline=None, width=3):
+        self.draw.ellipse([box[0] * self.s, box[1] * self.s,
+                           box[2] * self.s, box[3] * self.s],
+                          fill=fill, outline=outline,
+                          width=max(1, int(width * self.s)))
+
+    def circle(self, cx, cy, r, fill=None, outline=None, width=3):
+        self.ellipse([cx - r, cy - r, cx + r, cy + r], fill=fill,
+                     outline=outline, width=width)
+
+    def rect(self, box, fill=None, outline=None, width=3):
+        self.draw.rectangle([box[0] * self.s, box[1] * self.s,
+                             box[2] * self.s, box[3] * self.s],
+                            fill=fill, outline=outline,
+                            width=max(1, int(width * self.s)))
+
+    def rrect(self, box, radius, fill=None, outline=None, width=3):
+        self.draw.rounded_rectangle(
+            [box[0] * self.s, box[1] * self.s,
+             box[2] * self.s, box[3] * self.s],
+            radius=radius * self.s, fill=fill, outline=outline,
+            width=max(1, int(width * self.s)))
+
+    def polygon(self, pts, fill=None, outline=None, width=3):
+        self.draw.polygon([self.p(x, y) for x, y in pts], fill=fill,
+                          outline=outline,
+                          width=max(1, int(width * self.s)))
+
+    def shadow(self, box, radius=18, alpha=70, dy=10, blur=14,
+               ellipse=False):
+        """柔らかいドロップシャドウを敷く。"""
+        Image = self._Image
+        pad = blur * 3
+        w = int((box[2] - box[0] + pad * 2) * self.s)
+        h = int((box[3] - box[1] + pad * 2) * self.s)
+        layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        d = self._ImageDraw.Draw(layer)
+        inner = [pad * self.s, pad * self.s,
+                 (box[2] - box[0] + pad) * self.s,
+                 (box[3] - box[1] + pad) * self.s]
+        if ellipse:
+            d.ellipse(inner, fill=(15, 23, 42, alpha))
+        else:
+            d.rounded_rectangle(inner, radius=radius * self.s,
+                                fill=(15, 23, 42, alpha))
+        layer = layer.filter(self._filter.GaussianBlur(blur * self.s / 2))
+        self.img.paste(layer, (int((box[0] - pad) * self.s),
+                               int((box[1] - pad + dy) * self.s)), layer)
+        self.draw = self._ImageDraw.Draw(self.img, "RGBA")
+
+    def glow(self, cx, cy, r, color, alpha=90):
+        Image = self._Image
+        pad = r
+        size = int((r * 2 + pad * 2) * self.s)
+        layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        d = self._ImageDraw.Draw(layer)
+        d.ellipse([pad * self.s, pad * self.s,
+                   (r * 2 + pad) * self.s, (r * 2 + pad) * self.s],
+                  fill=color + (alpha,))
+        layer = layer.filter(self._filter.GaussianBlur(r * self.s / 2))
+        self.img.paste(layer, (int((cx - r - pad) * self.s),
+                               int((cy - r - pad) * self.s)), layer)
+        self.draw = self._ImageDraw.Draw(self.img, "RGBA")
+
+    def arrow(self, x0, y0, x1, y1, fill, width=7, head=26):
+        import math
+        self.line([(x0, y0), (x1, y1)], fill, width)
+        ang = math.atan2(y1 - y0, x1 - x0)
+        for da in (2.65, -2.65):
+            self.line([(x1, y1),
+                       (x1 + head * math.cos(ang + da),
+                        y1 + head * math.sin(ang + da))], fill, width)
+
+    def text_w(self, text, size, weight="sansblack", tracking=0.0):
+        font = get_font(int(size * self.s), weight)
+        w = sum(self.draw.textlength(ch, font=font) for ch in text)
+        return w / self.s + tracking * size * max(0, len(text) - 1)
+
+    def text(self, x, y, text, size, fill, weight="sansblack",
+             align="left", tracking=0.0):
+        font = get_font(int(size * self.s), weight)
+        total = self.text_w(text, size, weight, tracking)
+        cx = x - total / 2 if align == "center" else \
+            x - total if align == "right" else x
+        for ch in text:
+            self.draw.text(self.p(cx, y), ch, font=font, fill=fill)
+            cx += self.draw.textlength(ch, font=font) / self.s \
+                + tracking * size
+        return total
+
+    def finish(self):
+        return self.img.resize((THUMB_W, THUMB_H),
+                               self._Image.Resampling.LANCZOS)
+
+
+def _story_wrap(sc, text, max_w, size, weight):
+    """単語を割らずに最大2行へ折る。収まらなければ None。"""
+    if sc.text_w(text, size, weight) <= max_w:
+        return [text]
+    best = None
+    for i in range(2, len(text) - 1):
+        if text[i - 1] in "、。？！…はがをにでとへも" or text[i] in "？！…":
+            a, b = text[:i], text[i:]
+            wa, wb = sc.text_w(a, size, weight), sc.text_w(b, size, weight)
+            if wa <= max_w and wb <= max_w:
+                score = abs(wa - wb)
+                if best is None or score < best[0]:
+                    best = (score, [a, b])
+    return best[1] if best else None
+
+
+def _story_headline(sc, box, text, color, accent, max_size=76,
+                    align="left", weight="sansblack"):
+    """水平・フチなし見出し。キーワード1語だけアクセント色。"""
+    raw = str(text or "").strip().replace("【", "").replace("】", "") \
+        .replace("**", "")
+    if not raw:
+        return
+    x0, y0, x1, y1 = box
+    size = float(max_size)
+    lines = None
+    while size > 30:
+        lines = _story_wrap(sc, raw, x1 - x0, size, weight)
+        if lines and size * 1.28 * len(lines) <= y1 - y0:
+            break
+        lines = None
+        size -= 4
+    if lines is None:
+        lines = [raw]
+        size = 34
+    span = _clean_accent_span(raw)
+    offset = 0
+    y = y0
+    for ln in lines:
+        total = sc.text_w(ln, size, weight, tracking=0.01)
+        cx = x0 + (x1 - x0 - total) / 2 if align == "center" else \
+            x1 - total if align == "right" else x0
+        for idx, ch in enumerate(ln):
+            gi = offset + idx
+            col = accent if (span and span[0] <= gi < span[1]) else color
+            font = get_font(int(size * sc.s), weight)
+            sc.draw.text(sc.p(cx, y), ch, font=font, fill=col)
+            cx += sc.draw.textlength(ch, font=font) / sc.s + size * 0.01
+        offset += len(ln)
+        y += size * 1.28
+    THUMB_TEXT_BOXES.append((x0, y0, x1, y1))
+
+
+# 芝居ポーズの関節定義（原点=足元中心、y下向き、高さ1.0）
+_STORY_POSES = {
+    "stand": {"head": (0, -0.88), "neck": (0, -0.72), "hip": (0, -0.42),
+              "el": (-0.24, -0.60), "hl": (-0.32, -0.86),
+              "er": (0.24, -0.60), "hr": (0.32, -0.86),
+              "kl": (-0.11, -0.22), "fl": (-0.15, 0),
+              "kr": (0.11, -0.22), "fr": (0.15, 0)},
+    "point": {"head": (0, -0.88), "neck": (0, -0.72), "hip": (0, -0.42),
+              "el": (-0.20, -0.58), "hl": (-0.16, -0.40),
+              "er": (0.22, -0.68), "hr": (0.42, -0.74),
+              "kl": (-0.11, -0.22), "fl": (-0.16, 0),
+              "kr": (0.12, -0.22), "fr": (0.18, 0)},
+    "tired": {"head": (0.07, -0.79), "neck": (0.02, -0.65),
+              "hip": (0, -0.40),
+              "el": (-0.20, -0.52), "hl": (-0.24, -0.34),
+              "er": (0.24, -0.52), "hr": (0.28, -0.36),
+              "kl": (-0.13, -0.20), "fl": (-0.19, 0),
+              "kr": (0.13, -0.20), "fr": (0.19, 0)},
+    "slide": {"head": (-0.30, -0.76), "neck": (-0.18, -0.60),
+              "hip": (0, -0.34),
+              "el": (-0.42, -0.78), "hl": (-0.52, -0.98),
+              "er": (-0.02, -0.80), "hr": (0.10, -1.0),
+              "kl": (0.24, -0.26), "fl": (0.46, -0.34),
+              "kr": (0.30, -0.14), "fr": (0.52, -0.10)},
+    "slump": {"head": (0.16, -0.58), "neck": (0.06, -0.46),
+              "hip": (0, -0.18),
+              "el": (-0.18, -0.34), "hl": (-0.26, -0.06),
+              "er": (0.26, -0.32), "hr": (0.34, -0.08),
+              "kl": (0.30, -0.14), "fl": (0.50, -0.02),
+              "kr": (0.22, -0.04), "fr": (0.42, 0.02)},
+    "surprise": {"head": (0, -0.88), "neck": (0, -0.72), "hip": (0, -0.42),
+                 "el": (-0.26, -0.66), "hl": (-0.20, -0.92),
+                 "er": (0.26, -0.66), "hr": (0.20, -0.92),
+                 "kl": (-0.12, -0.22), "fl": (-0.18, 0),
+                 "kr": (0.12, -0.22), "fr": (0.18, 0)},
+}
+
+
+def _story_stick(sc, cx, ground, h, pose="stand", color=(30, 41, 59),
+                 flip=1, eye=True, width_ratio=0.052):
+    """関節のある腕脚をベジェ曲線で描く芝居ポーズ棒人間（全身単色）。"""
+    P = _STORY_POSES.get(pose, _STORY_POSES["stand"])
+
+    def pt(name):
+        x, y = P[name]
+        return (cx + x * h * flip, ground + y * h)
+
+    lw = max(4.0, h * width_ratio)
+    for hip_k, knee_k, foot_k in (("hip", "kl", "fl"), ("hip", "kr", "fr")):
+        sc.curve([pt(hip_k), pt(knee_k), pt(foot_k)], color, lw)
+    sc.curve([pt("neck"),
+              ((pt("neck")[0] + pt("hip")[0]) / 2
+               + (pt("head")[0] - pt("neck")[0]) * 0.4,
+               (pt("neck")[1] + pt("hip")[1]) / 2),
+              pt("hip")], color, lw * 1.08)
+    for elbow_k, hand_k in (("el", "hl"), ("er", "hr")):
+        shoulder = (pt("neck")[0], pt("neck")[1] + h * 0.03)
+        sc.curve([shoulder, pt(elbow_k), pt(hand_k)], color, lw)
+    for name in ("el", "er", "kl", "kr", "hl", "hr", "fl", "fr"):
+        jx, jy = pt(name)
+        sc.circle(jx, jy, lw * 0.52, fill=color)
+    hx, hy = pt("head")
+    r = h * 0.115
+    sc.circle(hx, hy, r, fill=color)
+    if eye:
+        eye_col = (248, 250, 252) if color != (248, 250, 252) \
+            else (15, 23, 42)
+        for dx in (-0.38, 0.38):
+            sc.circle(hx + dx * r * flip, hy - r * 0.08, r * 0.13,
+                      fill=eye_col)
+    return (hx, hy, r)
+
+
+def _story_fallen(sc, cx, ground, h, color=(100, 116, 139), flip=1):
+    """谷底で倒れている棒人間（横たわり＋目が×）。"""
+    lw = max(3.5, h * 0.05)
+    hip = (cx, ground - h * 0.10)
+    neck = (cx - h * 0.34 * flip, ground - h * 0.16)
+    head = (cx - h * 0.52 * flip, ground - h * 0.20)
+    sc.curve([neck, ((neck[0] + hip[0]) / 2, ground - h * 0.20), hip],
+             color, lw)
+    sc.curve([hip, (cx + h * 0.30 * flip, ground - h * 0.22),
+              (cx + h * 0.52 * flip, ground - h * 0.06)], color, lw)
+    sc.curve([hip, (cx + h * 0.26 * flip, ground - h * 0.02),
+              (cx + h * 0.46 * flip, ground + h * 0.02)], color, lw)
+    sc.curve([neck, (cx - h * 0.30 * flip, ground - h * 0.42),
+              (cx - h * 0.10 * flip, ground - h * 0.48)], color, lw)
+    r = h * 0.13
+    sc.circle(head[0], head[1], r, fill=color)
+    eye = (248, 250, 252)
+    for dx, dy in ((-0.3, -0.2), (0.25, -0.2)):
+        ex, ey = head[0] + dx * r, head[1] + dy * r
+        sc.line([(ex - r * 0.16, ey - r * 0.16),
+                 (ex + r * 0.16, ey + r * 0.16)], eye, lw * 0.45)
+        sc.line([(ex - r * 0.16, ey + r * 0.16),
+                 (ex + r * 0.16, ey - r * 0.16)], eye, lw * 0.45)
+
+
+def _story_headline_text(data, default):
+    """知的好奇心ギャップ文（thumb_minimal優先、なければtop/bottom連結）。"""
+    phrase = str(data.get("thumb_minimal") or "").strip()
+    if phrase:
+        return phrase
+    top = str(data.get("thumb_top") or data.get("catch") or "").strip()
+    bot = str(data.get("thumb_bottom") or "").strip()
+    if top and bot:
+        return top + bot
+    return top or bot or default
+
+
+def _render_story_thumbnail(data, pattern):
+    """データ・ストーリー構図5パターンを描いて1280x720画像を返す。"""
+    ink = CLEAN_INK
+    red, blue = CLEAN_RED, CLEAN_BLUE
+    gray = (100, 116, 139)
+    faint = (203, 213, 225)
+    token = _thumb_number_token(data)
+
+    if pattern == "story_cliff_chart":
+        # 1: 精密データ急落・落下グラフ。軸・目盛り・補助線入りの
+        # 本物の統計チャートを画面の大半に描く。
+        sc = _SC(dark=False)
+        headline = _story_headline_text(
+            data, "なぜ4日目に88%が消えるのか？")
+        _story_headline(sc, (72, 34, 1208, 196), headline, ink, red,
+                        max_size=72)
+        x0, x1, y_top, y_base = 196, 1030, 238, 578
+        vals = [100, 92, 76, 12]
+        xs = [x0 + 70 + i * ((x1 - x0 - 140) / 3) for i in range(4)]
+
+        def vy(v):
+            return y_base - (v / 100) * (y_base - y_top)
+
+        for v in (100, 50, 0):
+            yy = vy(v)
+            xx = x0
+            while xx < x1:
+                sc.line([(xx, yy), (min(xx + 16, x1), yy)],
+                        (203, 213, 225), 2.5)
+                xx += 30
+            sc.text(x0 - 26, yy - 24, f"{v}%", 40, gray,
+                    weight="numblack", align="right")
+        sc.line([(x0, y_top - 16), (x0, y_base)], (148, 163, 184), 4)
+        sc.line([(x0, y_base), (x1 + 18, y_base)], (148, 163, 184), 4)
+        pts = [(xs[i], vy(vals[i])) for i in range(4)]
+        area = []
+        ext = [pts[0]] + pts + [pts[-1]]
+        for i in range(len(ext) - 3):
+            p0, p1, p2, p3 = ext[i:i + 4]
+            for j in range(20):
+                t = j / 20
+                t2, t3 = t * t, t * t * t
+                area.append(tuple(
+                    0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * t
+                           + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2
+                           + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3)
+                    for k in (0, 1)))
+        area.append(pts[-1])
+        sc.polygon(area + [(pts[-1][0], y_base), (pts[0][0], y_base)],
+                   fill=(239, 68, 68, 34))
+        sc.curve(pts, red, 15)
+        for px, py in pts:
+            sc.circle(px, py, 15, fill=(255, 255, 255), outline=red,
+                      width=7)
+        for i, px in enumerate(xs):
+            sc.text(px, y_base + 16, f"{i + 1}日目", 38, gray,
+                    align="center")
+        _story_stick(sc, 856, 520, 168, "slide", color=(30, 41, 59))
+        _story_fallen(sc, 946, 594, 100)
+        _story_fallen(sc, 796, 600, 80, flip=-1)
+        pin = token if (token and "%" in token) else "-88%"
+        if not pin.startswith("-"):
+            pin = "-" + pin
+        sc.shadow([560, 420, 748, 512], radius=20, alpha=60)
+        sc.rrect([560, 420, 748, 512], 20, fill=(255, 255, 255),
+                 outline=(226, 232, 240), width=3)
+        sc.text(654, 436, pin, 64, red, weight="numblack",
+                align="center")
+        sc.line([(730, 500), (918, 556)], red, 5)
+        sc.circle(922, 558, 9, fill=red)
+        return sc.finish()
+
+    if pattern == "story_scale_tower":
+        # 2: 圧倒的縮尺差。3日 vs 300日を実際の高さで見せる。
+        sc = _SC(dark=False)
+        headline = _story_headline_text(data, "3日坊主を100回やった結果…")
+        _story_headline(sc, (72, 34, 790, 196), headline, ink, blue,
+                        max_size=72)
+        ground = 648
+        sc.line([(90, ground), (1030, ground)], (148, 163, 184), 4)
+        sc.shadow([196, ground - 22, 316, ground], radius=6, alpha=55,
+                  dy=6)
+        sc.rrect([196, ground - 22, 316, ground], 6, fill=faint)
+        sc.text(256, ground - 96, "3日", 54, gray, align="center")
+        _story_stick(sc, 420, ground, 150, "slump", color=(100, 116, 139))
+        tx0, tx1, ty = 806, 1016, 238
+        sc.shadow([tx0, ty, tx1, ground], radius=14, alpha=80, dy=14)
+        from PIL import Image as _Img
+        grad = _Img.new("RGB", (1, 256))
+        for i in range(256):
+            t = i / 255
+            grad.putpixel((0, i), tuple(
+                int((96, 165, 250)[k] + ((37, 99, 235)[k]
+                                          - (96, 165, 250)[k]) * t)
+                for k in range(3)))
+        grad = grad.resize((int((tx1 - tx0) * sc.s),
+                            int((ground - ty) * sc.s)))
+        mask = _Img.new("L", grad.size, 0)
+        from PIL import ImageDraw as _ID
+        _ID.Draw(mask).rounded_rectangle(
+            [0, 0, grad.size[0], grad.size[1] + 40 * sc.s],
+            radius=14 * sc.s, fill=255)
+        sc.img.paste(grad, (int(tx0 * sc.s), int(ty * sc.s)), mask)
+        sc.draw = sc._ImageDraw.Draw(sc.img, "RGBA")
+        yy = ty + 56
+        while yy < ground - 30:
+            sc.line([(tx0 + 18, yy), (tx1 - 18, yy)],
+                    (255, 255, 255, 70), 3)
+            yy += 56
+        sc.text((tx0 + tx1) / 2, ty + 120, "300日", 76,
+                (255, 255, 255), align="center")
+        _story_stick(sc, (tx0 + tx1) / 2, ty, 118, "stand",
+                     color=(30, 41, 59))
+        arc = [(330, ground - 60), (470, 450), (620, 340), (786, 272)]
+        sc.curve(arc, blue, 9)
+        sc.arrow(740, 292, 792, 268, blue, width=9, head=34)
+        mult = token if (token and "倍" in token) else "100倍"
+        mm = _THUMB_NUMBER_RE.search(mult)
+        if mm:
+            num_w = sc.text_w(mm.group(1), 92, "numblack")
+            unit_w = sc.text_w(mm.group(2), 72, "sansblack")
+            mx = 520 - (num_w + unit_w) / 2
+            sc.text(mx, 336, mm.group(1), 92, blue, weight="numblack")
+            sc.text(mx + num_w + 6, 356, mm.group(2), 72, blue,
+                    weight="sansblack")
+        else:
+            sc.text(548, 316, mult, 92, blue, align="center")
+        return sc.finish()
+
+    if pattern == "story_weight_crush":
+        # 3: 物理メタファー・重圧比較。TODOブロック10個 vs 3個。
+        sc = _SC(dark=False)
+        sc.rect([0, 0, 640, 720], fill=(238, 242, 247, 255))
+        sc.line([(640, 0), (640, 720)], faint, 3)
+        left_word = str(data.get("thumb_a") or "10個抱える人")
+        right_word = str(data.get("thumb_b") or "3つに絞る人")
+        left_word = re.sub(r"^[ABＡＢ][：:]\s*", "", left_word)
+        right_word = re.sub(r"^[ABＡＢ][：:]\s*", "", right_word)
+        _story_headline(sc, (48, 40, 596, 130), left_word, ink, red,
+                        max_size=62, align="center")
+        _story_headline(sc, (684, 40, 1232, 130), right_word, ink, blue,
+                        max_size=62, align="center")
+        ground = 656
+
+        def block(cx, top, w, h, label, face, edge, tcol):
+            sc.shadow([cx - w / 2, top, cx + w / 2, top + h],
+                      radius=12, alpha=55, dy=7)
+            sc.rrect([cx - w / 2, top, cx + w / 2, top + h], 12,
+                     fill=face, outline=edge, width=3)
+            if label:
+                sc.text(cx, top + h / 2 - 21, label, 36, tcol,
+                        weight="numblack", align="center",
+                        tracking=0.08)
+
+        bw, bh = 300, 42
+        stack_top = ground - 66
+        for i in range(10):
+            top = stack_top - (i + 1) * (bh + 4)
+            off = (-14, 10, -6, 16, -18, 6, -10, 14, -4, 8)[i]
+            block(330 + off, top, bw, bh, "TODO",
+                  (255, 255, 255), (203, 213, 225), (148, 163, 184))
+        crush_c = (30, 41, 59)
+        sc.circle(150, ground - 34, 40, fill=crush_c)
+        for dx in (-14, 14):
+            sc.circle(150 + dx, ground - 42, 6, fill=(248, 250, 252))
+        sc.curve([(186, ground - 30), (250, ground - 52),
+                  (322, ground - 58)], crush_c, 15)
+        sc.curve([(120, ground - 14), (84, ground - 44),
+                  (58, ground - 78)], crush_c, 15)
+        sc.text(96, ground - 150, "×", 44, red,
+                weight="sansblack", align="center")
+        for i in range(3):
+            top = ground - (i + 1) * 74
+            block(900, top, 320, 66, "TODO" if i == 2 else "",
+                  (255, 255, 255), (203, 213, 225), (148, 163, 184))
+        _story_stick(sc, 900, ground - 3 * 74, 238, "point",
+                     color=(30, 41, 59))
+        sc.text(1096, 250, "✓", 84, blue, weight="sansblack",
+                align="center")
+        return sc.finish()
+
+    if pattern == "story_crowd_pyramid":
+        # 4: 100人分布・生存者可視化。10x10マトリクスで上位だけ発光。
+        sc = _SC(dark=False)
+        headline = _story_headline_text(data, "100人中、続くのは何人？")
+        _story_headline(sc, (72, 34, 1208, 150), headline, ink, blue,
+                        max_size=72)
+        top_n = 9
+        if token and "%" in token:
+            m = _THUMB_NUMBER_RE.search(token)
+            if m:
+                top_n = max(1, min(50, round(float(m.group(1)))))
+        cols, rows = 10, 10
+        gx0, gy0, dx, dy = 150, 216, 76, 44
+        glow_cx = gx0 + dx * (cols - top_n / 2 - 0.5)
+        sc.glow(glow_cx, gy0 + 6, 150, blue, alpha=70)
+        for r in range(rows):
+            for c in range(cols):
+                cx = gx0 + c * dx
+                ground = gy0 + r * dy + 34
+                is_top = (r == 0 and c >= cols - top_n)
+                col = blue if is_top else (165, 178, 196)
+                if is_top:
+                    _story_stick(sc, cx, ground, 58, "stand", color=col,
+                                 width_ratio=0.09)
+                else:
+                    _story_stick(sc, cx, ground, 50, "tired", color=col,
+                                 eye=False, width_ratio=0.09)
+        bx0 = gx0 + (cols - top_n) * dx - 44
+        bx1 = gx0 + (cols - 1) * dx + 44
+        sc.rrect([bx0, gy0 - 52, bx1, gy0 + 48], 22, outline=blue,
+                 width=5)
+        sc.line([(bx1, gy0 - 6), (1010, 250)], blue, 5)
+        sc.circle(1014, 252, 8, fill=blue)
+        sc.text(1030, 196, f"上位{top_n}%", 66, blue, align="left")
+        sc.text(1032, 282, f"100人中{top_n}人", 40, gray, align="left")
+        return sc.finish()
+
+    # 5: story_energy_drain（脳内メカニズム・システム図解）
+    sc = _SC(dark=True)
+    headline = _story_headline_text(data, "スマホが脳を吸い取る仕組み")
+    _story_headline(sc, (72, 36, 1208, 150), headline,
+                    (248, 250, 252), red, max_size=72)
+    hx, hy, hr = 320, 424, 178
+    sc.glow(hx, hy, 210, (239, 68, 68), alpha=46)
+    sc.circle(hx, hy, hr, fill=(15, 23, 42), outline=(203, 213, 225),
+              width=7)
+    for ox, oy, rr in ((-58, -82, 54), (34, -92, 60), (-8, -38, 50)):
+        sc.ellipse([hx + ox - rr, hy + oy - rr * 0.72,
+                    hx + ox + rr, hy + oy + rr * 0.72],
+                   outline=(100, 116, 139), width=5)
+    for dx in (-58, 58):
+        sc.curve([(hx + dx - 26, hy + 44), (hx + dx, hy + 56),
+                  (hx + dx + 26, hy + 44)], (203, 213, 225), 7)
+    sc.line([(hx - 30, hy + 104), (hx + 30, hy + 104)],
+            (203, 213, 225), 7)
+    bx0, by0, bx1, by1 = hx - 104, hy + 148, hx + 84, hy + 192
+    sc.rrect([bx0, by0, bx1, by1], 12, outline=(203, 213, 225),
+             width=5)
+    sc.rrect([bx1 + 6, by0 + 12, bx1 + 22, by1 - 12], 5,
+             fill=(203, 213, 225))
+    sc.rrect([bx0 + 7, by0 + 7, bx0 + 7 + (bx1 - bx0 - 14) * 0.06,
+              by1 - 7], 8, fill=red)
+    sc.text(bx1 + 44, by0 - 4, "3%", 52, red, weight="numblack")
+    px0, py0, px1, py1 = 884, 196, 1096, 600
+    sc.glow((px0 + px1) / 2, (py0 + py1) / 2, 240, (96, 165, 250),
+            alpha=64)
+    sc.shadow([px0, py0, px1, py1], radius=34, alpha=110, dy=16)
+    sc.rrect([px0, py0, px1, py1], 34, fill=(226, 232, 240),
+             outline=(15, 23, 42), width=8)
+    for i in range(4):
+        cy0 = py0 + 44 + i * 84
+        sc.rrect([px0 + 22, cy0, px1 - 22, cy0 + 64], 16,
+                 fill=(255, 255, 255))
+        sc.circle(px0 + 54, cy0 + 32, 17, fill=red if i == 0
+                  else (148, 163, 184))
+        sc.line([(px0 + 88, cy0 + 24), (px1 - 48, cy0 + 24)],
+                (100, 116, 139), 8)
+        sc.line([(px0 + 88, cy0 + 44), (px1 - 84, cy0 + 44)],
+                (203, 213, 225), 8)
+    sc.line([(px0 + 76, py1 - 30), (px1 - 76, py1 - 30)],
+            (100, 116, 139), 8)
+    for k, (sy, ey, bend) in enumerate(((280, 330, -60),
+                                        (398, 404, 0),
+                                        (516, 478, 60))):
+        path = [(px0 - 16, sy),
+                ((px0 + hx) / 2, (sy + ey) / 2 + bend),
+                (hx + hr + 26, ey)]
+        sc.curve(path, (239, 68, 68, 210), 8)
+        sc.arrow(hx + hr + 74, ey + (bend * 0.2), hx + hr + 22, ey,
+                 red, width=8, head=30)
+        for t in (0.3, 0.55, 0.8):
+            mt = 1 - t
+            qx = mt * mt * path[0][0] + 2 * mt * t * path[1][0] \
+                + t * t * path[2][0]
+            qy = mt * mt * path[0][1] + 2 * mt * t * path[1][1] \
+                + t * t * path[2][1]
+            sc.circle(qx, qy, 9 - k * 2, fill=(248, 113, 113))
+    drain = token if (token and "%" in token) else "-75%"
+    if not drain.startswith("-"):
+        drain = "-" + drain
+    sc.text(636, 164, drain, 76, red, weight="numblack",
+            align="center")
+    sc.text(636, 250, "消耗", 44, (203, 213, 225), align="center")
+    return sc.finish()
+
+
+def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
+    """サムネイル (1280x720) をデータ・ストーリー構図5パターンで描く。
+
+    画面の65%以上で実験・統計・物理メタファーそのものを精密に描き、
+    絵だけで異常事態や比較が伝わる構成。旧clean5・A〜K・旧10
+    パターンは明示指定時のみ描画し、自動選択では使わない。
     """
     from PIL import Image, ImageDraw
     if pattern not in (THUMB_PATTERNS + THUMB_OLD_PATTERNS
@@ -6751,6 +7414,11 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
     NAVY, RED_C, YEL = (13, 27, 62), (220, 38, 38), (250, 204, 21)
     WHITE_C, BLACK_C = (255, 255, 255), (10, 10, 12)
     THUMB_TEXT_BOXES.clear()
+
+    if pattern in STORY_PATTERNS:
+        img = _render_story_thumbnail(data, pattern)
+        img.save(out_path)
+        return pattern
 
     if pattern == "clean_statement":
         # 1: 余白×巨大1フレーズ＋キャラ1人（I進化版）。
@@ -7623,31 +8291,32 @@ OUTLINE_PROMPT = """あなたはYouTube「人の心理」解説チャンネル�
   良い例:「スマホを机に置くだけで集中力が下がる実験結果」
   悪い例:「自分へのご褒美が逆効果？やる気が出ない本当の理由と対策法」
   （何がどうなるのか結論が見えない）
-- thumb_top / thumb_bottom: サムネイル文言は【合計10〜14文字以内・
-  1要素3〜6文字】の短いパワーワード2要素にすること。説明文は禁止。
-  タイトルと同じ文章・言い換えをサムネに書くことも禁止（タイトルと
-  サムネで役割分担し、サムネは0.5秒で刺さる一言だけにする）。
-  例:「脳が停止」「9割が勘違い」「実は逆効果」「完了率10倍」
-  「書くほど停止」＋「3つで完了」のように、警告と解決の対比でもよい。
-  サムネは【洗練・引き算】路線のみ。集中線・斜めリボン・太い縁取り・
-  原色背景・バッジ等の騒がしい装飾は使わず、余白と巨大な1フレーズ／
-  図解1つ／数字1つで静かに引くこと。thumb_pattern_hint で構図を指定:
-  clean_statement（余白×巨大1フレーズ＋キャラ1人）/
-  clean_chart（シンプル図解1つ×結論ワード）/
-  clean_silhouette（ダーク1枚絵×鋭い一言）/
-  clean_giant_number（巨大数字×短文のみ）/
-  clean_split（静かな2分割対比）
-  thumb_minimal には短い1フレーズ（例「努力はムダ。」「4日目で終了」
-  「脳が溶ける。」）を必ず入れること（clean_statement / clean_chart /
-  clean_silhouette の主文言になる）。【文字数上限を厳守】
-  clean_statement: 4〜8文字 / clean_chart: 5〜8文字 /
-  clean_silhouette: 3〜6文字 / clean_split: 左右各3〜6文字。
-  上限を超える文言は禁止（余白と巨大文字が崩れるため）。
-  数字（〇倍・〇%）が主役の企画では
-  thumb_number にその数字（例「10倍」「88%」）を入れること。
+- サムネイルは【データ・ストーリー構図】路線のみ。画面の65%以上で
+  実験・統計・物理メタファーそのものを精密に描き、文字を隠しても
+  絵だけで異常事態や比較が伝わる構成にする（集中線・斜めリボン・
+  太い縁取り・原色背景・バッジ等の騒がしい装飾は使わない）。
+  thumb_pattern_hint で構図を指定:
+  story_cliff_chart（精密データ急落・落下グラフ）/
+  story_scale_tower（圧倒的縮尺差・高さ比較）/
+  story_weight_crush（TODOブロック重圧比較）/
+  story_crowd_pyramid（100人分布・生存者可視化）/
+  story_energy_drain（脳バッテリー消耗のシステム図解）
+  【コピーのネタバレ・説教禁止】「努力はムダ。」「年間300日」のような
+  説教や結果の全ネタバレは禁止。thumb_minimal には
+  「なぜ〇〇するのか？」「〇〇を3つに絞った結果…」のような
+  知的好奇心のギャップを作るフレーズ（8〜13文字程度、2行以内）を
+  必ず入れること。タイトルと同じ文章・言い換えも禁止。
+  例:「なぜ4日目に88%が消えるのか？」「3日坊主を100回やった結果…」
+  「100人中、続くのは何人？」「スマホが脳を吸い取る仕組み」
+  キーワード1語だけが赤/青でハイライトされるため、単語の途中で
+  色が変わるような不自然な区切り方はしないこと。
+  thumb_top / thumb_bottom は補助文言（各3〜6文字、合計10〜14文字）。
+  数字（〇倍・〇%）が図解の注釈になる企画では
+  thumb_number にその数字（例「100倍」「88%」）を入れること。
   数字は台本データに基づく場合のみ使い、捏造しないこと。
-  【clean_split の対比】thumb_a / thumb_b に対比ワードを左右各3〜6文字で
-  入れること（例「10個書く」vs「3つだけ」）。左右で同じ言葉を重複させないこと。
+  【story_weight_crush の対比】thumb_a / thumb_b に対比ラベルを
+  各3〜8文字で入れること（例「10個抱える人」vs「3つに絞る人」）。
+  左右で同じ言葉を重複させないこと。
 - 【抽象語の禁止】「真実」「罠」「カラクリ」「衝撃」「正体」「秘密」等の抽象語
   だけで題材や結論が分からないタイトル／サムネ文は禁止。使う場合も必ず
   具体的な題材と結果を併記すること。
@@ -7757,13 +8426,13 @@ unified（統一パレット固定）
 "sub_topic": "{sub_topic}",
 "intro_type": "relatable_struggle",
 "title": "動画タイトル",
-"thumb_top": "サムネ文言1：3〜6文字のパワーワード（タイトル言い換え禁止）",
-"thumb_bottom": "サムネ文言2：3〜6文字のパワーワード（合計10〜14文字）",
-"thumb_number": "数字が主役なら例「10倍」「88%」、なければ空文字",
-"thumb_pattern_hint": "clean_statement / clean_chart / clean_silhouette / clean_giant_number / clean_split のいずれか",
-"thumb_minimal": "主文言の短い1フレーズ。文字数上限厳守: clean_statement 4〜8文字/clean_chart 5〜8文字/clean_silhouette 3〜6文字（例「努力はムダ。」）",
-"thumb_a": "clean_split の左の対比ワード3〜6文字（例「10個書く」）、他は空文字",
-"thumb_b": "clean_split の右の対比ワード3〜6文字（例「3つだけ」）、他は空文字",
+"thumb_top": "サムネ補助文言1：3〜6文字（タイトル言い換え・説教・ネタバレ禁止）",
+"thumb_bottom": "サムネ補助文言2：3〜6文字（合計10〜14文字）",
+"thumb_number": "図解の注釈数字があれば例「100倍」「88%」、なければ空文字（捏造禁止）",
+"thumb_pattern_hint": "story_cliff_chart / story_scale_tower / story_weight_crush / story_crowd_pyramid / story_energy_drain のいずれか",
+"thumb_minimal": "見出しの知的好奇心ギャップ文8〜13文字程度・2行以内（例「なぜ4日目に88%が消えるのか？」）。説教・結果の全ネタバレ禁止",
+"thumb_a": "story_weight_crush の左ラベル3〜8文字（例「10個抱える人」）、他は空文字",
+"thumb_b": "story_weight_crush の右ラベル3〜8文字（例「3つに絞る人」）、他は空文字",
 "motif": "cake",
 "design": "unified",
 "description": "概要欄の文章（300文字程度）",
