@@ -5008,8 +5008,11 @@ def render_chapter_card(section_no, section_title, out_path, anim_base=False):
     _record_text_ink((lx, y - 108, lx + lw, y - 64), 44, "label", label)
     for line in lines:
         w = tracked_text_w(draw, line, font, size)
-        # 蛍光マーカーは文字の下端35%・背後にパステルブルーで敷く
-        draw_marker(draw, (WIDTH - w) / 2, y, w, size, kind="blue")
+        # 蛍光マーカーは07_statementと同様に文字の下端35%・背後に
+        # パステルブルーで敷く。章カードの大文字は字面がフォント枠の
+        # 上寄りに出るため、実字面の下端へ合うよう少し下げる。
+        draw_marker(draw, (WIDTH - w) / 2, y + size * 0.16, w, size,
+                    kind="blue")
         draw_label(draw, ((WIDTH - w) / 2, y), line, size, INK,
                    weight="heading", kind="heading")
         y += int(size * 1.3) + int(size * 0.22)
