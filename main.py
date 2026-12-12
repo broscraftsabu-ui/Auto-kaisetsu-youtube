@@ -191,6 +191,9 @@ THEMES = {
     },
 }
 CUR_THEME = "clean_white"
+# 動画ごとの視覚シード。制作開始時に履歴本数等から設定し、背景パターン・
+# 色味・構図バリアントの開始位置を動画ごとにずらして同じ絵の繰り返しを防ぐ。
+VIDEO_VISUAL_SEED = 0
 BG_TOP = THEMES[CUR_THEME]["bg_top"]
 BG_BOTTOM = THEMES[CUR_THEME]["bg_bottom"]
 INK = THEMES[CUR_THEME]["ink"]
@@ -1427,8 +1430,6 @@ def prepare_scenes_for_production(scenes, data=None):
         out.append(scene)
     return assign_visual_blocks(out)
 
-
-
 # 話題ブロック（15〜25秒）で画面キャンバスを維持するためのフィールド。
 # ブロック内では代表シーンの図解・背景・モチーフを使い続け、
 # ハイライト・グラフの伸び・群衆移動など意味のある動きだけを進める。
@@ -1478,19 +1479,31 @@ def assign_visual_blocks(scenes, block_size=4):
     if cur:
         blocks.append(cur)
     # 同じ背景・レイアウト・モチーフのブロックを連続させない
-    _alt_motifs = ["timer", "book", "clock", "mirror", "scale", "coffee",
-                   "smartphone", "bed"]
+    _alt_motifs = ["calendar", "battery", "rocket", "plant", "magnet",
+                   "trophy", "timer", "book", "mirror", "scale", "coffee",
+                   "smartphone", "bed", "game", "money", "cake"]
+    _generic_motifs = {"brain", "clock", "timer", "scale", ""}
     _prev_key = None
-    for block in blocks:
+    _recent_motifs = []
+    for bid0, block in enumerate(blocks):
         rep0 = block[0]
         key = (str(rep0.get("visual_type") or ""),
                str(rep0.get("motif") or ""), str(rep0.get("bg") or ""))
-        if key == _prev_key and not rep0.get("brand") and key[1]:
-            new_motif = next(m for m in _alt_motifs if m != key[1])
+        # 同じ絵の繰り返し防止: 汎用モチーフ（脳・時計等）が前ブロックと
+        # 同じなら、ブロック番号で回した別モチーフに差し替える。
+        # テーマ固有モチーフ（スマホ等）の連続は内容一致を優先して残す。
+        if (not rep0.get("brand") and key[1] in _generic_motifs
+                and key[1] in _recent_motifs[-2:]):
+            new_motif = _alt_motifs[(bid0 + VIDEO_VISUAL_SEED)
+                                    % len(_alt_motifs)]
+            if new_motif == key[1]:
+                new_motif = _alt_motifs[(bid0 + VIDEO_VISUAL_SEED + 1)
+                                        % len(_alt_motifs)]
             for sc in block:
                 sc["motif"] = new_motif
             key = (key[0], new_motif, key[2])
         _prev_key = key
+        _recent_motifs.append(key[1])
     for bid, block in enumerate(blocks):
         rep_scene = next(
             (sc for sc in block
@@ -2521,6 +2534,66 @@ def draw_bg_decorations(draw, t, seed):
         else:
             draw.ellipse([x - s * 0.3, y - s * 0.3, x + s * 0.3, y + s * 0.3],
                          fill=col)
+
+
+BG_PATTERNS = ["dots", "diagonal", "rings", "halftone", "waves",
+               "rays", "grid", "zigzag"]
+
+
+def draw_bg_pattern(draw, block_id, intro_phase=0):
+    """話題ブロックごとに変わる背景模様を薄く描く（文字の下・最背面）。
+
+    同じ単色グラデーション背景の繰り返しを防ぐ。アルファは低く保ち、
+    見出し・字幕・図解の可読性を落とさない。
+    """
+    kind = BG_PATTERNS[(int(block_id) + VIDEO_VISUAL_SEED + intro_phase)
+                       % len(BG_PATTERNS)]
+    col = INK + (26,)
+    col2 = GOLD + (40,)
+    if kind == "dots":
+        for gx in range(60, WIDTH, 120):
+            for gy in range(50, HEIGHT, 120):
+                draw.ellipse([gx - 7, gy - 7, gx + 7, gy + 7], fill=col)
+    elif kind == "diagonal":
+        for x in range(-HEIGHT, WIDTH, 150):
+            draw.line([x, HEIGHT, x + HEIGHT, 0], fill=col, width=16)
+    elif kind == "rings":
+        for cx, cy in ((90, 90), (WIDTH - 90, HEIGHT - 90)):
+            for r in (70, 140, 210, 280):
+                draw.ellipse([cx - r, cy - r, cx + r, cy + r],
+                             outline=col, width=10)
+    elif kind == "halftone":
+        for row in range(7):
+            for i in range(14):
+                r = 4 + row * 2.2
+                x = 50 + i * 62 + (30 if row % 2 else 0)
+                y = HEIGHT - 60 - row * 52
+                draw.ellipse([x - r, y - r, x + r, y + r], fill=col2)
+                x2 = WIDTH - 50 - i * 62 - (30 if row % 2 else 0)
+                draw.ellipse([x2 - r, y - r, x2 + r, y + r], fill=col2)
+    elif kind == "waves":
+        for row in range(5):
+            yy = 120 + row * 190
+            pts = [(x, yy + 26 * math.sin(x / 150.0 + row * 1.3))
+                   for x in range(0, WIDTH + 40, 40)]
+            draw.line(pts, fill=col, width=9)
+    elif kind == "rays":
+        cx, cy = WIDTH // 2, HEIGHT + 260
+        for k in range(24):
+            ang = math.pi + k * math.pi / 23
+            draw.line([cx, cy, cx + 1900 * math.cos(ang),
+                       cy + 1900 * math.sin(ang)], fill=col, width=13)
+    elif kind == "grid":
+        for x in range(0, WIDTH + 1, 160):
+            draw.line([x, 0, x, HEIGHT], fill=col, width=5)
+        for y in range(0, HEIGHT + 1, 160):
+            draw.line([0, y, WIDTH, y], fill=col, width=5)
+    else:  # zigzag
+        for row in range(4):
+            yy = 150 + row * 240
+            pts = [(x, yy + (34 if (x // 110) % 2 else -34))
+                   for x in range(0, WIDTH + 110, 110)]
+            draw.line(pts, fill=col2, width=10)
 
 
 # ---------------------------------------------------------------- 1行字幕
@@ -3632,7 +3705,8 @@ def draw_text_safe(draw, text, box, fill, max_size, weight="black",
 # ---------------------------------------------------------------- モチーフ
 # テーマ固有イラストを Pillow で大きくカラフルに描くライブラリ。
 MOTIFS = ["cake", "smartphone", "clock", "brain", "money", "bed",
-          "coffee", "game", "book", "timer", "mirror", "scale"]
+          "coffee", "game", "book", "timer", "mirror", "scale",
+          "calendar", "battery", "rocket", "plant", "magnet", "trophy"]
 
 _MOTIF_KEYWORDS = [
     ("cake", ["ケーキ", "スイーツ", "ご褒美", "甘い", "お菓子", "デザート"]),
@@ -3648,8 +3722,15 @@ _MOTIF_KEYWORDS = [
     ("book", ["勉強", "読書", "本", "暗記", "試験", "テスト", "資格"]),
     ("mirror", ["鏡", "見た目", "外見", "印象", "髪型", "服装"]),
     ("scale", ["決断", "選択", "比較", "天秤", "迷い", "優先順位"]),
+    ("calendar", ["カレンダー", "予定", "計画表", "スケジュール", "三日坊主",
+                  "毎日", "継続", "記録"]),
+    ("battery", ["充電", "エネルギー", "消耗", "回復", "体力", "疲れ"]),
+    ("rocket", ["スタート", "加速", "勢い", "一気に", "初速", "ロケット"]),
+    ("plant", ["育てる", "成長", "芽", "積み重ね", "少しずつ", "植物"]),
+    ("magnet", ["引き寄せ", "誘惑", "つい見てしまう", "磁石", "吸い寄せ"]),
+    ("trophy", ["達成", "成功", "優勝", "目標達成", "ご褒美の先", "トロフィー"]),
     ("brain", ["脳", "心理", "やる気", "先延ばし", "習慣", "モチベーション",
-               "完璧主義", "三日坊主", "意志", "メンタル"]),
+               "完璧主義", "意志", "メンタル"]),
 ]
 
 
@@ -4061,6 +4142,146 @@ def draw_motif(draw, motif, cx, cy, size, t=0.0):
                 draw_motif(draw, "brain", px, pan_y - w * 0.10, w * 0.26, t)
 
 
+    elif motif == "calendar":
+        cw, ch = w * 0.78, w * 0.72
+        draw.rounded_rectangle([cx - cw / 2, cy - ch / 2, cx + cw / 2,
+                                cy + ch / 2], radius=int(w * 0.05),
+                               fill=(255, 255, 255), outline=ink, width=ol)
+        draw.rectangle([cx - cw / 2, cy - ch / 2, cx + cw / 2,
+                        cy - ch / 2 + ch * 0.24], fill=(239, 68, 68))
+        for dx in (-0.26, 0.26):
+            draw.rounded_rectangle([cx + dx * w - w * 0.035, cy - ch / 2 - w * 0.09,
+                                    cx + dx * w + w * 0.035, cy - ch / 2 + w * 0.05],
+                                   radius=int(w * 0.03), fill=(148, 163, 184),
+                                   outline=ink, width=max(4, ol - 2))
+        for row in range(3):
+            for col_i in range(5):
+                gx = cx - cw / 2 + cw * (0.14 + col_i * 0.18)
+                gy = cy - ch / 2 + ch * (0.40 + row * 0.20)
+                done = (row * 5 + col_i) < 9
+                draw.ellipse([gx - w * 0.045, gy - w * 0.045,
+                              gx + w * 0.045, gy + w * 0.045],
+                             fill=(34, 197, 94) if done else (226, 232, 240),
+                             outline=ink, width=max(3, ol - 3))
+                if done:
+                    draw.line([gx - w * 0.025, gy, gx - w * 0.005, gy + w * 0.025],
+                              fill=(255, 255, 255), width=max(4, ol - 2))
+                    draw.line([gx - w * 0.005, gy + w * 0.025,
+                               gx + w * 0.03, gy - w * 0.028],
+                              fill=(255, 255, 255), width=max(4, ol - 2))
+
+    elif motif == "battery":
+        bw, bh = w * 0.82, w * 0.44
+        draw.rounded_rectangle([cx - bw / 2, cy - bh / 2, cx + bw / 2,
+                                cy + bh / 2], radius=int(w * 0.06),
+                               fill=(255, 255, 255), outline=ink, width=ol)
+        draw.rounded_rectangle([cx + bw / 2, cy - bh * 0.22,
+                                cx + bw / 2 + w * 0.07, cy + bh * 0.22],
+                               radius=int(w * 0.03), fill=(148, 163, 184),
+                               outline=ink, width=max(4, ol - 2))
+        level = 0.35 + 0.45 * (0.5 + 0.5 * math.sin(t * 1.6))
+        draw.rounded_rectangle([cx - bw / 2 + w * 0.04, cy - bh / 2 + w * 0.04,
+                                cx - bw / 2 + w * 0.04 + (bw - w * 0.08) * level,
+                                cy + bh / 2 - w * 0.04],
+                               radius=int(w * 0.04),
+                               fill=(34, 197, 94) if level > 0.5
+                               else (245, 158, 11))
+        bolt = [(cx + w * 0.03, cy - bh * 0.34), (cx - w * 0.09, cy + bh * 0.05),
+                (cx - w * 0.01, cy + bh * 0.05), (cx - w * 0.03, cy + bh * 0.34),
+                (cx + w * 0.09, cy - bh * 0.05), (cx + w * 0.01, cy - bh * 0.05)]
+        draw.polygon(bolt, fill=(250, 204, 21), outline=ink)
+
+    elif motif == "rocket":
+        bob = math.sin(t * 3.0) * w * 0.02
+        cy = cy + bob
+        draw.polygon([(cx, cy - w * 0.48), (cx - w * 0.20, cy - w * 0.05),
+                      (cx - w * 0.16, cy + w * 0.28), (cx + w * 0.16, cy + w * 0.28),
+                      (cx + w * 0.20, cy - w * 0.05)],
+                     fill=(248, 250, 252), outline=ink)
+        draw.polygon([(cx, cy - w * 0.48), (cx - w * 0.13, cy - w * 0.22),
+                      (cx + w * 0.13, cy - w * 0.22)], fill=(239, 68, 68))
+        draw.ellipse([cx - w * 0.09, cy - w * 0.14, cx + w * 0.09, cy + w * 0.04],
+                     fill=(147, 197, 253), outline=ink, width=max(4, ol - 2))
+        for sgn in (-1, 1):
+            draw.polygon([(cx + sgn * w * 0.16, cy + w * 0.05),
+                          (cx + sgn * w * 0.34, cy + w * 0.34),
+                          (cx + sgn * w * 0.14, cy + w * 0.30)],
+                         fill=(239, 68, 68), outline=ink)
+        flame = 0.16 + 0.05 * math.sin(t * 11)
+        draw.polygon([(cx - w * 0.11, cy + w * 0.30), (cx + w * 0.11, cy + w * 0.30),
+                      (cx, cy + w * (0.30 + flame))], fill=(245, 158, 11))
+        draw.polygon([(cx - w * 0.055, cy + w * 0.30), (cx + w * 0.055, cy + w * 0.30),
+                      (cx, cy + w * (0.30 + flame * 0.6))],
+                     fill=(254, 240, 138))
+
+    elif motif == "plant":
+        draw.polygon([(cx - w * 0.24, cy + w * 0.08), (cx + w * 0.24, cy + w * 0.08),
+                      (cx + w * 0.17, cy + w * 0.44), (cx - w * 0.17, cy + w * 0.44)],
+                     fill=(194, 120, 70), outline=ink)
+        draw.rounded_rectangle([cx - w * 0.28, cy - w * 0.02, cx + w * 0.28,
+                                cy + w * 0.10], radius=int(w * 0.03),
+                               fill=(217, 119, 6), outline=ink,
+                               width=max(4, ol - 2))
+        sway = math.sin(t * 1.8) * w * 0.02
+        draw.line([cx, cy, cx + sway, cy - w * 0.34], fill=(22, 163, 74),
+                  width=max(6, ol))
+        for sgn, ly, ls in ((-1, -0.16, 0.20), (1, -0.26, 0.24), (-1, -0.34, 0.17)):
+            lx = cx + sway + sgn * w * ls * 0.8
+            draw.ellipse([min(cx + sway, lx) - w * 0.02, cy + ly * w - w * 0.09,
+                          max(cx + sway, lx) + w * 0.02, cy + ly * w + w * 0.05],
+                         fill=(34, 197, 94), outline=ink, width=max(3, ol - 3))
+        draw.ellipse([cx + sway - w * 0.07, cy - w * 0.47,
+                      cx + sway + w * 0.07, cy - w * 0.33],
+                     fill=(74, 222, 128), outline=ink, width=max(3, ol - 3))
+
+    elif motif == "magnet":
+        mw, mh = w * 0.52, w * 0.62
+        draw.pieslice([cx - mw / 2, cy - mh / 2, cx + mw / 2, cy + mh / 2],
+                      start=180, end=360, fill=(239, 68, 68), outline=ink,
+                      width=ol)
+        draw.rectangle([cx - mw / 2, cy - mh * 0.02, cx - mw * 0.14,
+                        cy + mh * 0.42], fill=(239, 68, 68))
+        draw.rectangle([cx + mw * 0.14, cy - mh * 0.02, cx + mw / 2,
+                        cy + mh * 0.42], fill=(239, 68, 68))
+        draw.pieslice([cx - mw * 0.14, cy - mh * 0.30, cx + mw * 0.14,
+                       cy + mh * 0.24], start=180, end=360,
+                      fill=BG_TOP if isinstance(BG_TOP, tuple) else (255, 255, 255))
+        for sgn in (-1, 1):
+            x0 = cx + sgn * mw * 0.14 if sgn > 0 else cx - mw / 2
+            x1 = cx + mw / 2 if sgn > 0 else cx - mw * 0.14
+            draw.rectangle([x0, cy + mh * 0.20, x1, cy + mh * 0.42],
+                           fill=(226, 232, 240), outline=ink,
+                           width=max(3, ol - 3))
+        for k in range(3):
+            yy = cy + mh * (0.52 + k * 0.10) + math.sin(t * 4 + k) * 3
+            draw.arc([cx - mw * 0.42, yy - w * 0.10, cx + mw * 0.42, yy + w * 0.10],
+                     start=15, end=165, fill=(59, 130, 246), width=max(4, ol - 2))
+
+    elif motif == "trophy":
+        tw = w * 0.52
+        draw.polygon([(cx - tw / 2, cy - w * 0.38), (cx + tw / 2, cy - w * 0.38),
+                      (cx + tw * 0.34, cy + w * 0.02), (cx - tw * 0.34, cy + w * 0.02)],
+                     fill=(250, 204, 21), outline=ink)
+        for sgn in (-1, 1):
+            draw.arc([cx + sgn * tw * 0.30 - w * 0.16, cy - w * 0.36,
+                      cx + sgn * tw * 0.30 + w * 0.16, cy - w * 0.02],
+                     start=270 if sgn < 0 else 90, end=90 if sgn < 0 else 270,
+                     fill=(245, 158, 11), width=max(7, ol))
+        draw.rectangle([cx - w * 0.07, cy + w * 0.02, cx + w * 0.07,
+                        cy + w * 0.24], fill=(245, 158, 11), outline=ink,
+                       width=max(3, ol - 3))
+        draw.rounded_rectangle([cx - w * 0.24, cy + w * 0.24, cx + w * 0.24,
+                                cy + w * 0.38], radius=int(w * 0.03),
+                               fill=(146, 64, 14), outline=ink,
+                               width=max(4, ol - 2))
+        star = []
+        for k in range(10):
+            ang = -math.pi / 2 + k * math.pi / 5
+            r = w * 0.13 if k % 2 == 0 else w * 0.055
+            star.append((cx + r * math.cos(ang), cy - w * 0.18 + r * math.sin(ang)))
+        draw.polygon(star, fill=(255, 255, 255), outline=(217, 119, 6))
+
+
 # ---------------------------------------------------------------- 構図A/B/C
 # パワポ感を消す全画面構図。見出しは枠なし大文字、章バッジなし。
 SPLIT_PALETTES = [
@@ -4068,6 +4289,10 @@ SPLIT_PALETTES = [
     ((13, 27, 62), (245, 158, 11)),
     ((22, 101, 52), (190, 24, 93)),
     ((88, 28, 135), (234, 88, 12)),
+    ((8, 145, 178), (217, 119, 6)),
+    ((124, 58, 237), (5, 150, 105)),
+    ((190, 24, 93), (29, 78, 216)),
+    ((21, 94, 117), (220, 38, 38)),
 ]
 
 
@@ -4156,12 +4381,45 @@ def _comp_comic(img, draw, scene, index, t):
     # モチーフは中央に置き、冒頭15秒だけ2.5秒ごとに大きさ・位置を
     # 切り替えて視覚的リズムを作る（キャラ位置は動かさない）。
     dara_cx, hack_cx = 300, WIDTH - 300
-    motif_cx = WIDTH // 2
     ground = 838
     intro_phase = int(scene.get("_intro_phase", 0)) if scene.get(
         "_intro_cut") else 0
-    motif_size = 470 if intro_phase else 430
-    motif_cy = 560 if intro_phase else 590
+    # レイアウトバリアント（ブロックごとに回す。キャラ左右は固定のまま、
+    # モチーフの位置・大きさと背景の形だけを変えて同じ絵を避ける）
+    _variant = (int(scene.get("_block_id", index)) + VIDEO_VISUAL_SEED
+                + intro_phase) % 4
+    if _variant == 0:      # 標準: 中央モチーフ
+        motif_cx, motif_size, motif_cy = WIDTH // 2, 430, 590
+    elif _variant == 1:    # 巨大モチーフ＋キャラ小さめ
+        motif_cx, motif_size, motif_cy = WIDTH // 2, 520, 555
+    elif _variant == 2:    # モチーフ左寄せ（ダラけ君側に寄せる）
+        motif_cx, motif_size, motif_cy = 790, 400, 600
+    else:                  # モチーフ右寄せ（ハック博士側に寄せる）
+        motif_cx, motif_size, motif_cy = WIDTH - 790, 400, 600
+    if intro_phase:
+        motif_size = int(motif_size * 1.09)
+        motif_cy -= 30
+    # 背景の形（モチーフ背後の円・スポットライト・アーチ・斜め帯）
+    # 直描きではアルファ合成されないため、背景色へ寄せた淡色で描く
+    _back_col = tuple(int(GOLD[i] * 0.38 + BG_TOP[i] * 0.62)
+                      for i in range(3))
+    _spot_col = tuple(int((250, 204, 21)[i] * 0.30 + BG_TOP[i] * 0.70)
+                      for i in range(3))
+    if _variant == 0:
+        _r = motif_size * 0.62
+        draw.ellipse([motif_cx - _r, motif_cy - _r, motif_cx + _r,
+                      motif_cy + _r], fill=_back_col)
+    elif _variant == 1:
+        for _cx in (dara_cx, motif_cx, hack_cx):
+            draw.polygon([(_cx - 60, 200), (_cx + 60, 200),
+                          (_cx + 300, ground), (_cx - 300, ground)],
+                         fill=_spot_col)
+    elif _variant == 2:
+        draw.rounded_rectangle([motif_cx - 300, 330, motif_cx + 300, ground],
+                               radius=300, fill=_back_col)
+    else:
+        draw.polygon([(0, 700), (WIDTH, 420), (WIDTH, 560), (0, 838)],
+                     fill=_back_col)
     for cx_z in (dara_cx, motif_cx, hack_cx):
         draw.line([cx_z - 260, ground + 4, cx_z + 260, ground + 4],
                   fill=SUBINK, width=7)
@@ -4250,14 +4508,24 @@ def _comp_split(img, draw, scene, index, t):
     比較ポイント y595〜838 / 字幕 y930〜。各テキストは人物の
     占有範囲と交差しない。
     """
-    _pal_i = int(scene.get("_block_id", index)) + (
+    _pal_i = int(scene.get("_block_id", index)) + VIDEO_VISUAL_SEED + (
         int(scene.get("_intro_phase", 0)) * 2 if scene.get("_intro_cut")
         else 0)
     col_a, col_b = SPLIT_PALETTES[_pal_i % len(SPLIT_PALETTES)]
-    draw.rectangle([0, 0, WIDTH // 2, HEIGHT], fill=col_a)
-    draw.rectangle([WIDTH // 2, 0, WIDTH, HEIGHT], fill=col_b)
-    draw.line([WIDTH // 2, 0, WIDTH // 2, HEIGHT], fill=(255, 255, 255),
-               width=10)
+    # 分割線バリアント: 縦 / 斜め（右下がり）/ 斜め（右上がり）を回す
+    _split_kind = _pal_i % 3
+    if _split_kind == 0:
+        draw.rectangle([0, 0, WIDTH // 2, HEIGHT], fill=col_a)
+        draw.rectangle([WIDTH // 2, 0, WIDTH, HEIGHT], fill=col_b)
+        draw.line([WIDTH // 2, 0, WIDTH // 2, HEIGHT],
+                  fill=(255, 255, 255), width=10)
+    else:
+        _shift = 150 if _split_kind == 1 else -150
+        draw.rectangle([0, 0, WIDTH, HEIGHT], fill=col_a)
+        draw.polygon([(WIDTH // 2 + _shift, 0), (WIDTH, 0), (WIDTH, HEIGHT),
+                      (WIDTH // 2 - _shift, HEIGHT)], fill=col_b)
+        draw.line([(WIDTH // 2 + _shift, 0), (WIDTH // 2 - _shift, HEIGHT)],
+                  fill=(255, 255, 255), width=10)
     points = (scene.get("compare_points") or [])[:2]
     sides = [
         (0, str(scene.get("a_label") or "A"), "a",
@@ -4369,7 +4637,9 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
         draw_chart_pillow(draw, scene, box, _reveal_progress(scene))
     elif dtype == "section":
         # 巨大な脳（占有 x426〜954）＋層ラベル（x1026〜1490）
-        draw_motif(draw, "brain", 690, 520, 440, t)
+        _gv = (int(scene.get("_block_id", index)) + VIDEO_VISUAL_SEED) % 3
+        draw_motif(draw, "brain", 650 + _gv * 40, 500 + _gv * 20,
+                   400 + _gv * 40, t)
         layers = (scene.get("layers") or [])[:5] or \
             [{"label": "見えている行動", "note": "表面のクセ"},
              {"label": "脳の仕組み", "note": "本当の原因"}]
@@ -4406,7 +4676,9 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
         shown = _elem_shown(scene, n)
         latest_i = _elem_latest(scene, n)
         # モチーフは中央ゾーン左（占有 x430〜790）、ステップは右
-        draw_motif(draw, infer_motif(scene), 610, 520, 300, t)
+        _gv = (int(scene.get("_block_id", index)) + VIDEO_VISUAL_SEED) % 3
+        draw_motif(draw, infer_motif(scene), 580 + _gv * 45, 500 + _gv * 25,
+                   270 + _gv * 35, t)
         row_h = min(124, 580 // n)
         y = 520 - row_h * n // 2
         for i, label in enumerate(items):
@@ -4440,7 +4712,9 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
     elif dtype == "number":
         nums = (scene.get("numbers") or [])[:3] or \
             [{"value": "5分", "label": "今日できる対策"}]
-        draw_motif(draw, infer_motif(scene), 610, 520, 300, t)
+        _gv = (int(scene.get("_block_id", index)) + VIDEO_VISUAL_SEED) % 3
+        draw_motif(draw, infer_motif(scene), 580 + _gv * 45, 500 + _gv * 25,
+                   270 + _gv * 35, t)
         block_h = 560 // len(nums)
         for i, item in enumerate(nums):
             alpha = _elem_alpha(scene, i, len(nums))
@@ -4461,7 +4735,9 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
                                min_size=POINT_MIN_SIZE, kind="point")
     elif dtype == "text":
         text = str(scene.get("statement") or scene.get("heading") or "")
-        draw_motif(draw, infer_motif(scene), 610, 520, 300, t)
+        _gv = (int(scene.get("_block_id", index)) + VIDEO_VISUAL_SEED) % 3
+        draw_motif(draw, infer_motif(scene), 580 + _gv * 45, 500 + _gv * 25,
+                   270 + _gv * 35, t)
         # statement を行単位で順番に出す
         _font, _lines, _size = fit_text(draw, text, 670, 3, 104,
                                         HEADING_MIN_SIZE, "black")
@@ -4587,8 +4863,48 @@ SANDWICH_PALETTES = [
 
 
 def choose_thumb_pattern(history):
-    """サムネ基本構図は sandwich_vs に統一（配色・モチーフで変化を付ける）。"""
-    return "sandwich_vs"
+    """サムネ10パターンを回す（2026-12-12 ユーザー指示で復活）。
+
+    直近4本で使ったパターンは避け、その中で最も長く使っていない
+    ものを選ぶ。
+    """
+    videos = (history or {}).get("videos") or []
+    recent = [v.get("thumb_pattern") for v in videos[-4:]
+              if v.get("thumb_pattern") in THUMB_PATTERNS]
+    last_used = {}
+    for idx, v in enumerate(videos):
+        if v.get("thumb_pattern") in THUMB_PATTERNS:
+            last_used[v["thumb_pattern"]] = idx
+    candidates = [q for q in THUMB_PATTERNS if q not in recent] \
+        or list(THUMB_PATTERNS)
+    return min(candidates,
+               key=lambda q: (last_used.get(q, -1),
+                              THUMB_PATTERNS.index(q)))
+
+
+# 背景カラーテーマの回転順（制作時に直近と被らないよう選ぶ）
+DESIGN_ORDER = ["clean_white", "blackboard", "hazard_pop", "dark_mystery"]
+
+
+def choose_design(data, history):
+    """動画全体のカラーテーマを選ぶ（既存ストックにも効く制作時決定）。
+
+    台本指定の design が直近2本と被らなければそれを使い、被る場合は
+    DESIGN_ORDER の次のテーマへ回す（clean_white 固定化の防止）。
+    """
+    wanted = str((data or {}).get("design") or "clean_white")
+    if wanted not in DESIGN_ORDER:
+        wanted = "clean_white"
+    videos = (history or {}).get("videos") or []
+    recent = [v.get("design") for v in videos if v.get("design")]
+    if not recent:
+        return wanted
+    # 台本指定はほぼ clean_white に寄るため、直近の実績テーマの次へ
+    # 順に回して4テーマ全部が登場するようにする（絵の単調さ対策）。
+    last = recent[-1]
+    if last not in DESIGN_ORDER:
+        return wanted
+    return DESIGN_ORDER[(DESIGN_ORDER.index(last) + 1) % len(DESIGN_ORDER)]
 
 
 def _thumb_gradient(top, bottom):
@@ -4744,8 +5060,8 @@ def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
         _thumb_burst(draw, 1010, 360, (30, 58, 138), r_in=200)
         draw.ellipse([790, 90, 1240, 540], fill=(30, 58, 138))
         draw.ellipse([790, 90, 1240, 540], outline=YEL, width=8)
-        draw_stick_anim(draw, 1015, 545, 420, "surprise", 0.25,
-                        ink=WHITE_C, head=WHITE_C)
+        draw_stick_anim(draw, 1015, 545, 420, "surprise", 0.25, flip=-1,
+                        ink=WHITE_C, head=WHITE_C, character="hack")
         draw.rectangle([0, 0, 18, H], fill=RED_C)
         _thumb_text_box(draw, (52, 70, 790, 330), top_text, WHITE_C,
                         max_size=150, align="left")
@@ -4761,8 +5077,8 @@ def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
         draw.ellipse([1010, 120, 1210, 320], fill=RED_C, outline=BLACK_C, width=7)
         _thumb_text_box(draw, (1020, 130, 1200, 310), "!", WHITE_C,
                         max_size=190, shadow=False)
-        draw_stick_anim(draw, 1095, 640, 300, "tired", 0.8,
-                        ink=BLACK_C, head=WHITE_C)
+        draw_stick_anim(draw, 1095, 640, 300, "tired", 0.8, flip=-1,
+                        ink=BLACK_C, head=WHITE_C, character="dara")
         _thumb_text_box(draw, (48, 96, 990, 360), top_text, BLACK_C,
                         stroke_fill=WHITE_C, max_size=156, align="left")
         draw.rounded_rectangle([48, 392, 960, 620], radius=22, fill=BLACK_C)
@@ -4779,8 +5095,8 @@ def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
         f_q = get_font(560, "black")
         draw.text((838, 62), "?", font=f_q, fill=YEL,
                   stroke_width=14, stroke_fill=BLACK_C)
-        draw_stick_anim(draw, 855, 660, 300, "question", 0.5,
-                        ink=WHITE_C, head=WHITE_C)
+        draw_stick_anim(draw, 855, 660, 300, "question", 0.5, flip=-1,
+                        ink=WHITE_C, head=WHITE_C, character="dara")
         _thumb_text_box(draw, (52, 84, 860, 350), top_text, WHITE_C,
                         max_size=152, align="left")
         draw.rectangle([56, 376, 380, 388], fill=RED_C)
@@ -4793,9 +5109,9 @@ def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
         draw.polygon([(700, 0), (W, 0), (W, H), (480, H)], fill=RED_C)
         draw.line([(700, 0), (480, H)], fill=WHITE_C, width=12)
         draw_stick_anim(draw, 300, 600, 330, "tired", 0.7,
-                        ink=WHITE_C, head=WHITE_C)
+                        ink=WHITE_C, head=WHITE_C, character="dara")
         draw_stick_anim(draw, 985, 600, 330, "celebrate", 0.45, flip=-1,
-                        ink=WHITE_C, head=WHITE_C)
+                        ink=WHITE_C, head=WHITE_C, character="hack")
         draw.ellipse([W // 2 - 62, 300, W // 2 + 62, 424], fill=BLACK_C,
                      outline=WHITE_C, width=8)
         _thumb_text_box(draw, (W // 2 - 54, 308, W // 2 + 54, 416), "VS",
@@ -4816,9 +5132,9 @@ def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
         _thumb_text_box(draw, (330, 56, 950, 184), top_text, BLACK_C,
                         stroke_fill=WHITE_C, max_size=112, shadow=False)
         draw_stick_anim(draw, 170, 660, 330, "surprise", 0.3,
-                        ink=WHITE_C, head=WHITE_C)
+                        ink=WHITE_C, head=WHITE_C, character="dara")
         draw_stick_anim(draw, 1110, 660, 330, "point", 0.5, flip=-1,
-                        ink=WHITE_C, head=WHITE_C)
+                        ink=WHITE_C, head=WHITE_C, character="hack")
         _thumb_text_box(draw, (210, 250, W - 210, 560), bot_text, YEL,
                         max_size=210)
 
@@ -4832,9 +5148,9 @@ def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
         _thumb_text_box(draw, (W // 2 + 40, 36, W - 40, 150), "アフター",
                         RED_C, stroke_fill=WHITE_C, max_size=72)
         draw_stick_anim(draw, 320, 520, 330, "tired", 0.9,
-                        ink=(71, 85, 105), head=WHITE_C)
-        draw_stick_anim(draw, 960, 520, 330, "celebrate", 0.4,
-                        ink=(30, 41, 59), head=WHITE_C)
+                        ink=(71, 85, 105), head=WHITE_C, character="dara")
+        draw_stick_anim(draw, 960, 520, 330, "celebrate", 0.4, flip=-1,
+                        ink=(30, 41, 59), head=WHITE_C, character="hack")
         draw.polygon([(560, 330), (680, 330), (680, 296), (760, 368),
                       (680, 440), (680, 406), (560, 406)], fill=RED_C,
                      outline=WHITE_C, width=5)
@@ -4852,8 +5168,8 @@ def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
         draw = ImageDraw.Draw(img, "RGBA")
         draw.rectangle([64, 120, 64 + 120, 132], fill=YEL)
         draw.ellipse([940, 90, 1180, 330], outline=(51, 65, 85), width=5)
-        draw_stick_anim(draw, 1050, 660, 320, "sit_think", 0.6,
-                        ink=WHITE_C, head=(17, 24, 39))
+        draw_stick_anim(draw, 1050, 660, 320, "sit_think", 0.6, flip=-1,
+                        ink=WHITE_C, head=(17, 24, 39), character="hack")
         _thumb_text_box(draw, (64, 160, 880, 400), top_text, WHITE_C,
                         max_size=138, align="left")
         _thumb_text_box(draw, (64, 428, 900, 640), bot_text, YEL,
@@ -4866,7 +5182,7 @@ def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
         draw.polygon([(0, 500), (W, 280), (W, 330), (0, 550)], fill=YEL)
         draw.ellipse([930, 40, 1240, 350], fill=(219, 234, 254))
         draw_stick_anim(draw, 1085, 400, 320, "point", 0.5, flip=-1,
-                        ink=(30, 41, 59), head=WHITE_C)
+                        ink=(30, 41, 59), head=WHITE_C, character="hack")
         # 斜め文字: 透明レイヤーに描いて回転
         layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         ldraw = ImageDraw.Draw(layer, "RGBA")
@@ -4883,7 +5199,7 @@ def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
         img = _thumb_gradient((219, 234, 254), (191, 219, 254))
         draw = ImageDraw.Draw(img, "RGBA")
         draw_stick_anim(draw, 215, 400, 320, "question", 0.5,
-                        ink=(30, 41, 59), head=WHITE_C)
+                        ink=(30, 41, 59), head=WHITE_C, character="dara")
         draw.rounded_rectangle([420, 52, 1236, 300], radius=44, fill=WHITE_C,
                                outline=BLACK_C, width=7)
         draw.polygon([(430, 240), (330, 300), (470, 300)], fill=WHITE_C,
@@ -4963,7 +5279,7 @@ OUTLINE_PROMPT = """あなたはYouTube「人の心理」解説チャンネル�
 - motif: サムネイル中央と動画画面に大きく描くテーマ固有イラストを次から1つ選ぶこと
 cake（ケーキ・ご褒美）/ smartphone（スマホ）/ clock（目覚まし時計）/
 brain（脳）/ money（お金）/ bed（ベッド・睡眠）/ coffee（コーヒー）/
-game（ゲーム）/ book（本・勉強）/ timer（タイマー）/ mirror（鏡）/ scale（天秤）
+game（ゲーム）/ book（本・勉強）/ timer（タイマー）/ mirror（鏡）/ scale（天秤）/ calendar（カレンダー）/ battery（電池）/ rocket（ロケット）/ plant（植物）/ magnet（磁石）/ trophy（トロフィー）
 - 【最重要】分かりやすさを最優先すること。title と thumb_top / thumb_bottom で
   題材のキーワード（名詞）が重なるのは構わない。ただし、ほぼ同一の文句を
   そのまま繰り返すのは避けること。
@@ -5323,7 +5639,7 @@ surprise（驚く）/ idle（通常の解説ジェスチャー）
 ab_comparison では a_action / b_action で左右それぞれの動きも指定すること
 - motif: そのシーンで大きく描く小道具イラストを次から1つ選ぶこと
 cake / smartphone / clock / brain / money / bed / coffee / game / book /
-timer / mirror / scale（シーン内容に直結するものを選ぶこと）
+timer / mirror / scale / calendar / battery / rocket / plant / magnet / trophy（シーン内容に直結するものを選ぶこと。同じモチーフを連続シーンで繰り返さないこと）
 - prop の候補: none / magnifier（虫眼鏡）/ bulb（ひらめき電球）/
 heart（ハート）/ scale（心の天秤）/ brain（脳）/
 question_mark（？）/ exclamation（！）/ sweat（汗）
@@ -7191,18 +7507,25 @@ def render_scene_frame(base_img, scene, index, total, section_title, t,
     # モチーフの大きさが変わる。キャラ左右は固定のまま）。
     intro_phase = int(t // 2.5) % 2 if scene.get("_intro_cut") else 0
     scene["_intro_phase"] = intro_phase
-    decor_seed = block_id + 1 + (intro_phase * 17 if scene.get(
-        "_intro_cut") else 0)
+    decor_seed = (block_id + 1 + VIDEO_VISUAL_SEED * 31
+                  + (intro_phase * 17 if scene.get("_intro_cut") else 0))
     img = bg_image().convert("RGBA")
     comp = scene_composition(scene, index)
-    if comp in ("comic", "giant"):
-        # 背景色は話題ブロック単位で固定（冒頭だけフェーズで切替）
+    if comp in ("comic", "giant", "prescription"):
+        # 背景色は話題ブロック単位で固定（冒頭だけフェーズで切替）。
+        # 開始位置は動画ごとにずらし、毎回同じ色順にならないようにする。
         tints = [(255, 237, 213), (219, 234, 254), (220, 252, 231),
-                 (252, 231, 243), (237, 233, 254), (254, 249, 195)]
+                 (252, 231, 243), (237, 233, 254), (254, 249, 195),
+                 (207, 250, 254), (255, 228, 230), (224, 231, 255),
+                 (236, 252, 203)]
         tint = Image.new("RGBA", (WIDTH, HEIGHT),
-                         tints[(block_id + intro_phase * 3)
-                               % len(tints)] + (46,))
+                         tints[(block_id + VIDEO_VISUAL_SEED
+                                + intro_phase * 3) % len(tints)] + (46,))
         img = Image.alpha_composite(img, tint)
+        _pat = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+        draw_bg_pattern(ImageDraw.Draw(_pat, "RGBA"), block_id,
+                        intro_phase)
+        img = Image.alpha_composite(img, _pat)
     draw = ImageDraw.Draw(img, "RGBA")
     if comp == "prescription":
         layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
@@ -8131,7 +8454,12 @@ def main():
     for key, sp in DIALOGUE_SPEAKERS.items():
         DIALOGUE_SPEAKER_IDS[key] = voicevox_speaker_id(
             sp["vv_name"], sp["vv_id"])
-    apply_theme(data.get("design", "clean_white"))
+    global VIDEO_VISUAL_SEED
+    VIDEO_VISUAL_SEED = (len(history.get("videos") or []) * 7
+                         + sum(str(data.get("title") or "").encode("utf-8"))
+                         % 13)
+    log(f"視覚シード: {VIDEO_VISUAL_SEED}")
+    apply_theme(choose_design(data, history))
     # 概要欄の古いVOICEVOXクレジットは除く。Gemini TTS合成なら
     # クレジットは付けず、VOICEVOXフォールバックを使った場合のみ
     # アップロード直前に付け直す（下記）。
@@ -8373,6 +8701,7 @@ def main():
         "design": CUR_THEME,
         "speaker": current_speaker_label(),
         "thumb_pattern": thumb_pattern,
+        "thumb_motif": infer_motif(data),
         "topic_id": (stock_entry.get("topic_id") if stock_entry else None)
         or data.get("topic_id"),
         "auto_approved": bool(stock_entry and stock_entry.get("auto_approved")),
