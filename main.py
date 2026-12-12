@@ -355,6 +355,7 @@ _FONT_FALLBACKS = {
     "heading": ("heading", "black", "xbold", "bold"),
     "round": ("round", "xbold", "bold"),
     "num": ("num", "black", "xbold", "bold"),
+    "numblack": ("num", "black", "xbold", "bold"),
 }
 _FONT_FILES = {}
 _FALLBACK_FONT = None
@@ -421,9 +422,10 @@ def get_font(size, weight="bold"):
     if path is None:
         return ImageFont.load_default()
     font = ImageFont.truetype(path, size)
-    if weight == "num":
+    if weight in ("num", "numblack"):
         try:
-            font.set_variation_by_axes([800])  # Montserrat ExtraBold
+            # Montserrat可変フォント: num=ExtraBold(800) / numblack=Black(900)
+            font.set_variation_by_axes([900 if weight == "numblack" else 800])
         except Exception:
             pass
     return font
@@ -5830,9 +5832,15 @@ def render_chapter_card(section_no, section_title, out_path, anim_base=False):
 
 
 # ---------------------------------------------------------------- サムネイル
-# インパクト重視・高コントラストの10パターンを回す（直前と被らない）。
+# 2026-12-12 アップグレード: 上下サンドイッチ等の旧10パターン回転を廃止し、
+# 企画の切り口で選ぶ必勝3パターンを主軸にする。
+#   diag_vs       A: 斜め2分割・対比型（VS・逆転・NGvsOK）
+#   giant_number  B: 巨大数字・データ衝撃型（統計・〇倍・〇%）
+#   closeup_burst C: キャラ大クローズアップ＋集中線型（脳のバグ・危機感）
+# 旧10パターンの描画コードは明示指定時のフォールバックとしてのみ残す。
 THUMB_W, THUMB_H = 1280, 720
-THUMB_PATTERNS = [
+THUMB_PATTERNS = ["diag_vs", "giant_number", "closeup_burst"]
+THUMB_LEGACY_PATTERNS = [
     "sandwich_vs",        # 上下帯＋VS対比
     "left_text_stick",    # 左大文字＋右巨大棒人間
     "yellow_warning",     # 警告イエロー＋ストライプ
@@ -5864,7 +5872,208 @@ SANDWICH_PALETTES = [
 ]
 
 
-def choose_thumb_pattern(history):
+
+_THUMB_NUMBER_RE = re.compile(
+    r"(\d+(?:\.\d+)?)\s*(%|％|倍|割|分|秒|日|回|個|つ|人|円|時間)")
+_THUMB_STRONG_UNITS = ("%", "％", "倍", "割")
+
+
+def _thumb_number_token(data):
+    """サムネで巨大表示する数字トークン（例 10倍 / 88% / 100回）を探す。
+
+    台本データの thumb_number があれば優先。なければサムネ文言→タイトル→
+    core_message の順に探し、%・倍・割など衝撃の大きい単位を優先する。
+    """
+    data = data or {}
+    explicit = str(data.get("thumb_number") or "").strip()
+    if explicit:
+        return explicit
+    texts = [str(data.get(k) or "") for k in
+             ("thumb_bottom", "thumb_top", "title", "core_message")]
+    found = []
+    for text in texts:
+        for m in _THUMB_NUMBER_RE.finditer(text):
+            found.append((m.group(2) in _THUMB_STRONG_UNITS,
+                          m.group(1) + m.group(2)))
+    if not found:
+        return ""
+    found.sort(key=lambda t: not t[0])
+    return found[0][1]
+
+
+def choose_thumb_pattern(history, data=None):
+    """企画の切り口で新3パターンから選ぶ（2026-12-12 アップグレード）。
+
+    - 統計・〇倍・〇%など数字が主役 → B giant_number
+    - VS・逆転・NGvsOK・「〜ほど」逆説 → A diag_vs
+    - 脳のバグ・依存・危機感フック → C closeup_burst
+    台本データの thumb_pattern_hint があれば尊重する。
+    直前動画と同パターンになる場合は、次点との差が小さいときだけ回避する。
+    """
+    data = data or {}
+    hint = str(data.get("thumb_pattern_hint") or "").strip()
+    if hint in THUMB_PATTERNS:
+        return hint
+    text = " ".join(str(data.get(k) or "") for k in
+                    ("title", "theme", "thumb_top", "thumb_bottom",
+                     "core_message", "sub_topic"))
+    scores = {q: 0.0 for q in THUMB_PATTERNS}
+    token = _thumb_number_token(data)
+    if token:
+        unit = _THUMB_NUMBER_RE.search(token)
+        strong = unit and (unit.group(2) in _THUMB_STRONG_UNITS
+                           or float(unit.group(1)) >= 10)
+        # 「3つ」のような小さい個数は対比の脇役なので巨大数字にしない
+        scores["giant_number"] += 5 if strong else 1
+    if any(w in text for w in ("%", "％", "倍", "割", "統計",
+                               "データ", "確率", "平均")):
+        scores["giant_number"] += 2
+    if any(w in text for w in ("vs", "VS", "逆", "勘違い", "思い込み",
+                               "ほど", "NG", "間違い", "正解", "失敗",
+                               "成功", "ビフォー", "アフター")):
+        scores["diag_vs"] += 3
+    if any(w in text for w in ("脳", "バグ", "依存", "停止", "危険",
+                               "壊", "消える", "危機", "中毒", "暴走",
+                               "フリーズ")):
+        scores["closeup_burst"] += 3
+    videos = (history or {}).get("videos") or []
+    last = videos[-1].get("thumb_pattern") if videos else None
+    ranked = sorted(THUMB_PATTERNS, key=lambda q: -scores[q])
+    if ranked[0] == last and scores[ranked[0]] - scores[ranked[1]] <= 1:
+        return ranked[1]
+    return ranked[0]
+
+
+_THUMB_HIGHLIGHT_WORDS = ("逆効果", "勘違い", "停止", "依存", "危険",
+                          "完了", "成功", "失敗", "集中", "消える",
+                          "半分", "脳", "バグ")
+
+
+def _thumb_segments(text, sub_color, accent_color):
+    """1行を「サブ（通常）＋強調キーワード（大きく色変え）」に分割する。
+
+    数字＋単位を最優先で強調し、次にパワーワード、なければ末尾を強調する。
+    戻り値: [(文字列, 色, サイズ倍率), ...]
+    """
+    text = str(text or "").strip()
+    if not text:
+        return []
+    m = _THUMB_NUMBER_RE.search(text)
+    span = None
+    if m:
+        span = (m.start(), m.end())
+    else:
+        for w in _THUMB_HIGHLIGHT_WORDS:
+            i = text.find(w)
+            if i >= 0:
+                span = (i, i + len(w))
+                break
+    if span is None and len(text) >= 5:
+        span = (len(text) - 3, len(text))
+    if span is None:
+        return [(text, accent_color, 1.5)]
+    a, b = span
+    segs = []
+    if text[:a]:
+        segs.append((text[:a], sub_color, 1.0))
+    segs.append((text[a:b], accent_color, 1.5))
+    if text[b:]:
+        segs.append((text[b:], sub_color, 1.0))
+    return segs
+
+
+def _thumb_rich_text(draw, box, text, sub_color=(255, 255, 255),
+                     accent_color=(250, 204, 21), max_size=150,
+                     align="center"):
+    """サムネ専用タイポグラフィ: 部分ハイライト＋二重縁取り＋影。
+
+    強調部分は1.5倍・蛍光イエロー/赤、全体に極太の黒縁＋白縁の二重縁取りと
+    右下ドロップシャドウを付け、字間を詰めて塊感を出す。日本語は
+    Zen Kaku Gothic New Black（heading）、数字は Montserrat Black。
+    長い文言は枠に収まるまで自動縮小する（既存台本のフォールバック）。
+    """
+    text = str(text or "").strip()
+    if not text:
+        return 0
+    x0, y0, x1, y1 = box
+    segs = _thumb_segments(text, sub_color, accent_color)
+
+    def seg_font(seg_text, size):
+        weight = "numblack" if re.fullmatch(r"[0-9.%％]+", seg_text) \
+            else "heading"
+        return get_font(max(20, int(size)), weight)
+
+    def measure(base):
+        total_w, max_h = 0.0, 0
+        for seg_text, _col, scale in segs:
+            size = base * scale
+            font = seg_font(seg_text, size)
+            for ch in seg_text:
+                # 縁取り分だけ字間を確保し、隣の文字に食い込ませない
+                total_w += draw.textlength(ch, font=font) + 0.10 * size
+            max_h = max(max_h, size)
+        return total_w, max_h * 1.18
+
+    base = float(max_size)
+    while base > 34:
+        w, h = measure(base)
+        if w <= (x1 - x0) and h <= (y1 - y0):
+            break
+        base -= 4
+    w, h = measure(base)
+    if align == "left":
+        cx = x0
+    elif align == "right":
+        cx = x1 - w
+    else:
+        cx = x0 + ((x1 - x0) - w) / 2
+    top_y = y0 + max(0.0, ((y1 - y0) - h) / 2)
+    # 影→黒縁→白縁＋塗り の順に全文字分を描く（隣の縁取りが前の文字を
+    # 潰さないよう、1文字ずつ仕上げずレイヤーごとに描く）
+    glyphs = []
+    for seg_text, col, scale in segs:
+        size = base * scale
+        font = seg_font(seg_text, size)
+        for ch in seg_text:
+            adv = draw.textlength(ch, font=font) + 0.10 * size
+            # 小さいサブ文字は強調文字とベースラインを揃える
+            y = top_y + (base * 1.5 - size) * 0.82
+            glyphs.append((cx, y, ch, font, size, col))
+            cx += adv
+    for cx, y, ch, font, size, col in glyphs:
+        outer = max(6, int(size * 0.16))
+        draw.text((cx + size * 0.055, y + size * 0.06), ch, font=font,
+                  fill=(0, 0, 0), stroke_width=outer, stroke_fill=(0, 0, 0))
+    for cx, y, ch, font, size, col in glyphs:
+        outer = max(6, int(size * 0.16))
+        draw.text((cx, y), ch, font=font, fill=(255, 255, 255),
+                  stroke_width=outer, stroke_fill=(0, 0, 0))
+    for cx, y, ch, font, size, col in glyphs:
+        inner = max(3, int(size * 0.07))
+        draw.text((cx, y), ch, font=font, fill=col,
+                  stroke_width=inner, stroke_fill=(255, 255, 255))
+    THUMB_TEXT_BOXES.append((x0, y0, x1, y1))
+    return int(base)
+
+
+def _thumb_vignette(img, strength=170):
+    """周囲を暗く落とすビネットを重ねる。"""
+    from PIL import Image
+    sw, sh = 320, 180
+    small = Image.new("L", (sw, sh), 0)
+    px = small.load()
+    for yy in range(sh):
+        for xx in range(sw):
+            dx, dy = (xx - sw / 2) / (sw / 2), (yy - sh / 2) / (sh / 2)
+            d = min(1.0, (dx * dx + dy * dy) ** 0.5)
+            px[xx, yy] = int(strength * max(0.0, d - 0.45) / 0.55)
+    alpha = small.resize(img.size, Image.BICUBIC)
+    black = Image.new("RGBA", img.size, (0, 0, 0, 255))
+    black.putalpha(alpha)
+    return Image.alpha_composite(img.convert("RGBA"), black)
+
+
+def _choose_thumb_pattern_legacy(history):
     """サムネ10パターンを回す（2026-12-12 ユーザー指示で復活）。
 
     直近4本で使ったパターンは避け、その中で最も長く使っていない
@@ -5872,16 +6081,16 @@ def choose_thumb_pattern(history):
     """
     videos = (history or {}).get("videos") or []
     recent = [v.get("thumb_pattern") for v in videos[-4:]
-              if v.get("thumb_pattern") in THUMB_PATTERNS]
+              if v.get("thumb_pattern") in THUMB_LEGACY_PATTERNS]
     last_used = {}
     for idx, v in enumerate(videos):
-        if v.get("thumb_pattern") in THUMB_PATTERNS:
+        if v.get("thumb_pattern") in THUMB_LEGACY_PATTERNS:
             last_used[v["thumb_pattern"]] = idx
-    candidates = [q for q in THUMB_PATTERNS if q not in recent] \
-        or list(THUMB_PATTERNS)
+    candidates = [q for q in THUMB_LEGACY_PATTERNS if q not in recent] \
+        or list(THUMB_LEGACY_PATTERNS)
     return min(candidates,
                key=lambda q: (last_used.get(q, -1),
-                              THUMB_PATTERNS.index(q)))
+                              THUMB_LEGACY_PATTERNS.index(q)))
 
 
 def choose_design(data, history):
@@ -5981,14 +6190,14 @@ def _thumb_stripes(draw, y0, y1, col_a=(17, 24, 39), col_b=(250, 204, 21)):
 
 
 def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
-    """サムネイル (1280x720) を10パターンから選んで描く。使ったパターン名を返す。
+    """サムネイル (1280x720) を新3パターンから企画連動で選んで描く。
 
-    thumb_top / thumb_bottom の2フレーズを使い、文字は実測で枠内に収める。
-    pattern 未指定時は履歴の直前パターンと被らないものを選ぶ。
+    thumb_top / thumb_bottom の短いパワーワード2要素を使い、文字は
+    実測で枠内に収める。旧10パターンは明示指定時のみ描画する。
     """
     from PIL import Image, ImageDraw
-    if pattern not in THUMB_PATTERNS:
-        pattern = choose_thumb_pattern(history)
+    if pattern not in THUMB_PATTERNS + THUMB_LEGACY_PATTERNS:
+        pattern = choose_thumb_pattern(history, data)
     global _UNIFIED_VIDEO
     _prev_unified = _UNIFIED_VIDEO
     _UNIFIED_VIDEO = False  # サムネ10種の配色は変更しない
@@ -6008,7 +6217,96 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
     WHITE_C, BLACK_C = (255, 255, 255), (10, 10, 12)
     THUMB_TEXT_BOXES.clear()
 
-    if pattern == "sandwich_vs":
+    if pattern == "diag_vs":
+        # A: 斜め2分割・対比型。左=ダーク＋赤で失敗、右=明＋青で成功。
+        img = Image.new("RGB", (W, H), (15, 23, 42))
+        draw = ImageDraw.Draw(img, "RGBA")
+        draw.polygon([(760, 0), (W, 0), (W, H), (520, H)],
+                     fill=(219, 234, 254))
+        # イナズマ風の斜め分割ライン
+        bolt = [(760, 0), (700, 210), (742, 210), (640, 470),
+                (684, 470), (520, H)]
+        draw.line(bolt, fill=(250, 204, 21), width=26, joint="curve")
+        draw.line(bolt, fill=(255, 255, 255), width=8, joint="curve")
+        draw_stick_anim(draw, 270, 705, 420, "tired", 0.7,
+                        ink=(226, 232, 240), head=(226, 232, 240),
+                        character="dara")
+        draw_stick_anim(draw, 1010, 690, 470, "celebrate", 0.4, flip=-1,
+                        ink=(30, 41, 59), head=(255, 255, 255),
+                        character="hack")
+        _thumb_rich_text(draw, (24, 8, 700, 190), top_text,
+                         sub_color=WHITE_C, accent_color=(239, 68, 68),
+                         max_size=104, align="left")
+        _thumb_rich_text(draw, (600, 500, W - 24, 700), bot_text,
+                         sub_color=(15, 23, 42),
+                         accent_color=(37, 99, 235),
+                         max_size=104, align="right")
+
+    elif pattern == "giant_number":
+        # B: 巨大数字・データ衝撃型。数字は画面高さの約50%。
+        img = _thumb_gradient((13, 27, 62), (2, 6, 23))
+        draw = ImageDraw.Draw(img, "RGBA")
+        _thumb_burst(draw, 360, 380, (30, 58, 138), r_in=240)
+        token = _thumb_number_token(data) or "10倍"
+        m = _THUMB_NUMBER_RE.search(token)
+        num_part = m.group(1) if m else token
+        unit_part = m.group(2) if m else ""
+        # 巨大数字（Montserrat Black、二重縁取り＋影）
+        size = 400
+        while size > 160:
+            f_num = get_font(size, "numblack")
+            f_unit = get_font(int(size * 0.42), "heading")
+            w_num = draw.textlength(num_part, font=f_num)
+            w_unit = draw.textlength(unit_part, font=f_unit) \
+                if unit_part else 0
+            if w_num + w_unit <= 760:
+                break
+            size -= 16
+        x, y = 36, 360 - size * 0.52
+        for dx, dy, fill, sw, sf in (
+                (10, 12, (0, 0, 0), int(size * 0.09), (0, 0, 0)),
+                (0, 0, (255, 255, 255), int(size * 0.09), (0, 0, 0)),
+                (0, 0, (250, 204, 21), int(size * 0.035), (255, 255, 255))):
+            draw.text((x + dx, y + dy), num_part, font=f_num, fill=fill,
+                      stroke_width=sw, stroke_fill=sf)
+            if unit_part:
+                draw.text((x + w_num + dx, y + size * 0.46 + dy), unit_part,
+                          font=f_unit, fill=fill,
+                          stroke_width=max(4, int(size * 0.035)),
+                          stroke_fill=sf)
+        # 右側: 大きくリアクションするダラけ君＋モチーフ
+        draw_motif(draw, infer_motif(data), 1060, 185, 260, 0.6)
+        draw_stick_anim(draw, 1035, 712, 390, "surprise", 0.3, flip=-1,
+                        ink=WHITE_C, head=(13, 27, 62), character="dara")
+        _thumb_rich_text(draw, (30, 14, 860, 165), top_text,
+                         sub_color=WHITE_C, accent_color=(239, 68, 68),
+                         max_size=88, align="left")
+        _thumb_rich_text(draw, (30, 548, 880, 712), bot_text,
+                         sub_color=WHITE_C, accent_color=(250, 204, 21),
+                         max_size=96, align="left")
+
+    elif pattern == "closeup_burst":
+        # C: キャラ大クローズアップ＋集中線＋ビネット。上下帯なし。
+        img = _thumb_gradient((30, 27, 75), (2, 6, 23))
+        draw = ImageDraw.Draw(img, "RGBA")
+        for k in range(48):
+            ang = 2 * math.pi * k / 48
+            draw.line([640 + 190 * math.cos(ang), 360 + 190 * math.sin(ang),
+                       640 + 1050 * math.cos(ang), 360 + 1050 * math.sin(ang)],
+                      fill=(67, 56, 202), width=9)
+        draw_motif(draw, infer_motif(data), 920, 385, 500, 0.5)
+        draw_stick_anim(draw, 350, 725, 500, "surprise", 0.35,
+                        ink=WHITE_C, head=(30, 27, 75), character="dara")
+        img = _thumb_vignette(img)
+        draw = ImageDraw.Draw(img, "RGBA")
+        _thumb_rich_text(draw, (24, 10, 900, 200), top_text,
+                         sub_color=WHITE_C, accent_color=(250, 204, 21),
+                         max_size=104, align="left")
+        _thumb_rich_text(draw, (52, 498, 1010, 700), bot_text,
+                         sub_color=WHITE_C, accent_color=(239, 68, 68),
+                         max_size=102, align="left")
+
+    elif pattern == "sandwich_vs":
         # 配色はタイトル等から決定的に選び、毎回同じ見た目にならないようにする
         seed_src = str(data.get("title") or "") + str(data.get("theme") or "") \
             + top_text + bot_text
@@ -6208,7 +6506,11 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
                         max_size=196)
 
     img = img.convert("RGBA")
-    draw_channel_badge(ImageDraw.Draw(img, "RGBA"), W - 92, 86, 68)
+    if pattern in THUMB_PATTERNS:
+        # 新パターンは主役を大きく見せるためバッジは右上に小さくロゴ的に
+        draw_channel_badge(ImageDraw.Draw(img, "RGBA"), W - 52, 52, 36)
+    else:
+        draw_channel_badge(ImageDraw.Draw(img, "RGBA"), W - 92, 86, 68)
     img.convert("RGB").save(out_path)
     log(f"サムネイル生成: パターン {pattern}")
     return pattern
@@ -6259,24 +6561,27 @@ OUTLINE_PROMPT = """あなたはYouTube「人の心理」解説チャンネル�
   良い例:「スマホを机に置くだけで集中力が下がる実験結果」
   悪い例:「自分へのご褒美が逆効果？やる気が出ない本当の理由と対策法」
   （何がどうなるのか結論が見えない）
-- thumb_top: サムネイル上部帯（6〜12文字）。具体的な題材・状況をそのまま書く。
-  例:「終わったらケーキ」「通知が鳴るたび」「二度寝の朝」
-- thumb_bottom: サムネイル下部帯（6〜12文字）。core_message の核心である
-  結論・結果を平易に言い切る。例:「集中力が半分に」「やる気が消える」
-  thumb_top と thumb_bottom を並べて読むと動画の要約になること。
+- thumb_top / thumb_bottom: サムネイル文言は【合計10〜14文字以内・
+  1要素3〜6文字】の短いパワーワード2要素にすること。説明文は禁止。
+  タイトルと同じ文章・言い換えをサムネに書くことも禁止（タイトルと
+  サムネで役割分担し、サムネは0.5秒で刺さる一言だけにする）。
+  例:「脳が停止」「9割が勘違い」「実は逆効果」「完了率10倍」
+  「書くほど停止」＋「3つで完了」のように、警告と解決の対比でもよい。
+  数字（〇倍・〇%）が主役の企画では thumb_number にその数字
+  （例「10倍」「88%」）を入れ、thumb_pattern_hint で構図を指定すること:
+  diag_vs（対比・逆転）/ giant_number（数字衝撃）/ closeup_burst（危機感）
 - 【抽象語の禁止】「真実」「罠」「カラクリ」「衝撃」「正体」「秘密」等の抽象語
   だけで題材や結論が分からないタイトル／サムネ文は禁止。使う場合も必ず
   具体的な題材と結果を併記すること。
   悪い例: thumb_top「「終わったらケーキ」の罠」だけでは何の話か分からない
   良い例: title「ご褒美を用意すると集中力が消える理由」／
-  thumb_top「終わったらケーキ」／thumb_bottom「集中力が半分に」
+  thumb_top「集中力半減」＋thumb_bottom「実は逆効果」
 - motif: サムネイル中央と動画画面に大きく描くテーマ固有イラストを次から1つ選ぶこと
 cake（ケーキ・ご褒美）/ smartphone（スマホ）/ clock（目覚まし時計）/
 brain（脳）/ money（お金）/ bed（ベッド・睡眠）/ coffee（コーヒー）/
 game（ゲーム）/ book（本・勉強）/ timer（タイマー）/ mirror（鏡）/ scale（天秤）/ calendar（カレンダー）/ battery（電池）/ rocket（ロケット）/ plant（植物）/ magnet（磁石）/ trophy（トロフィー）
-- 【最重要】分かりやすさを最優先すること。title と thumb_top / thumb_bottom で
-  題材のキーワード（名詞）が重なるのは構わない。ただし、ほぼ同一の文句を
-  そのまま繰り返すのは避けること。
+- 【最重要】分かりやすさを最優先すること。ただしサムネ文言は
+  タイトルの言い換えにせず、合計10〜14文字のパワーワードに絞ること。
 - design: 動画全体のカラーテーマを1つ選ぶこと
 unified（統一パレット固定）
 - sections: 必ず8つのブロック構成（下記8ブロックと1対1対応）。各部に title
@@ -6374,8 +6679,10 @@ unified（統一パレット固定）
 "sub_topic": "{sub_topic}",
 "intro_type": "relatable_struggle",
 "title": "動画タイトル",
-"thumb_top": "サムネ上部：具体的な題材・状況（6〜12文字）",
-"thumb_bottom": "サムネ下部：核心の結論・結果（6〜12文字）",
+"thumb_top": "サムネ文言1：3〜6文字のパワーワード（タイトル言い換え禁止）",
+"thumb_bottom": "サムネ文言2：3〜6文字のパワーワード（合計10〜14文字）",
+"thumb_number": "数字が主役なら例「10倍」「88%」、なければ空文字",
+"thumb_pattern_hint": "diag_vs / giant_number / closeup_burst のいずれか",
 "motif": "cake",
 "design": "unified",
 "description": "概要欄の文章（300文字程度）",
