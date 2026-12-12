@@ -165,6 +165,33 @@
       "chars_per_second": 5.901,
       "supplement_scenes": 0,
       "superseded_by_rerender": true
+    },
+    {
+      "date": "2026-12-12T12:27:14+00:00",
+      "theme": "決断疲れをなくすタスクの絞り込み術",
+      "title": "【脳のバグ】なぜ「やることリスト」を書くほど動けなくなるのか？【心理実験】",
+      "video_id": "o5sLM2Omm6M",
+      "privacy": "private",
+      "publish_at": "2026-12-12T22:00:00Z",
+      "angle_type": "myth_buster",
+      "sub_topic": "決断疲れ",
+      "intro_type": "daily_mystery",
+      "published_at": "2026-12-12T12:27:14.893420+00:00",
+      "view_count": 0,
+      "design": "unified",
+      "speaker": "Gemini TTS Algieba（ハック博士）/ Puck（ダラけ君） / VOICEVOX:青山龍星・四国めたん",
+      "thumb_pattern": "giant_question",
+      "thumb_motif": "battery",
+      "topic_id": 18,
+      "auto_approved": false,
+      "voicevox_fallback_speakers": [
+        "青山龍星",
+        "四国めたん"
+      ],
+      "duration_seconds": 584.5,
+      "script_chars": 3673,
+      "chars_per_second": 6.284,
+      "supplement_scenes": 0
     }
   ],
   "stock": [
@@ -13370,7 +13397,7 @@
     },
     {
       "id": "stock-019",
-      "status": "approved",
+      "status": "used",
       "created_at": "2026-12-12T10:44:23.848948+00:00",
       "angle_type": "myth_buster",
       "sub_topic": "決断疲れ",
@@ -13407,7 +13434,7 @@
         "thumb_bottom": "今日やることは3つだけ",
         "motif": "battery",
         "design": "unified",
-        "description": "「やることが多すぎて今日も何も終わらなかった…」と落ち込んでいませんか？実は仕事が終わらない原因は、あなたの根性不足ではなく「決断疲れ」という脳の仕組みにあります。できる人ほど予定帳をスカスカにして「やらないこと」を増やしています。本動画では、選択の回数と集中力の関係を解き明かした心理実験をもとに、脳のバッテリーを温存して完了率を劇的に引き上げる『3タスク法』を解説します。気合や意志の力に頼らず、今日から5分で仕事をサクサク片付けましょう！",
+        "description": "「やることが多すぎて今日も何も終わらなかった…」と落ち込んでいませんか？実は仕事が終わらない原因は、あなたの根性不足ではなく「決断疲れ」という脳の仕組みにあります。できる人ほど予定帳をスカスカにして「やらないこと」を増やしています。本動画では、選択の回数と集中力の関係を解き明かした心理実験をもとに、脳のバッテリーを温存して完了率を劇的に引き上げる『3タスク法』を解説します。気合や意志の力に頼らず、今日から5分で仕事をサクサク片付けましょう！\n\n音声: VOICEVOX:青山龍星、四国めたん",
         "tags": [
           "心理学",
           "決断疲れ",
@@ -17463,7 +17490,8 @@
         "script_chars": 3586
       },
       "user_final_script": true,
-      "rerender_of_video_id": "_2HQQjJ5Djk"
+      "rerender_of_video_id": "_2HQQjJ5Djk",
+      "video_id": "o5sLM2Omm6M"
     }
   ],
   "edit_profile": {
@@ -17604,7 +17632,7 @@
   ],
   "topics_queue_snapshot": {
     "updated_at": "2026-12-12T11:46:54.994221+00:00",
-    "saved_at": "2026-12-12T11:46:54.995396+00:00",
+    "saved_at": "2026-12-12T12:10:27.219959+00:00",
     "queue": {
       "version": 2,
       "generated_at": "2026-12-11T08:20:54.361397+00:00",
@@ -19235,5 +19263,5 @@
     12,
     18
   ],
-  "publish_request_done": "2026-12-12-stock019-morning"
+  "publish_request_done": "2026-12-12-stock019-rerender"
 }
