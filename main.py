@@ -8374,6 +8374,28 @@ def main():
     log("=== 完了 ===")
 
 
+def _restore_topics_queue_for_workflow():
+    """Actions終了時に topics_queue.json の未ステージ変更を戻す。
+
+    ワークフローは history.json だけをコミットして pull --rebase する
+    ため、企画done化等で topics_queue.json が変更されたままだと
+    "cannot pull with rebase: You have unstaged changes" で失敗し、
+    投稿済み台本が used にならず重複投稿の恐れがある（run #28）。
+    キューの更新内容は history.json の topics_queue_snapshot に
+    保存済みで次回実行に引き継がれるため、ファイル自体は戻してよい。
+    ローカル手動実行では手元の編集を消さないよう Actions でのみ行う。
+    """
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    try:
+        subprocess.run(
+            ["git", "checkout", "--", "topics_queue.json"],
+            cwd=os.path.dirname(os.path.abspath(__file__)),
+            check=False, capture_output=True, timeout=30)
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
     try:
         main()
@@ -8383,3 +8405,5 @@ if __name__ == "__main__":
         print(f"ERROR: 予期しないエラーが発生しました: {e}", file=sys.stderr)
         traceback.print_exc()
         sys.exit(1)
+    finally:
+        _restore_topics_queue_for_workflow()
