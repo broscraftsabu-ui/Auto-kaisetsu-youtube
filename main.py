@@ -461,16 +461,24 @@ def marker_color(kind="blue", alpha=1.0):
 
 
 def draw_marker(draw, x, y_top, w, size, kind="blue", alpha=1.0):
-    """文字の下端35%・背後に敷く蛍光マーカー線（文字より先に描く）。"""
-    my = y_top + size * 0.825
+    """文字の下端35%・背後に敷く蛍光マーカー線（文字より先に描く）。
+
+    y_top は文字インク上端。全レイアウト共通で、インク下端
+    （約 y_top+size）の下側35%帯に収まる位置へ固定する
+    （2026-12-12: ダーク背景リストで中央を横切るバグの修正）。
+    """
+    my = y_top + size * 0.90
     draw.line([x - size * 0.12, my, x + w + size * 0.12, my],
-              fill=marker_color(kind, alpha), width=max(6, int(size * 0.35)))
+              fill=marker_color(kind, alpha), width=max(6, int(size * 0.30)))
 
 
 # 文節改行: 単語の途中で切らない（例:「マイク/ロ」禁止）。
 # 助詞・句読点の直後、カタカナ語・英数字の境界を改行候補にする。
 _NO_LINE_START = "、。！？）」』】・ー〜っゃゅょぁぃぅぇぉゎ々"
 _PARTICLES = "はがをにへとでもやのて"
+# 数字＋単位は絶対に分離しない（「100 / 回」「300 / 日」改行バグ防止）
+_NUMBER_UNITS = "回日時分秒週間ヶ月年個本 人円倍歳行組％%g"
+_DIGITS = "0123456789０１２３４５６７８９"
 
 
 def _bunsetsu_segments(text):
@@ -483,7 +491,9 @@ def _bunsetsu_segments(text):
         if not nxt:
             break
         boundary = False
-        if ch in "、。！？":
+        if ch in _DIGITS and nxt in _NUMBER_UNITS.replace(" ", ""):
+            boundary = False  # 数字と単位の間では絶対に切らない
+        elif ch in "、。！？":
             boundary = True
         elif cur.endswith(("から", "まで", "より", "ほど", "だけ",
                            "くらい", "ぐらい", "ながら")) and \
@@ -497,7 +507,9 @@ def _bunsetsu_segments(text):
                 and not ("\u30a1" <= ch <= "\u30f6"):
             # 助詞の直後。ただし動詞の送り仮名（下がる・減ってしまう等）
             # の途中では切らない
-            if ch == "が" and nxt in "るういくすつぬぶむ":
+            if ch == "で" and nxt == "も":
+                boundary = False  # 「何度でも」を切らない
+            elif ch == "が" and nxt in "るういくすつぬぶむ":
                 boundary = False
             elif ch in "はにへ" and nxt in "るう":
                 boundary = False
@@ -507,7 +519,8 @@ def _bunsetsu_segments(text):
                 and nxt not in _NO_LINE_START:
             boundary = True  # カタカナ語の前後で切る（語中では切らない）
         elif ch.isascii() and ch.isalnum() and not (nxt.isascii()
-                                                    and nxt.isalnum()):
+                                                    and nxt.isalnum()) \
+                and nxt not in _NUMBER_UNITS.replace(" ", ""):
             boundary = True
         if boundary and len(cur) >= 2:
             segs.append(cur)
@@ -538,6 +551,12 @@ def wrap_text(draw, text, font, max_width):
                     break
             while cut > 1 and seg[cut] in _NO_LINE_START:
                 cut -= 1
+            # 数字＋単位・数字列の途中では切らない（語頭側へ戻す）
+            while cut > 1 and cut < len(seg) and (
+                    (seg[cut - 1] in _DIGITS and seg[cut] in _DIGITS)
+                    or (seg[cut - 1] in _DIGITS
+                        and seg[cut] in _NUMBER_UNITS.replace(" ", ""))):
+                cut -= 1
             # カタカナ語の途中では切らない（語頭まで戻す）
             if cut < len(seg) and "\u30a1" <= seg[cut - 1] <= "\u30f6" \
                     and "\u30a1" <= seg[cut] <= "\u30f6":
@@ -562,7 +581,8 @@ def wrap_text(draw, text, font, max_width):
                         return "j"
                     return "o"
                 for k in range(cut, max(1, cut // 2), -1):
-                    if k < len(seg) and seg[k] not in _NO_LINE_START and (
+                    if k < len(seg) and seg[k] not in _NO_LINE_START and not (
+                            seg[k - 1] == "で" and seg[k] == "も") and (
                             seg[k - 1] in _PARTICLES
                             or _kind(seg[k - 1]) != _kind(seg[k])):
                         cut = k
@@ -1204,10 +1224,27 @@ _HACK_KEYWORDS = ["実は", "仕組み", "理由", "データ", "実験", "研�
                   "大事", "コツ", "処方", "書き換え", "味方", "不要"]
 
 
+# セリフ文面が明確にネガティブな場合は、台本側の emotion タグが
+# happy/idea でも文面を優先する（紙吹雪・喜びアニメ誤発動防止）。
+_STRONG_NEGATIVE = ["絶望", "寝落ち", "アンインストール", "自己嫌悪",
+                    "台無し", "もうダメ", "やめちゃ", "挫折して",
+                    "責めて", "ゴミみたい", "自暴自棄", "嫌になっ",
+                    "全部ゼロ", "水の泡", "メンタル持ちません"]
+_STRONG_POSITIVE = ["やった", "嬉しい", "心が軽く", "肩の荷が下り",
+                    "今すぐ試したい", "楽しんでみます"]
+
+
 def infer_emotion(scene):
-    """シーンの emotion を決める（指定があれば尊重、無ければ文面から推定）。"""
+    """シーンの emotion を決める（文面の強い感情 > 指定タグ > 推定）。"""
+    _txt = " ".join([str(scene.get("display_text") or ""),
+                     str(scene.get("heading") or "")])
+    if any(w in _txt for w in _STRONG_NEGATIVE):
+        return "sad"
     e = str(scene.get("emotion") or "").lower()
     if e in EMOTIONS:
+        if e in ("sad", "angry") and any(w in _txt
+                                        for w in _STRONG_POSITIVE):
+            return "happy"
         return e
     text = " ".join([str(scene.get("heading") or ""),
                      str(scene.get("display_text") or ""),
@@ -1264,13 +1301,19 @@ def normalize_scene_dialogue(scene, index=0, prev_speaker=None):
     face, action, prop, se = EMOTION_VISUAL[scene["emotion"]]
     pose = str(scene.get("pose") or "")
     cur_action = str(scene.get("action") or "")
-    # 感情と真逆の演出だけを矯正する（sadで万歳/紙吹雪、happyで疲労等）
+    # 感情と真逆の演出を矯正する（ネガティブで万歳/紙吹雪を絶対に出さない）
     if scene["emotion"] in ("sad", "angry", "shock"):
-        if cur_action == "celebrate" or pose == "happy":
+        if cur_action in ("celebrate", "walk", "run") or pose in (
+                "happy", "smug", "sly", "idea"):
             scene["action"] = action
             scene["pose"] = {"sad": "troubled", "angry": "shout",
                              "shock": "surprise"}[scene["emotion"]]
             scene["prop"] = prop
+        if scene.get("a_action") == "celebrate":
+            scene["a_action"] = "tired"
+        if scene.get("b_action") == "celebrate" and \
+                scene["speaker"] == "hack":
+            scene["b_action"] = "point"
     elif scene["emotion"] in ("happy", "idea"):
         if cur_action == "tired" or pose in ("troubled", "headache"):
             scene["action"] = action
@@ -1413,7 +1456,7 @@ def sanitize_scene_placeholders(scene, data=None):
     vtype = str(scene.get("visual_type") or "").lower()
     if dtype in ("flow", "steps") and not (scene.get("items") or []):
         scene["items"] = fb[:3]
-    if (vtype in ("animated_chart", "isometric_3d")
+    if (vtype in ("animated_chart", "isometric_3d", "dynamic_chart")
             or dtype in ("chart", "iso")):
         labels = [str(v) for v in (scene.get("chart_labels") or [])
                   if not _is_placeholder(v)]
@@ -1514,7 +1557,8 @@ def prepare_scenes_for_production(scenes, data=None):
 # ハイライト・グラフの伸び・群衆移動など意味のある動きだけを進める。
 _BLOCK_CANVAS_FIELDS = (
     "visual_type", "diagram_type", "chart_kind", "chart_labels",
-    "chart_values", "crowd_percent", "crowd_label", "layers", "items",
+    "chart_values", "chart_unit", "chart_metric", "chart_source",
+    "crowd_percent", "crowd_label", "layers", "items",
     "numbers", "milestones", "compare_points", "a_label", "b_label",
     "a_pose", "b_pose", "a_action", "b_action", "statement",
     "visual_title", "motif", "bg", "points", "map_points", "panels",
@@ -1970,8 +2014,12 @@ _POSE_TO_FACE = {
 def infer_action(scene):
     """シーンの action を決める。action 指定がなければキーワード→pose→種別。"""
     a = str(scene.get("action") or "").lower()
-    if a in ACTIONS:
+    _neg = any(w in str(scene.get("display_text") or "")
+               for w in _STRONG_NEGATIVE)
+    if a in ACTIONS and not (_neg and a == "celebrate"):
         return a
+    if _neg:
+        return "tired"
     text = " ".join([str(scene.get("heading") or ""),
                      str(scene.get("display_text") or ""),
                      str(scene.get("emphasis") or ""),
@@ -2975,9 +3023,14 @@ def draw_iso(draw, scene, box):
         except (TypeError, ValueError):
             values.append(0.0)
     if not labels or not values:
-        labels, values = ["我慢する対策", "仕組みの対策"], [21.0, 78.0]
+        draw_statement_light(draw, scene, box)
+        return
     n = min(len(labels), len(values))
     labels, values = labels[:n], values[:n]
+    _unit, _metric = _chart_unit_metric(scene)
+    _draw_chart_metric(draw, scene, box)
+    if _metric or _unit:
+        y0 += 62
     shown = _elem_shown(scene, n)
     vmax = max(values) or 1.0
     base_y = y1 - 130  # 下に40pxラベル2行分の帯を確保
@@ -3009,7 +3062,7 @@ def draw_iso(draw, scene, box):
         if shade_top < base_y:
             draw.rectangle([bx, shade_top, bx + bw, base_y],
                            fill=_fade_color(col, alpha))
-        txt = f"{v:g}"
+        txt = f"{v:g}{_unit}"
         w = text_w(draw, txt, f_val)
         tx = max(x0, min(bx + (bw - w) / 2 + depth / 2, x1 - w))
         draw_label(draw, (tx, max(y0, by - 60)), txt, 46,
@@ -3227,16 +3280,20 @@ def draw_dynamic_chart(draw, scene, box, t, duration):
     """物理イージング付きデータグラフ: 棒がバウンドして止まり、
     数値がカウントアップする。"""
     x0, y0, x1, y1 = box
-    labels = [str(v) for v in (scene.get("chart_labels") or [])][:4] \
-        or ["我慢する対策", "仕組みの対策"]
+    labels = [str(v) for v in (scene.get("chart_labels") or [])][:4]
     values = []
     for v in (scene.get("chart_values") or [])[:4]:
         try:
             values.append(float(v))
         except (TypeError, ValueError):
             values.append(0.0)
-    if not values:
-        values = [21.0, 78.0]
+    if not labels or not values:
+        draw_statement_light(draw, scene, box)
+        return
+    _unit, _metric = _chart_unit_metric(scene)
+    _draw_chart_metric(draw, scene, box)
+    if _metric or _unit:
+        y0 += 62
     n = min(len(labels), len(values))
     labels, values = labels[:n], values[:n]
     gx0, gy1 = x0 + 40, y1 - 130
@@ -3260,7 +3317,8 @@ def draw_dynamic_chart(draw, scene, box, t, duration):
                            fill=_fade_color(_bar_color(v, vmax, labels[i]),
                                             alpha))
         count = v * _ease_out(pi)
-        txt = f"{count:.0f}" if abs(v - round(v)) < 0.01 else f"{count:.1f}"
+        txt = (f"{count:.0f}" if abs(v - round(v)) < 0.01
+               else f"{count:.1f}") + _unit
         draw_text_safe(draw, txt,
                        (bx - 40, max(y0, gy1 - bh - 140),
                         bx + bw + 40, max(y0, gy1 - bh - 10)),
@@ -3283,7 +3341,7 @@ def draw_dynamic_chart(draw, scene, box, t, duration):
                           (mid_x - 56, ay + 18)], fill=RED)
             draw.polygon([(mid_x + 90, ay), (mid_x + 56, ay - 18),
                           (mid_x + 56, ay + 18)], fill=RED)
-            draw_text_safe(draw, f"差はわずか{diff:g}！",
+            draw_text_safe(draw, f"差はわずか{diff:g}{_unit}！",
                            (mid_x - 260, ay - 104, mid_x + 260, ay - 8),
                            RED, 72, weight="heading",
                            min_size=HEADING_MIN_SIZE, kind="heading")
@@ -3291,7 +3349,12 @@ def draw_dynamic_chart(draw, scene, box, t, duration):
 
 def draw_camera_pan(img, draw, scene, box, t, duration, index):
     """横スクロール・カメラ追従: 広い仮想ステージをカメラがパンし、
-    ダラけ君が進みながら目印（items）を通過していく。"""
+    ダラけ君が進みながら目印（items）を通過していく。
+
+    看板はテーマ反転の影響を受けない固定色（白塗り＋濃紺枠線＋
+    濃紺文字 #0F172A）。背景は薄グレーの縦ガイド線＋チェック
+    ポイントのピン/旗（水色三角形は廃止。2026-12-12 バグ修正）。
+    """
     x0, y0, x1, y1 = box
     items = [str(v) for v in (scene.get("items") or [])
              if not _is_placeholder(v)][:5] or _concrete_fallbacks(scene)[:3]
@@ -3299,54 +3362,91 @@ def draw_camera_pan(img, draw, scene, box, t, duration, index):
     stage_w = (x1 - x0) * 2.2
     cam_x = (stage_w - (x1 - x0)) * prog
     ground = y1 - 90
-    # 地面と背景の山・木（パララックスで半分の速度）
+    navy = (15, 23, 42)
+    guide = (203, 213, 225)
+    # 地面（ダーク反転時も読めるよう固定の淡色帯＋濃紺ライン）
     draw.rectangle([x0, ground, x1, y1 - 8], fill=(241, 245, 249))
-    draw.line([x0, ground, x1, ground], fill=SUBINK, width=6)
-    for k in range(9):
-        wx = x0 + k * stage_w / 8 - cam_x * 0.5
-        if x0 - 160 < wx < x1 + 160:
-            draw.polygon([(wx - 130, ground), (wx, ground - 240),
-                          (wx + 130, ground)], fill=(191, 219, 254))
-            draw.ellipse([wx - 34, ground - 300, wx + 34, ground - 232],
-                         fill=(255, 255, 255), outline=(203, 213, 225),
-                         width=5)
-    # 目印の看板（items）
+    draw.line([x0, ground, x1, ground], fill=navy, width=6)
+    # 薄グレーの縦ガイド線（パララックスで半分の速度）
+    for k in range(17):
+        wx = x0 + k * stage_w / 16 - cam_x * 0.5
+        if x0 - 40 < wx < x1 + 40:
+            draw.line([wx, y0 + 24, wx, ground],
+                      fill=guide + (110,), width=3)
+    # 目印の看板（items）＋チェックポイントのピン/旗
     n = max(len(items), 1)
     for i, label in enumerate(items):
         wx = x0 + stage_w * (i + 0.7) / (n + 0.4) - cam_x
         if not (x0 - 40 < wx < x1 + 40):
             continue
         passed = wx < x0 + (x1 - x0) * 0.30
-        # 看板は画面右端から入ってくるときにフェードイン（順番に出る）
         s_alpha = max(0.0, min(1.0, (x1 - wx) / 260.0))
         if passed:
-            s_alpha = min(s_alpha, 0.62)  # 通過済みは少し落とす
+            s_alpha = min(max(s_alpha, 0.85), 0.92)
+        if s_alpha <= 0:
+            continue
+        # ガイド線（チェックポイント位置）
+        draw.line([wx, y0 + 24, wx, ground],
+                  fill=_fade_color(guide, s_alpha), width=4)
+        # 支柱＋旗（通過済み=ブルー / 未通過=グレー）
+        flag_col = (37, 99, 235) if passed else (148, 163, 184)
         draw.line([wx, ground, wx, ground - 360],
-                  fill=_fade_color(GOLD if passed else SUBINK, s_alpha),
-                  width=10)
-        bw = 300
+                  fill=_fade_color(navy, s_alpha), width=10)
+        draw.polygon([(wx, ground - 360), (wx + 74, ground - 330),
+                      (wx, ground - 300)],
+                     fill=_fade_color(flag_col, s_alpha))
+        draw.ellipse([wx - 16, ground - 16, wx + 16, ground + 16],
+                     fill=_fade_color(flag_col, s_alpha),
+                     outline=_fade_color(navy, s_alpha), width=4)
+        # 看板: 白塗り＋濃紺枠線＋濃紺文字を明示固定（テーマ非依存）
+        bw = 340
         bx0 = max(x0 + 8, min(wx - bw / 2, x1 - bw - 8))
-        draw.rounded_rectangle([bx0, ground - 480, bx0 + bw, ground - 360],
-                               radius=20,
-                               fill=_fade_color(
-                                   (239, 246, 255) if passed else (255, 255, 255),
-                                   s_alpha),
-                               outline=_fade_color(INK, s_alpha), width=6)
-        draw_text_safe(draw, label, (bx0 + 14, ground - 472, bx0 + bw - 14,
-                                     ground - 368),
-                       _fade_color(INK, s_alpha), 52, max_lines=2,
-                       min_size=POINT_MIN_SIZE, kind="point")
+        by0, by1 = ground - 500, ground - 372
+        draw.rounded_rectangle([bx0, by0, bx0 + bw, by1], radius=20,
+                               fill=_fade_color((255, 255, 255), s_alpha),
+                               outline=_fade_color(navy, s_alpha), width=6)
+        font, lines, size = fit_text(draw, label, bw - 36, 2, 52,
+                                     POINT_MIN_SIZE, "black")
+        total_h = len(lines) * int(size * 1.28)
+        ty = by0 + ((by1 - by0) - total_h) / 2
+        for line in lines:
+            w = text_w(draw, line, font)
+            draw_label(draw, (bx0 + (bw - w) / 2, ty), line, size,
+                       _fade_color(navy, s_alpha), weight="black",
+                       kind="point")
+            ty += int(size * 1.28)
     # 進むダラけ君（画面内では左寄り固定、脚は歩行アニメ）
     speaker = infer_speaker(scene, index)
-    draw_stick_anim(draw, x0 + (x1 - x0) * 0.30, ground, 260, "walk", t,
-                    face="happy" if prog > 0.85 else "normal",
+    _emo = infer_emotion(scene)
+    draw_stick_anim(draw, x0 + (x1 - x0) * 0.30, ground, 260,
+                    "tired" if _emo in ("sad", "angry") else "walk", t,
+                    face="troubled" if _emo in ("sad", "angry")
+                    else "happy" if prog > 0.85 else "normal",
                     character="dara", speaking=(speaker == "darake"))
     # 進捗バー
     draw.rounded_rectangle([x0 + 20, y1 - 58, x1 - 20, y1 - 26],
                            radius=16, fill=(226, 232, 240))
     draw.rounded_rectangle([x0 + 20, y1 - 58,
                             x0 + 20 + (x1 - x0 - 40) * prog, y1 - 26],
-                           radius=16, fill=BLUE)
+                           radius=16, fill=(37, 99, 235))
+
+def _chart_unit_metric(scene):
+    """グラフの単位・指標名（台本指定がある場合のみ。推測表示しない）。"""
+    unit = str(scene.get("chart_unit") or "").strip()
+    metric = str(scene.get("chart_metric") or "").strip()
+    return unit, metric
+
+
+def _draw_chart_metric(draw, scene, box):
+    """指標名（＋単位）をグラフ上部に明記する。未指定なら何も描かない。"""
+    unit, metric = _chart_unit_metric(scene)
+    if not metric and not unit:
+        return
+    x0, y0, x1, y1 = box
+    text = metric + (f"（{unit}）" if unit and unit not in metric else "")
+    draw_text_safe(draw, text, (x0 + 8, y0 + 2, x1 - 8, y0 + 58),
+                   SUBINK, 48, align="left", weight="bold",
+                   min_size=LABEL_MIN_SIZE, kind="label")
 
 
 def draw_chart_pillow(draw, scene, box, progress=1.0):
@@ -3361,9 +3461,15 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
         except (TypeError, ValueError):
             values.append(0.0)
     if not labels or not values:
-        labels, values = ["我慢する対策", "仕組みの対策"], [21.0, 78.0]
+        # 出典のない数字を捏造しない: 要点テキスト図解へ落とす
+        draw_statement_light(draw, scene, box)
+        return
     n = min(len(labels), len(values))
     labels, values = labels[:n], values[:n]
+    _unit, _metric = _chart_unit_metric(scene)
+    _draw_chart_metric(draw, scene, box)
+    if _metric or _unit:
+        y0 += 62
     p = max(0.0, min(1.0, progress))
     ease = 1 - (1 - p) ** 3
 
@@ -3397,7 +3503,7 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
         ly = y0 + 30
         for i, lab in enumerate(labels):
             raw, alpha = _calpha(i)
-            pie_txt = f"{lab} {values[i]:g}"
+            pie_txt = f"{lab} {values[i]:g}{_unit}"
             pfont, plines, _psz = fit_text(draw, pie_txt, 246, 2, 44,
                                            LABEL_MIN_SIZE, "bold")
             if alpha > 0:
@@ -3472,7 +3578,7 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
                     fill=_fade_color(cols[i % len(cols)], alpha))
                 draw.rectangle([bx, gy1 - min(bh, 36), bx + bw, gy1],
                                fill=_fade_color(cols[i % len(cols)], alpha))
-            txt = f"{v:g}"
+            txt = f"{v:g}{_unit}"
             w = text_w(draw, txt, f_val)
             tx = max(x0, min(bx + (bw - w) / 2, x1 - w))
             draw_label(draw, (tx, max(y0, gy1 - bh - 104)), txt, 84,
@@ -3516,17 +3622,23 @@ def draw_scene_reenact(draw, scene, box):
                                      POINT_MIN_SIZE, "round")
         bh = len(lines) * int(size * 1.3) + 24
         bx0, by0 = x0 + 26, y0 + 16 + s_dy
-        draw.rounded_rectangle([bx0, by0, bx0 + (x1 - x0) * 0.56, by0 + bh],
-                               radius=16, fill=_fade_color(WHITE, s_alpha),
-                               outline=_fade_color(INK, s_alpha), width=4)
-        ty = by0 + 12
+        # 吹き出しはテーマ非依存の固定色（白地＋濃紺文字）。
+        # 「表面」ラベルは枠外へはみ出さないよう吹き出し内左上に置く
+        draw.rounded_rectangle([bx0, by0, bx0 + (x1 - x0) * 0.56,
+                                by0 + bh + 52],
+                               radius=16,
+                               fill=_fade_color((255, 255, 255), s_alpha),
+                               outline=_fade_color((15, 23, 42), s_alpha),
+                               width=4)
+        draw_label(draw, (bx0 + 20, by0 + 8), "表面", LABEL_MIN_SIZE,
+                   _fade_color((100, 116, 139), s_alpha),
+                   weight="bold", kind="label")
+        ty = by0 + 60
         for line in lines:
             draw_label(draw, (bx0 + 20, ty), line, size,
-                       _fade_color(INK, s_alpha), weight="round", kind="point")
+                       _fade_color((15, 23, 42), s_alpha), weight="round",
+                       kind="point")
             ty += int(size * 1.3)
-        draw_label(draw, (bx0 + (x1 - x0) * 0.56 + 14, by0 + 6), "表面",
-                   LABEL_MIN_SIZE, _fade_color(SUBINK, s_alpha),
-                   weight="bold", kind="label")
     # 心の声（点線風吹き出し）
     inner = str(scene.get("inner_text") or "")
     i_alpha = _elem_alpha(scene, 1, 2)
@@ -3537,17 +3649,20 @@ def draw_scene_reenact(draw, scene, box):
         bh = len(lines) * int(size * 1.3) + 24
         bx0, by0 = x0 + (x1 - x0) * 0.34, y1 - bh - 14 + i_dy
         bw = (x1 - x0) * 0.64
-        draw.rounded_rectangle([bx0, by0, bx0 + bw, by0 + bh],
-                               radius=16, fill=_fade_color(CREAM, i_alpha),
-                               outline=_fade_color(RED, i_alpha), width=4)
+        draw.rounded_rectangle([bx0, by0 - 52, bx0 + bw, by0 + bh],
+                               radius=16,
+                               fill=_fade_color((239, 246, 255), i_alpha),
+                               outline=_fade_color((239, 68, 68), i_alpha),
+                               width=4)
+        draw_label(draw, (bx0 + 20, by0 - 44), "心の声", LABEL_MIN_SIZE,
+                   _fade_color((220, 38, 38), i_alpha),
+                   weight="black", kind="label")
         ty = by0 + 12
         for line in lines:
             draw_label(draw, (bx0 + 20, ty), line, size,
-                       _fade_color(RED, i_alpha), weight="round", kind="point")
+                       _fade_color((185, 28, 28), i_alpha), weight="round",
+                       kind="point")
             ty += int(size * 1.3)
-        draw_label(draw, (bx0 - 132, by0 + 6), "心の声",
-                   LABEL_MIN_SIZE, _fade_color(RED, i_alpha),
-                   weight="black", kind="label")
 
 def draw_diagram(img, draw, scene, box, workdir, theme_seed=""):
     dtype = (scene.get("diagram_type") or "flow").lower()
@@ -4469,7 +4584,6 @@ def _comp_split(img, draw, scene, index, t):
                                     cx + rr - 10, cy + rr - 10),
                        (37, 99, 235), 84, weight="num",
                        min_size=HEADING_MIN_SIZE, kind="heading")
-    _emphasis_stamp(img, draw, scene, WIDTH // 2, 120, t)
 
 
 # ---------------------------------------------------------------- 4レイアウト
@@ -4631,8 +4745,9 @@ def _char_pair(draw, scene, index, t, dara=None, hack=None):
                         ink=None if speaker == "darake" else dim)
     if hack:
         if speaker == "hack":
-            h_action = action if action in ("point", "idle", "celebrate",
-                                            "surprise") else "point"
+            h_action = action if action in ("point", "idle", "surprise") \
+                or (action == "celebrate" and emotion == "happy") \
+                else "point"
             if emotion in ("sad", "angry"):
                 h_action, h_face = "idle", "normal"
             elif emotion == "shock":
@@ -4716,17 +4831,22 @@ def _point_card(draw, scene, i, n, box, number=True, fill=None):
     pts = _layout_points(scene, limit=max(n, 1))
     text = pts[i] if i < len(pts) else ""
     if latest and text:
-        # マーカー風ハイライト（文字の下半分）
-        font, lines, size = fit_text(draw, text, x1 - tx0 - 24, 2, 64,
+        # draw_text_safe と同じサイズ決定（高さ制約含む）で上端を逆算し、
+        # 各行の下端35%にマーカーを敷く（中央横切りバグ防止）
+        font, lines, size = fit_text(draw, text, x1 - tx0 - 16, 2, 64,
                                      POINT_MIN_SIZE, "black")
-        tw = max((text_w(draw, ln, font) for ln in lines), default=0)
-        # 文字は縦中央寄せ（draw_text_safe）なので上端を逆算して
-        # 下端35%にマーカーを敷く
+        while size > POINT_MIN_SIZE and \
+                int(size * 1.28) * len(lines) > (y1 - y0 - 12):
+            size = max(POINT_MIN_SIZE, size - 4)
+            font, lines, size = fit_text(draw, text, x1 - tx0 - 16, 2,
+                                         size, POINT_MIN_SIZE, "black")
         text_top = y0 + 6 + dy + max(
-            0, ((y1 - 6 + dy) - (y0 + 6 + dy)
-                - int(size * 1.28) * len(lines)) / 2)
-        draw_marker(draw, tx0, text_top, tw, size, kind="blue",
-                    alpha=alpha)
+            0, ((y1 - y0 - 12) - int(size * 1.28) * len(lines)) / 2)
+        for _li, _ln in enumerate(lines):
+            draw_marker(draw, tx0,
+                        text_top + _li * int(size * 1.28),
+                        text_w(draw, _ln, font), size, kind="blue",
+                        alpha=alpha)
     draw_text_safe(draw, text, (tx0, y0 + 6 + dy, x1 - 16, y1 - 6 + dy),
                    _fade_color(INK, alpha), 64, align="left", max_lines=2,
                    weight="black",
@@ -4877,11 +4997,17 @@ def _comp_statement(img, draw, scene, index, t):
                              line)
             y += line_h
     # 両脇下部に小さく添える（文字と重ならない位置）
-    draw_stick_anim(draw, 255, 850, 275, "idle", t, flip=1,
-                    face="happy", character="dara",
+    _emo = infer_emotion(scene)
+    _d_act = "tired" if _emo in ("sad", "angry") else \
+        "surprise" if _emo == "shock" else "idle"
+    _d_face = "troubled" if _emo in ("sad", "angry") else \
+        "surprise" if _emo == "shock" else "happy"
+    draw_stick_anim(draw, 255, 850, 275, _d_act, t, flip=1,
+                    face=_d_face, character="dara",
                     speaking=(infer_speaker(scene, index) == "darake"))
     draw_stick_anim(draw, WIDTH - 255, 850, 275, "point", t, flip=-1,
-                    face="happy", character="hack",
+                    face="normal" if _emo in ("sad", "angry", "shock")
+                    else "happy", character="hack",
                     speaking=(infer_speaker(scene, index) == "hack"))
 
 
@@ -5011,7 +5137,7 @@ def render_chapter_card(section_no, section_title, out_path, anim_base=False):
         # 蛍光マーカーは07_statementと同様に文字の下端35%・背後に
         # パステルブルーで敷く。章カードの大文字は字面がフォント枠の
         # 上寄りに出るため、実字面の下端へ合うよう少し下げる。
-        draw_marker(draw, (WIDTH - w) / 2, y + size * 0.16, w, size,
+        draw_marker(draw, (WIDTH - w) / 2, y + size * 0.04, w, size,
                     kind="blue")
         draw_label(draw, ((WIDTH - w) / 2, y), line, size, INK,
                    weight="heading", kind="heading")
@@ -5494,6 +5620,18 @@ unified（統一パレット固定）
 - 【尺】完成動画は8分15秒以上（上限なし）。台本全体で約3,050文字以上に
   なる密度で企画すること（薄い内容を引き伸ばさない）。
 
+- 【ブロックごとに完全に別の話題・別の実験】8分以上の尺は同じ結論の
+  言い換え繰り返しではなく、各ブロック固有の話題・実験・データで確保すること。
+  block_topics に8ブロック分の固有トピックを列挙し互いに重複させないこと。
+  実験・データはブロックごとに別: 第2=experiment（第1の事実）、
+  第4=mechanism_data（なぜ挫折するかの別の実験・メカニズム）、
+  第5=ng_data（NG対策が逆効果になるさらに別のデータ）。
+  同じ実験・同じ数字・同じ結論フレーズを複数ブロックで繰り返すことは禁止。
+- 【核シミュレーションは1回だけ】タイトルの核となる換算（例「100回で
+  300日」）は core_simulation として固定し、第3ブロックで最大60秒相当
+  だけ使うこと。他ブロックではその数字・言い回しを繰り返さないこと
+  （第8ブロックの締めで短く触れるのは可）。
+
 # ストーリー構成（8ブロック一本道を厳守。順序逆転・脱線・重複は禁止）
 第1ブロック 結論先出し＆損失フック（0:00〜0:20 / 約130字）:
   挨拶・前置き禁止。視聴者の痛みを突く強烈な一言＋「脳のバグを5分で
@@ -5503,16 +5641,18 @@ unified（統一パレット固定）
   直感を裏切る統計・心理実験を提示し、1回限りで完結させる。
   dynamic_chart で数値を大きく見せる前提で summary を書く
 第3ブロック 極端シミュレーション＆群衆比較（1:35〜2:50 / 約440字）:
-  第2ブロックとは別視点で「100人中何人が脱落するか」「1年で何時間失うか」を
-  crowd_sim / カウントアップで可視化する（実験の再説明は禁止）
-第4ブロック 脳メカニズム解剖（2:50〜4:05 / 約440字）: なぜバグが起きるかを
-  比喩を1つだけ使って解説。cross_section / flow の図解前提
+  core_simulation（核換算）はここで1回だけ最大60秒相当で見せる。
+  crowd_sim / カウントアップで可視化（実験の再説明禁止。
+  ここで出した数字を後半で繰り返さない）
+第4ブロック なぜ挫折するのか＋脳メカニズム（2:50〜4:05 / 約440字）:
+  mechanism_data（第2とは別の実験・データ）で挫折原因を示し、比喩1つで
+  脳の仕組みを解説。cross_section / flow 前提。核換算の数字に触れない
 第5ブロック NG行動の破壊（4:05〜5:20 / 約450字）: 気合・完璧な計画・
-  ご褒美等の常識的対策がなぜ失敗するかを ng_data（第2データ）で論破。
-  ab_comparison 前提。第2ブロックの実験の再説明は禁止
+  連続記録（ストリーク）等がなぜ失敗・逆効果かを ng_data（さらに別の
+  データ）で論破。ab_comparison 前提。第2・第4の実験の再説明は禁止
 第6ブロック 5分ハック実践手順（5:20〜6:45 / 約480字）: solution 1つだけを
-  今日から迷わず実行できる3ステップで提示（1アクションの中の3ステップは可、
-  別対策の列挙は不可）。steps / camera_pan 前提
+  3ステップで提示（3ステップは1つの解決策の手順であり別対策3選ではない）。
+  steps / camera_pan 前提
 第7ブロック 挫折パターン先回り＆Q&A（6:45〜7:55 / 約430字）:
   ダラけ君が「でも三日坊主になったら？」「邪魔が入ったら？」と反論を代弁し、
   博士が solution の範囲内で対処法を回答する（新ノウハウ追加禁止）
@@ -5533,8 +5673,11 @@ unified（統一パレット固定）
 "theme": "テーマ（短い題名）",
 "core_message": "1番伝えたい結論を平易な1文で（30文字以内）",
 "unique_angle": "このチャンネル独自の比喩・言い換えを1文で",
-"experiment": "第2ブロックで使う心理実験またはデータを1つだけ（名前と結論）",
-"ng_data": "第5ブロックでNG対策を論破する別のデータを1つだけ（名前と結論）",
+"experiment": "第2ブロックの実験・データ1つ（名前と結論）",
+"mechanism_data": "第4ブロックの別の実験・データ（名前と結論）",
+"ng_data": "第5ブロックのさらに別のデータ（名前と結論）",
+"core_simulation": "核換算（第3ブロックで1回だけ使う）",
+"block_topics": ["第1固有トピック", "第2", "第3", "第4", "第5", "第6", "第7", "第8（各ブロック完全に別の話題）"],
 "solution": "唯一の解決策を1つだけ（5分でできる具体アクション）",
 "symptom": "処方箋コーナー用: 視聴者の症状（悩み）を短く（20文字以内）",
 "prescription": "処方箋コーナー用: 5分でできる具体的アクション（30文字以内）",
@@ -5603,6 +5746,12 @@ chart_labels / chart_values を必ず入れること（心理実験の割合な�
   必ず入れること。割合・人数を見せる場面で積極的に使うこと
 - dynamic_chart: バウンドして止まる棒グラフ＋カウントアップ数字。
   chart_labels（各8文字以内）と chart_values（具体数値）を必ず入れること
+- 【グラフ単位・指標名必須】棒グラフ・比較データ（dynamic_chart /
+  animated_chart / isometric_3d / chart図解）には必ず chart_unit
+  （%、日、g、個、kcal等の単位）と chart_metric（指標名。例「継続率」
+  「食べたクッキーの量」「習慣化スコア」）と chart_source（出典・実験名）
+  を入れること。出典のない曖昧な数字は使わないこと（数値が無い場面では
+  グラフを選ばず text/flow 図解にすること）
 - camera_pan: 横スクロール・カメラ追従。items（通過する目印、3〜5個、
   各14文字以内）を必ず入れること。時間の経過・人生換算・積み上げの場面で使うこと
 - 【演出ローテーション】ブロックごとにメイン演出を変えること:
@@ -5653,26 +5802,30 @@ experiment 1つだけで直感を裏切る統計・心理実験を提示する�
 画面は dynamic_chart（カウントアップ棒グラフ）をメインに大きく使い、
 割合・数値を可視化すること。別の実験・別のデータを追加しないこと。""",
     2: """第3ブロック【極端シミュレーション＆群衆比較 1:35〜2:50 / 約440字】
-第2ブロックとは別視点で「100人中何人が脱落するか」「1年間で何時間・
-何日分を失うか」を換算・シミュレーションで見せる。
+core_simulation（核換算）はこのブロックで1回だけ、最大60秒相当で見せる。
+「100人中何人が脱落するか」等の群衆比較もここで完結させ、
+ここで出した核の数字を後半ブロックで繰り返さないこと。
 画面は crowd_sim（群衆シミュレーション）をメインにし、カウントアップで
 規模を実感させること。実験の再説明・同じ数値の繰り返しは禁止。
 換算は捏造した統計として断定せず、シミュレーションとして提示すること。""",
-    3: """第4ブロック【脳メカニズム解剖 2:50〜4:05 / 約440字】
-なぜ脳がそう動くのか（本能・ドーパミン・決断疲れ等）を、比喩を
-1つだけ使って噛み砕いて解説する。unique_angle の比喩はここで使う。
-画面は cross_section（断面レイヤー）か flow の図解をメインにすること。
-実験・データの再説明は禁止（第2・3ブロックで済んでいる）。
+    3: """第4ブロック【なぜ挫折するのか＋脳メカニズム 2:50〜4:05 / 約440字】
+mechanism_data（第2ブロックとは別の実験・データ。例: どうにでもなれ
+効果のピザ＆クッキー実験）で挫折の原因を具体的に示し、なぜ脳がそう
+動くのかを比喩1つで解説する。unique_angle の比喩はここで使う。
+画面は cross_section か flow をメインにすること。
+第2ブロックの実験・第3ブロックの核換算の数字の再説明は禁止。
 解決策はまだ出さない。""",
     4: """第5ブロック【NG行動の破壊 4:05〜5:20 / 約450字】
-多くの人がやりがちな常識的対策（気合・完璧な計画・ご褒美等）が
-なぜ失敗・逆効果になるのかを、ng_data（第2のデータ）で論破する。
-画面は ab_comparison（NG行動 vs 仕組みの対策の2分割比較）をメインに
-すること。第2ブロックの experiment の再説明は禁止。
+多くの人がやりがちな常識的対策（気合・完璧な計画・連続記録
+ストリーク等）がなぜ失敗・逆効果になるのかを、ng_data（第2・第4とは
+さらに別のデータ）で論破する。睡眠・間隔の効果など新しい視点を入れる。
+画面は ab_comparison をメインにすること。
+第2・第4ブロックの実験と核換算の数字の再説明は禁止。
 結論は「意志力に頼る対策は構造的に失敗する」に絞ること。""",
     5: """第6ブロック【5分ハック実践手順 5:20〜6:45 / 約480字】
 solution 1つだけを、今日から迷わず実行できる3ステップで提示する。
-3ステップは「1アクションの中の手順」であり、別対策の列挙は不可。
+3ステップは「1つの解決策の手順」（例: 2日ルール→1分最小アクション→
+環境トリガーは同一アクションの段階）であり、別対策3選の列挙は不可。
 ダラけ君が実践するイメージ（あるある場面での使い方）も示すこと。
 画面は steps（手順図解）または camera_pan（時間経過の横スクロール）を
 メインにすること。別のノウハウを混ぜないこと。""",
@@ -5723,7 +5876,10 @@ SECTION_PROMPT = """あなたはYouTube「2人掛け合いエンタメ解説」�
 向けて組み立て、見出しや画面の文字もこの結論が伝わる言葉にすること。
 このチャンネル独自の切り口（unique_angle）は「{unique_angle}」です。
 使う第1の実験・データは「{experiment}」1つだけ（第2ブロック専用）、
-NG対策を論破する第2データは「{ng_data}」1つだけ（第5ブロック専用）、
+挫折原因の別データは「{mechanism_data}」（第4ブロック専用）、
+NG対策を論破する別データは「{ng_data}」1つだけ（第5ブロック専用）、
+核換算は「{core_simulation}」（第3ブロックで1回だけ。他ブロックでは
+その数字・言い回しを繰り返さないこと）、
 解決策は「{solution}」1つだけに固定されています。別の実験・別の対策・
 別テーマのノウハウをこの部に混ぜないこと。第2ブロックの実験を
 他のブロックで再説明しないこと。独自視点は定型フレーズを使わず、自然な
@@ -5856,6 +6012,7 @@ question_mark（？）/ exclamation（！）/ sweat（汗）
 "numbers": [{{"value": "78%", "label": "やる気維持率"}}],
 "map_points": ["具体的な場所名"],
 "chart_labels": ["我慢する対策", "仕組みの対策"], "chart_values": [21, 78],
+"chart_unit": "%", "chart_metric": "継続率", "chart_source": "実験・出典名",
 "statement": "具体的な結論の一文",
 "chunks": [{{"display_text": "文節チャンク（12〜18文字）", "tts_text": "ぶんせつちゃんく"}}]
 }}
@@ -6517,7 +6674,47 @@ def script_quality_problems(scenes, section_idx=None):
                 problems.append(
                     f"scene{i}: 画面の数値{_v}{_u}がセリフと矛盾")
                 break
+    # グラフ単位・指標名の必須化（出典のない曖昧な数字を弾く）
+    for i, sc in enumerate(scenes):
+        vt = str(sc.get("visual_type") or "").lower()
+        dt = str(sc.get("diagram_type") or "").lower()
+        if vt in ("dynamic_chart", "animated_chart", "isometric_3d") \
+                or dt in ("chart", "iso"):
+            if sc.get("chart_values") and not (
+                    str(sc.get("chart_unit") or "").strip()
+                    and str(sc.get("chart_metric") or "").strip()):
+                problems.append(
+                    f"scene{i}: グラフに単位・指標名（chart_unit/"
+                    "chart_metric）が無い")
     if section_idx is None:
+        # 同じ数字＋単位が3ブロック以上に出現したら核数字の繰り返し
+        import re as _re2
+        _tok_secs = {}
+        for sc in scenes:
+            _t = str(sc.get("display_text") or "").translate(
+                str.maketrans("０１２３４５６７８９", "0123456789"))
+            _sec = int(sc.get("section", 0) or 0)
+            for _v, _u in _re2.findall(
+                    r"(\d+(?:\.\d+)?)\s*(%|％|日|回|時間|分|個|人|倍|g|kcal)",
+                    _t):
+                _tok_secs.setdefault((_v, _u.replace("％", "%")),
+                                     set()).add(_sec)
+        for (_v, _u), _secs in sorted(_tok_secs.items()):
+            if len(_secs) >= 3 and _v not in ("1", "3", "5"):
+                problems.append(
+                    f"核数字の繰り返し: {_v}{_u} が{len(_secs)}ブロックに出現")
+        # 同じ言い回し（10文字）が3ブロック以上に出現したら結論ループ
+        _sub_secs = {}
+        for sc in scenes:
+            _t = "".join(str(sc.get("display_text") or "").split())
+            _sec = int(sc.get("section", 0) or 0)
+            for _k in range(max(0, len(_t) - 9)):
+                _sub_secs.setdefault(_t[_k:_k + 10], set()).add(_sec)
+        _loop = [k for k, v in _sub_secs.items() if len(v) >= 3]
+        if _loop:
+            problems.append(
+                f"結論フレーズの繰り返し疑い: 「{_loop[0]}」等"
+                f"{len(_loop)}件が3ブロック以上に出現")
         # 第1実験の説明は第2ブロック（section=1）だけ。第5ブロック
         # （section=4）の ng_data 言及は許可し、それ以外で実験・研究に
         # 繰り返し言及していたら再説明の疑いとして問題にする
@@ -6686,7 +6883,11 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
             core_message=data.get("core_message", ""),
             unique_angle=data.get("unique_angle", "独自の比喩で語る"),
             experiment=data.get("experiment", "（企画で決めた実験1つ）"),
+            mechanism_data=data.get("mechanism_data",
+                                    "（企画で決めた別の実験・データ）"),
             ng_data=data.get("ng_data", "（企画で決めたNG論破データ1つ）"),
+            core_simulation=data.get("core_simulation",
+                                     "（企画で決めた核換算1つ）"),
             solution=data.get("solution")
             or data.get("prescription", "5分でできる1アクション"),
             no=i + 1, section_title=sec.get("title", ""),
@@ -6746,9 +6947,24 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
     scenes = []
     for i, sec in enumerate(sections[:8]):
         prev_sp = scenes[-1].get("speaker") if scenes else None
+        # 既出ブロックの核数字を禁止リスト化し、結論ループを防ぐ
+        import re as _re3
+        _used_toks = sorted({
+            f"{v}{u}" for sc in scenes
+            for v, u in _re3.findall(
+                r"(\d+(?:\.\d+)?)\s*(%|日|回|時間|人|倍)",
+                str(sc.get("display_text") or "").translate(
+                    str.maketrans("０１２３４５６７８９", "0123456789")))
+            if v not in ("1", "3", "5")})
+        _note = ""
+        if _used_toks and i >= 3:
+            _note = ("# 【繰り返し禁止】既出ブロックで使った数字 "
+                     + "、".join(_used_toks[:12])
+                     + " をこのブロックで繰り返さないこと。"
+                     "新しい実験・データ・話題で進めること。\n")
         got = _gen_section(
             i, sec, SECTION_COUNTS.get(i, 12),
-            SECTION_CHAR_TARGETS.get(i, 420),
+            SECTION_CHAR_TARGETS.get(i, 420), extra_note=_note,
             prev_sp=prev_sp, base_index=len(scenes))
         scenes.extend(got)
         log(f"第{i + 1}ブロック『{sec.get('title', '')}』: "
@@ -6816,6 +7032,15 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
     quality = script_quality_problems(scenes)
     if quality:
         log(f"警告: 台本品質チェック残存問題: {quality[:8]}")
+    _rep_ng = [q for q in quality
+               if "繰り返し" in q or "単位・指標名" in q]
+    if _rep_ng:
+        # 結論ループ・単位なしグラフ台本は自動承認しない（本人レビュー必須）
+        data["repetition_ng"] = True
+        log(f"警告: 繰り返し/単位問題のため repetition_ng を付け、"
+            f"自動承認対象から外します: {_rep_ng[:4]}")
+    else:
+        data.pop("repetition_ng", None)
     if topic:
         data["topic_id"] = int(topic.get("id") or 0)
         data["topic_title"] = topic.get("title", "")
@@ -7652,7 +7877,22 @@ def make_anim_segment(frames_dir, n_frames, hold_png, audio_path, out_path,
     return duration
 
 # ---------------------------------------------------------------- フレーム単位レンダリング
+def _heading_suppressed(scene, comp):
+    """中央巨大文字・2分割見出しと左上小タイトルが衝突する構図では
+    左上タイトルを出さない（2026-12-12 衝突バグ修正）。"""
+    if comp in ("split", "prescription"):
+        return True
+    dtype = str(scene.get("diagram_type") or "").lower()
+    if dtype in ("statement", "text") and scene.get("statement"):
+        return True
+    if comp == "closeup" and _closeup_variant(scene, 0) == "statement":
+        return True
+    return False
+
+
 def _draw_heading_for_comp(draw, scene, comp):
+    if _heading_suppressed(scene, comp):
+        return
     _draw_heading(draw, scene)
 
 
@@ -7731,7 +7971,7 @@ def render_scene_frame(base_img, scene, index, total, section_title, t,
                 _draw_heading_for_comp(draw, scene, comp)
         else:
             if overlay:
-                _draw_heading(draw, scene)
+                _draw_heading_for_comp(draw, scene, comp)
             _comp_variety(img, draw, scene, index, vt, vdur, workdir,
                           theme, comp)
             draw = ImageDraw.Draw(img, "RGBA")
@@ -7746,16 +7986,16 @@ def render_scene_frame(base_img, scene, index, total, section_title, t,
         img = _base_image()
         draw = ImageDraw.Draw(img, "RGBA")
         if overlay:
-            _draw_heading(draw, scene)
+            _draw_heading_for_comp(draw, scene, comp)
         try:
             _comp_variety(img, draw, scene, index, vt, vdur, workdir,
                           theme, comp)
         except Exception:
             img = _base_image()
             draw = ImageDraw.Draw(img, "RGBA")
-            if overlay:
-                _draw_heading(draw, scene)
             comp = "closeup"
+            if overlay:
+                _draw_heading_for_comp(draw, scene, comp)
             _comp_variety(img, draw, scene, index, vt, vdur, workdir,
                           theme, comp)
         scene["_composition"] = comp
@@ -8442,7 +8682,9 @@ def select_stock_entry(stock):
     _drafts = [e for e in stock
                if e.get("status") == "draft"
                and not e.get("length_ng")
-               and not (e.get("data") or {}).get("length_ng")]
+               and not (e.get("data") or {}).get("length_ng")
+               and not e.get("repetition_ng")
+               and not (e.get("data") or {}).get("repetition_ng")]
     entry = _oldest_stock(_drafts, "draft")
     if entry is not None:
         entry["status"] = "approved"
