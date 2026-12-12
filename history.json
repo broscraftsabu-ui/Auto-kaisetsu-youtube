@@ -163,7 +163,8 @@
       "duration_seconds": 622.5,
       "script_chars": 3673,
       "chars_per_second": 5.901,
-      "supplement_scenes": 0
+      "supplement_scenes": 0,
+      "superseded_by_rerender": true
     }
   ],
   "stock": [
@@ -13369,7 +13370,7 @@
     },
     {
       "id": "stock-019",
-      "status": "used",
+      "status": "approved",
       "created_at": "2026-12-12T10:44:23.848948+00:00",
       "angle_type": "myth_buster",
       "sub_topic": "決断疲れ",
@@ -17462,7 +17463,7 @@
         "script_chars": 3586
       },
       "user_final_script": true,
-      "video_id": "_2HQQjJ5Djk"
+      "rerender_of_video_id": "_2HQQjJ5Djk"
     }
   ],
   "edit_profile": {

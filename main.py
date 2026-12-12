@@ -469,11 +469,13 @@ def marker_color(kind="blue", alpha=1.0):
 def draw_marker(draw, x, y_top, w, size, kind="blue", alpha=1.0):
     """文字の下端35%・背後に敷く蛍光マーカー線（文字より先に描く）。
 
-    y_top は文字インク上端。全レイアウト共通で、インク下端
-    （約 y_top+size）の下側35%帯に収まる位置へ固定する
-    （2026-12-12: ダーク背景リストで中央を横切るバグの修正）。
+    y_top は PIL の描画 y（アセンダー上端）。実インクは概ね
+    y_top+0.25size〜y_top+1.20size に出るため、マーカー帯は
+    その下端35%（y_top+0.87size〜y_top+1.20size）に固定する。
+    インク上端を基準に持つ呼び出し側は y_top-0.25size を渡すこと
+    （2026-12-12: 文字中央を横切るバグの根絶）。
     """
-    my = y_top + size * 0.90
+    my = y_top + size * 1.08
     draw.line([x - size * 0.12, my, x + w + size * 0.12, my],
               fill=marker_color(kind, alpha), width=max(6, int(size * 0.30)))
 
@@ -483,7 +485,7 @@ def draw_marker(draw, x, y_top, w, size, kind="blue", alpha=1.0):
 _NO_LINE_START = "、。！？）」』】・ー〜っゃゅょぁぃぅぇぉゎ々"
 _PARTICLES = "はがをにへとでもやのて"
 # 数字＋単位は絶対に分離しない（「100 / 回」「300 / 日」改行バグ防止）
-_NUMBER_UNITS = "回日時分秒週間ヶ月年個本 人円倍歳行組％%g"
+_NUMBER_UNITS = "回日時分秒週間ヶ月年個本 人円倍歳行組％%g種つ"
 _DIGITS = "0123456789０１２３４５６７８９"
 
 
@@ -1047,7 +1049,7 @@ def draw_brain_icon(draw, cx, cy, r):
 
 # ---------------------------------------------------------------- 独自ブランド要素
 def draw_character_marks(draw, head_cx, head_cy, r, character, ink, t=0.0,
-                         face=None):
+                         face=None, head_fill=None):
     """看板キャラの区別アイコン（最小限）。
 
     hack=頭上のミニマル電球＋白い眼鏡 / dara=汗1〜2個のみ。
@@ -1068,14 +1070,19 @@ def draw_character_marks(draw, head_cx, head_cy, r, character, ink, t=0.0,
             draw.ellipse([head_cx - br, by - br, head_cx + br, by + br],
                          fill=BLUE, outline=ink,
                          width=max(2, int(r * 0.06)))
-        # 眼鏡（白い細枠）
+        # 眼鏡: 頭の塗りと必ず反転させる。ダーク背景では博士の頭が
+        # 白系シルエットになるため、白い眼鏡だと消える（2026-12-12
+        # バグ修正）。明るい頭には濃紺、暗い頭には白で描く。
+        _hf = head_fill or (15, 23, 42)
+        _lum = 0.299 * _hf[0] + 0.587 * _hf[1] + 0.114 * _hf[2]
+        glass = (15, 23, 42) if _lum > 140 else (248, 250, 252)
         ex, ey, gr = r * 0.38, head_cy - r * 0.08, r * 0.32
         for sgn in (-1, 1):
             bx = head_cx + sgn * ex
             draw.ellipse([bx - gr, ey - gr * 0.82, bx + gr, ey + gr * 0.82],
-                         outline=ink, width=max(3, int(r * 0.09)))
+                         outline=glass, width=max(3, int(r * 0.10)))
         draw.line([head_cx - ex + gr, ey, head_cx + ex - gr, ey],
-                  fill=ink, width=max(3, int(r * 0.09)))
+                  fill=glass, width=max(3, int(r * 0.10)))
     elif character == "dara" and face != "happy":
         # 汗1〜2個だけ（眉・キラキラは描かない）
         for sgn in (-1, 1):
@@ -1235,9 +1242,27 @@ _HACK_KEYWORDS = ["実は", "仕組み", "理由", "データ", "実験", "研�
 _STRONG_NEGATIVE = ["絶望", "寝落ち", "アンインストール", "自己嫌悪",
                     "台無し", "もうダメ", "やめちゃ", "挫折して",
                     "責めて", "ゴミみたい", "自暴自棄", "嫌になっ",
-                    "全部ゼロ", "水の泡", "メンタル持ちません"]
+                    "全部ゼロ", "水の泡", "メンタル持ちません",
+                    "必ず失敗", "構造的に必ず", "根性で失敗"]
 _STRONG_POSITIVE = ["やった", "嬉しい", "心が軽く", "肩の荷が下り",
                     "今すぐ試したい", "楽しんでみます"]
+# 画面上のNG表現（比較の左側・要点等）。セリフが前向きでも、
+# NG側キャラが紙吹雪 celebrate になる誤演出を防ぐために使う。
+_NEGATIVE_CONTEXT = ["失敗", "挫折", "意志力頼み", "根性で", "気合いで耐える",
+                     "必ず失敗", "消耗", "枯渇", "フリーズ", "逆効果",
+                     "後回し", "能力オーバー", "我慢して実行", "絶望"]
+
+
+def _negative_context(scene):
+    parts = [str(scene.get(k) or "") for k in
+             ("display_text", "heading", "emphasis", "a_label")]
+    parts += [str(v) for v in (scene.get("points") or [])]
+    parts += [str(v) for v in (scene.get("items") or [])]
+    for pt in scene.get("compare_points") or []:
+        if isinstance(pt, dict):
+            parts.append(str(pt.get("a") or ""))
+    text = " ".join(parts)
+    return any(w in text for w in _NEGATIVE_CONTEXT)
 
 
 def infer_emotion(scene):
@@ -1321,7 +1346,13 @@ def normalize_scene_dialogue(scene, index=0, prev_speaker=None):
                 scene["speaker"] == "hack":
             scene["b_action"] = "point"
     elif scene["emotion"] in ("happy", "idea"):
-        if cur_action == "tired" or pose in ("troubled", "headache"):
+        if cur_action == "celebrate" and _negative_context(scene) and \
+                str(scene.get("visual_type") or "").lower() == "ab_comparison":
+            # NG比較（意志力頼み・根性で失敗等）の場面で紙吹雪を出さない
+            scene["action"] = "tired"
+            scene["pose"] = "troubled"
+            scene["prop"] = "sweat"
+        elif cur_action == "tired" or pose in ("troubled", "headache"):
             scene["action"] = action
             scene["pose"] = "happy" if scene["emotion"] == "happy" else "idea"
             scene["prop"] = prop
@@ -1336,7 +1367,8 @@ def normalize_scene_dialogue(scene, index=0, prev_speaker=None):
 _PLACEHOLDER_WORDS = ["要素1", "要素2", "要素3", "要素4", "要素5",
                       "データなし", "ラベル1", "ラベル2", "項目1", "項目2",
                       "テキスト", "サンプル", "ダミー", "未定", "TBD",
-                      "placeholder", "Lorem", "――", "○○", "××"]
+                      "placeholder", "Lorem", "――", "○○", "××",
+                      "仕組みを知る"]  # 仮テキスト残存の完全削除（2026-12-12）
 
 
 def _is_placeholder(value):
@@ -1404,7 +1436,7 @@ def _concrete_fallbacks(scene, data=None):
               scene.get("emphasis")):
         if v and not _is_placeholder(v):
             cands.append(str(v))
-    cands += ["仕組みを知る", "視界から消す", "5分だけ試す",
+    cands += ["視界から消す", "5分だけ試す",
               "我慢しない工夫", "環境を先に変える"]
     # 重複除去（順序維持）
     seen, out = set(), []
@@ -1432,7 +1464,9 @@ def sanitize_scene_placeholders(scene, data=None):
 
     for key in ("heading", "statement", "visual_title", "emphasis",
                 "inner_text", "surface_text"):
-        if scene.get(key) and _is_placeholder(scene[key]):
+        if str(scene.get(key) or "").strip() == "仕組みを知る":
+            scene[key] = ""
+        elif scene.get(key) and _is_placeholder(scene[key]):
             scene[key] = nxt()
     for key in ("a_label", "b_label"):
         if _is_placeholder(scene.get(key)):
@@ -1440,8 +1474,12 @@ def sanitize_scene_placeholders(scene, data=None):
     for key in ("points", "items", "map_points"):
         vals = scene.get(key) or []
         if vals:
-            scene[key] = [str(v) if not _is_placeholder(v) else nxt()
-                          for v in vals]
+            # 「仕組みを知る」等の仮テキストは置換せず除去する
+            # （置換すると見出し等の重複表示になるため）
+            scene[key] = [str(v) for v in vals
+                          if str(v).strip() != "仕組みを知る"]
+            scene[key] = [v if not _is_placeholder(v) else nxt()
+                          for v in scene[key]]
     if scene.get("compare_points"):
         fixed = []
         for pt in scene["compare_points"]:
@@ -1815,7 +1853,8 @@ def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False,
 
     # 顔はシルエット＋小さい白丸の目のみ。感情はポーズ（腕・脚・首の
     # 角度）と記号で表す。白目・点瞳・Oの口・眉は廃止。
-    eye_col = (248, 250, 252)
+    _lum = 0.299 * head_fill[0] + 0.587 * head_fill[1] + 0.114 * head_fill[2]
+    eye_col = (15, 23, 42) if _lum > 140 else (248, 250, 252)
     ex = r * 0.36
     ey = head_cy - r * 0.08
     er = max(3.0, r * 0.11)
@@ -1837,7 +1876,8 @@ def draw_stick(draw, cx, top, h, pose="explain", prop="none", flip=False,
             bx = cx + sgn * ex + m * er * 0.5
             draw.ellipse([bx - rr, ey - rr, bx + rr, ey + rr], fill=eye_col)
     draw_character_marks(draw, cx, head_cy, r, character, eye_col,
-                         face="happy" if pose == "happy" else None)
+                         face="happy" if pose == "happy" else None,
+                         head_fill=head_fill)
     # 小道具
     if prop == "magnifier":
         gx, gy = cx + m * arm * 0.95, sh_y + arm * 0.30
@@ -2356,11 +2396,12 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
     # --- 頭（単色塗りつぶしシルエット＋小さい白丸の目） ---
     draw.ellipse([head_cx - r, head_cy - r, head_cx + r, head_cy + r],
                  fill=head_fill)
-    face_ink = (248, 250, 252)
+    _lum = 0.299 * head_fill[0] + 0.587 * head_fill[1] + 0.114 * head_fill[2]
+    face_ink = (15, 23, 42) if _lum > 140 else (248, 250, 252)
     _draw_face(draw, head_cx, head_cy, r, face, face_ink, t,
                look_dx=m * r * 0.08, look_dy=look_dy, speaking=speaking)
     draw_character_marks(draw, head_cx, head_cy, r, character, face_ink,
-                         t=t, face=face)
+                         t=t, face=face, head_fill=head_fill)
     # 話者判別: 微拡大（speaking時にh×1.045）＋吹き出し＋ジェスチャー。
     # 口は描かない。
 
@@ -2805,7 +2846,10 @@ def draw_ab(draw, scene, anim_base=False):
 # ---------------------------------------------------------------- パターンC: 謎解き図解
 def draw_flow_light(draw, scene, box, steps_mode=False):
     x0, y0, x1, y1 = box
-    items = [str(v) for v in (scene.get("items") or [])][:5]
+    if steps_mode:
+        x0 += 170  # 隅キャラと番号円が重ならないよう右へ寄せる
+    items = [str(v) for v in (scene.get("items") or [])
+             if not _is_placeholder(v)][:5]
     if not items:
         items = _concrete_fallbacks(scene)[:3]
     n = len(items)
@@ -2836,23 +2880,27 @@ def draw_flow_light(draw, scene, box, steps_mode=False):
                 tx0 = x0 + 104
             font, lines, size = fit_text(draw, label, (x1 - tx0) - 56, 1, 64,
                                          POINT_MIN_SIZE, "black")
+            # steps は番号のすぐ右に左寄せ（番号と文字が離れない）
+            def _line_x(w):
+                return tx0 + 36 if steps_mode else tx0 + ((x1 - tx0) - w) / 2
             if latest:
                 tw0 = max((text_w(draw, ln, font) for ln in lines),
                           default=0)
-                mx = tx0 + ((x1 - tx0) - tw0) / 2
+                mx = _line_x(tw0)
                 text_top = y + dy + (bh - len(lines) * int(size * 1.28)) // 2
                 draw_marker(draw, mx, text_top, tw0, size, kind="blue",
                             alpha=alpha)
             ty = y + dy + (bh - len(lines) * int(size * 1.28)) // 2
             for line in lines:
                 w = text_w(draw, line, font)
-                draw_label(draw, (tx0 + ((x1 - tx0) - w) / 2, ty), line, size,
+                draw_label(draw, (_line_x(w), ty), line, size,
                            _fade_color(INK, alpha), weight="black", kind="point")
                 ty += int(size * 1.28)
-            if i + 1 < n:
+            # 項目が1つだけ／次項目がまだ出ていない時は下矢印を出さない
+            if n > 1 and i + 1 < shown:
                 a_alpha = _elem_alpha(scene, i + 1, n)
                 if a_alpha > 0:
-                    ax = (tx0 + x1) // 2
+                    ax = tx0 + 80 if steps_mode else (tx0 + x1) // 2
                     ay = y + bh + 6
                     draw.line([ax, ay, ax, ay + gap - 12],
                               fill=_fade_color(GOLD, a_alpha), width=7)
@@ -3087,52 +3135,122 @@ def draw_iso(draw, scene, box):
 
 
 def draw_section(draw, scene, box):
-    """断面図・レイヤー図解。"""
+    """断面図・レイヤー図解。
+
+    白い3段箱の使い回しを廃止し、内容で描き分ける
+    （2026-12-12 ユーザー指摘: 同じ箱を2回出さない）:
+    - 電池・充電系レイヤー → バッテリーゲージ減少図
+      （100%→20%、低下時は赤点滅）
+    - それ以外 → 脳アイコン発光図＋レイヤーラベルの引き出し線
+    """
     x0, y0, x1, y1 = box
     layers = (scene.get("layers") or [])[:5]
     if not layers:
         layers = [{"label": "見えている行動", "note": "表面のクセ"},
                   {"label": "脳の仕組み", "note": "本当の原因"}]
     shown = _elem_shown(scene, len(layers))
-    gx1 = x1 - 430  # 図本体の右端（右側はラベル領域）
-    lh = (y1 - y0) / len(layers)
-    cols = [(219, 234, 254), (241, 245, 249), (191, 219, 254),
-            (226, 232, 240), (254, 226, 226)]
-    f_lab = get_font(POINT_MIN_SIZE, "bold")
-    f_note = get_font(LABEL_MIN_SIZE, "bold")
+    text_all = " ".join(str(l.get("label", "")) + str(l.get("note", ""))
+                         for l in layers)
+    battery = any(w in text_all for w in
+                  ("充電", "電池", "バッテリー", "枯渇", "満充電"))
+    # 同じ断面図が連続ブロックで出る場合はブロック偶奇で交互にする
+    if battery and int(scene.get("_block_id", 0)) % 2 == 1 and \
+            "満充電" not in text_all:
+        battery = False
+    cx, cy = (x0 + x1) // 2, (y0 + y1) // 2
+    if battery:
+        # ゲージはブロック進行で100%→20%へ減り、20%付近で赤点滅
+        prog = _reveal_progress(scene)
+        pct = int(round(100 - 80 * _ease_out(prog)))
+        bw, bh = min(980, x1 - x0 - 320), 300
+        bx0, by0 = cx - bw // 2, cy - bh // 2 - 40
+        navy = (15, 23, 42)
+        draw.rounded_rectangle([bx0, by0, bx0 + bw, by0 + bh], radius=42,
+                               outline=navy, width=14,
+                               fill=(255, 255, 255))
+        draw.rounded_rectangle([bx0 + bw + 18, cy - 40 - 80,
+                                bx0 + bw + 78, cy - 40 + 80],
+                               radius=18, fill=navy)
+        fill_w = (bw - 36) * pct / 100.0
+        low = pct <= 30
+        blink = low and (int(float(scene.get("_scene_t") or 0) * 2) % 2 == 0)
+        col = (239, 68, 68) if low else (37, 99, 235)
+        if fill_w > 8 and not blink:
+            draw.rounded_rectangle([bx0 + 18, by0 + 18,
+                                    bx0 + 18 + fill_w, by0 + bh - 18],
+                                   radius=30, fill=col)
+        draw_text_safe(draw, f"{pct}%", (bx0, by0, bx0 + bw, by0 + bh),
+                       (239, 68, 68) if low else navy, 170,
+                       weight="num", min_size=HEADING_MIN_SIZE,
+                       kind="heading")
+        # レイヤーラベルを下に順番表示（100%→低下→枯渇の段階）
+        lx = x0 + 150
+        slot = (x1 - x0 - 300) / max(len(layers), 1)
+        for i, layer in enumerate(layers[:shown]):
+            alpha = _elem_alpha(scene, i, len(layers))
+            if alpha <= 0:
+                continue
+            lab = str(layer.get("label", ""))
+            note = str(layer.get("note", ""))
+            draw_text_safe(draw, lab,
+                           (lx + i * slot, y1 - 150, lx + (i + 1) * slot,
+                            y1 - 82),
+                           _fade_color((239, 68, 68) if i == shown - 1
+                                       and low else INK, alpha),
+                           56, weight="heading",
+                           min_size=POINT_MIN_SIZE, kind="point")
+            if note:
+                draw_text_safe(draw, note,
+                               (lx + i * slot, y1 - 84, lx + (i + 1) * slot,
+                                y1 - 24),
+                               _fade_color(SUBINK, alpha), 44,
+                               weight="bold", min_size=LABEL_MIN_SIZE,
+                               kind="label")
+            if i + 1 < shown:
+                ax = lx + (i + 1) * slot
+                draw.polygon([(ax - 14, y1 - 128), (ax - 14, y1 - 96),
+                              (ax + 16, y1 - 112)],
+                             fill=_fade_color(SUBINK, alpha))
+        return
+    # 脳アイコン発光図: 中央に大きな脳、周囲へレイヤーを引き出す
+    r = min(300, (y1 - y0) * 0.34)
+    glow = 0.5 + 0.5 * math.sin(float(scene.get("_scene_t") or 0) * 2.4)
+    for k in range(3, 0, -1):
+        gr = r * (1.12 + 0.13 * k)
+        draw.ellipse([cx - gr, cy - gr * 0.88, cx + gr, cy + gr * 0.88],
+                     fill=(219, 234, 254, int(38 + 30 * glow)))
+    draw_brain_icon(draw, cx, cy, r)
+    # 放射状の光線（発光表現）
+    for k in range(12):
+        ang = 2 * math.pi * k / 12 + float(scene.get("_scene_t") or 0) * 0.15
+        x_a = cx + math.cos(ang) * r * 1.18
+        y_a = cy + math.sin(ang) * r * 1.02
+        x_b = cx + math.cos(ang) * r * (1.34 + 0.05 * glow)
+        y_b = cy + math.sin(ang) * r * (1.16 + 0.05 * glow)
+        draw.line([x_a, y_a, x_b, y_b], fill=(96, 165, 250), width=8)
+    positions = [(-1, -0.72), (1, -0.72), (-1, 0.62), (1, 0.62), (0, 1.0)]
     for i, layer in enumerate(layers[:shown]):
         alpha = _elem_alpha(scene, i, len(layers))
-        dx = -_elem_slide(scene, i, len(layers), dist=24)
-        ly = y0 + i * lh
-        col = cols[i % len(cols)]
-        pts = [(x0 + t * (gx1 - x0) / 16,
-                ly + 7 * math.sin(t / 2.4 + i * 1.7)) for t in range(17)]
-        pts += [(gx1, ly + lh), (x0, ly + lh)]
-        draw.polygon(pts, fill=_fade_color(col, alpha))
-        draw.line([(x0 + t * (gx1 - x0) / 16,
-                    ly + 7 * math.sin(t / 2.4 + i * 1.7)) for t in range(17)],
-                  fill=_fade_color(INK, alpha), width=3)
-        mid_y = ly + lh / 2
-        draw.line([gx1 + 8 + dx, mid_y, gx1 + 52 + dx, mid_y],
-                  fill=_fade_color(RED, alpha), width=5)
-        draw.polygon([(gx1 + 52 + dx, mid_y - 9), (gx1 + 52 + dx, mid_y + 9),
-                      (gx1 + 68 + dx, mid_y)], fill=_fade_color(RED, alpha))
-        label = str(layer.get("label", ""))
-        lab_w = max(60, x1 - (gx1 + 80))
-        lfont, llines, _lsz = fit_text(draw, label, lab_w, 1, 54,
-                                       POINT_MIN_SIZE, "bold")
-        draw_label(draw, (gx1 + 80 + dx, mid_y - 56),
-                   llines[0] if llines else label, _lsz,
-                   _fade_color(INK, alpha), weight="bold", kind="point")
+        if alpha <= 0:
+            continue
+        sx, sy = positions[i % len(positions)]
+        tx = cx + sx * (r + 300)
+        ty = cy + sy * r
+        # 引き出し線
+        draw.line([cx + sx * r * 0.92, cy + sy * r * 0.8, tx, ty],
+                  fill=_fade_color((239, 68, 68), alpha), width=5)
+        lab = str(layer.get("label", ""))
         note = str(layer.get("note", ""))
+        box_w = 430
+        bx0 = tx - box_w // 2 if sx == 0 else (tx - box_w if sx < 0 else tx)
+        bx0 = max(x0 + 8, min(bx0, x1 - box_w - 8))
+        draw_text_safe(draw, lab, (bx0, ty - 62, bx0 + box_w, ty + 6),
+                       _fade_color(INK, alpha), 58, weight="heading",
+                       min_size=POINT_MIN_SIZE, kind="point")
         if note:
-            nfont, nlines, _nsz = fit_text(draw, note, lab_w, 1, 44,
-                                           LABEL_MIN_SIZE, "bold")
-            draw_label(draw, (gx1 + 80 + dx, mid_y + 4),
-                       nlines[0] if nlines else note, _nsz,
-                       _fade_color(SUBINK, alpha), weight="bold", kind="label")
-    draw.rectangle([x0, y0, gx1, y1], outline=INK, width=4)
-
+            draw_text_safe(draw, note, (bx0, ty + 8, bx0 + box_w, ty + 66),
+                           _fade_color(SUBINK, alpha), 44, weight="bold",
+                           min_size=LABEL_MIN_SIZE, kind="label")
 
 def draw_timeline(draw, scene, box):
     """タイムライン年表・ビフォーアフター。"""
@@ -3227,7 +3345,12 @@ def draw_crowd_sim(draw, scene, box, t, duration):
         percent = 68.0
     total_n = 50
     hit_n = int(round(total_n * percent / 100.0))
-    prog = _ease_out(min(max(t - 0.2, 0) / max(duration * 0.6, 1.2), 1.0))
+    # カウントアップはセリフ開始に同期し約1.1秒で到達する。
+    # ブロック全体の進行で割ると数値の言及より大幅に遅れるため、
+    # シーン内時刻を使う（2026-12-12: 30%表示の前倒し）。
+    _st = scene.get("_scene_t")
+    _st = t if _st is None else float(_st)
+    prog = _ease_out(min(max(_st, 0) / 1.1, 1.0))
     shown_hit = int(round(hit_n * prog))
     wide = (x1 - x0) > 1100
     if wide:
@@ -3305,12 +3428,17 @@ def draw_dynamic_chart(draw, scene, box, t, duration):
     gx0, gy1 = x0 + 40, y1 - 130
     vmax = max(values) or 1.0
     slot = (x1 - x0 - 80) / n
+    _st = scene.get("_scene_t")
     for i, v in enumerate(values):
-        # 棒・数値・ラベルをブロック進行に連動して1本ずつ出す
-        pi = _elem_raw_alpha(scene, i, n)
+        # 棒・数値のカウントアップはセリフ開始に同期する
+        # （ブロック進行で割ると言及タイミングより遅れるため）
+        if _st is None:
+            pi = _elem_raw_alpha(scene, i, n)
+        else:
+            pi = _ease_out((float(_st) - i * 0.25) / 0.9)
         if pi <= 0:
             continue
-        alpha = _elem_alpha(scene, i, n)
+        alpha = min(1.0, pi * 3)
         bh = max(0.0, (gy1 - y0 - 300) * (v / vmax) * _bounce_ease(pi))
         bx = gx0 + slot * i + slot * 0.16
         bw = slot * 0.68
@@ -3404,13 +3532,16 @@ def draw_camera_pan(img, draw, scene, box, t, duration, index):
         draw.ellipse([wx - 16, ground - 16, wx + 16, ground + 16],
                      fill=_fade_color(flag_col, s_alpha),
                      outline=_fade_color(navy, s_alpha), width=4)
-        # 看板: 白塗り＋濃紺枠線＋濃紺文字を明示固定（テーマ非依存）
+        # 看板: 白背景＋濃紺枠線＋濃紺文字を明示固定（テーマ非依存）。
+        # フェードで黒塗り・灰色に見えないよう不透明度の下限を設ける
+        # （2026-12-12: 黒塗り看板バグ修正）。
         bw = 340
         bx0 = max(x0 + 8, min(wx - bw / 2, x1 - bw - 8))
         by0, by1 = ground - 500, ground - 372
+        sign_alpha = max(s_alpha, 0.96)
         draw.rounded_rectangle([bx0, by0, bx0 + bw, by1], radius=20,
-                               fill=_fade_color((255, 255, 255), s_alpha),
-                               outline=_fade_color(navy, s_alpha), width=6)
+                               fill=_fade_color((255, 255, 255), sign_alpha),
+                               outline=_fade_color(navy, sign_alpha), width=6)
         font, lines, size = fit_text(draw, label, bw - 36, 2, 52,
                                      POINT_MIN_SIZE, "black")
         total_h = len(lines) * int(size * 1.28)
@@ -3418,7 +3549,7 @@ def draw_camera_pan(img, draw, scene, box, t, duration, index):
         for line in lines:
             w = text_w(draw, line, font)
             draw_label(draw, (bx0 + (bw - w) / 2, ty), line, size,
-                       _fade_color(navy, s_alpha), weight="black",
+                       _fade_color(navy, sign_alpha), weight="black",
                        kind="point")
             ty += int(size * 1.28)
     # 進むダラけ君（画面内では左寄り固定、脚は歩行アニメ）
@@ -3604,71 +3735,82 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
 
 
 def draw_scene_reenact(draw, scene, box):
-    """あるあるシーン再現図: 背景＋2人の棒人間＋表面セリフ/心の声の対比吹き出し。"""
+    """あるあるシーン再現図: 2人の棒人間＋対比吹き出し。
+
+    「表面」「心の声」のラベルは描かない（2026-12-12 ユーザー指摘）。
+    吹き出しはテキスト実測幅に合わせ、空の灰色枠を出さない。
+    キャラは常にダラけ君1人・博士1人の計2人のみ（呼び出し側でも
+    隅キャラを重ねない）。テキストは枠内に収まるよう自動調整する。
+    """
     x0, y0, x1, y1 = box
-    draw_panel_bg(draw, (x0 + 8, y0 + 8, x1 - 8, y1 - 190), scene.get("bg", "office"))
+    # 背景は薄い楕円スポットのみ（office等の空枠は出さない）
+    draw.ellipse([x0 + (x1 - x0) * 0.08, y0 + 30,
+                  x1 - (x1 - x0) * 0.08, y1 - 60],
+                 fill=_blend(BG_TOP, (219, 234, 254), 0.45))
     fig_h = (y1 - y0) * 0.52
     fig_top = y0 + (y1 - y0) * 0.30
-    # キャラ左右固定: 左=ダラけ君（電球なし）/ 右=ハック博士（電球）
     _ground = fig_top + fig_h
+    _emo = infer_emotion(scene)
+    _d_act = "tired" if _emo in ("sad", "angry") else \
+        "surprise" if _emo == "shock" else "question"
+    _d_face = "troubled" if _emo in ("sad", "angry") else \
+        "surprise" if _emo == "shock" else "question"
     draw_stick_anim(draw, x0 + (x1 - x0) * 0.28, _ground, fig_h * 0.82,
-                    _POSE_TO_ACTION.get(scene.get("a_pose", "troubled"),
-                                        "tired"),
-                    1.0, flip=1, character="dara", face="troubled")
+                    _d_act, 1.0, flip=1, character="dara", face=_d_face,
+                    speaking=(infer_speaker(scene, 0) == "darake"))
     draw_stick_anim(draw, x0 + (x1 - x0) * 0.74, _ground, fig_h * 0.82,
-                    _POSE_TO_ACTION.get(scene.get("pose", "explain"),
-                                        "idle"),
-                    1.0, flip=-1, character="hack", face="normal")
-    # 表面上のセリフ（実線吹き出し）
-    surface = str(scene.get("surface_text") or "")
-    s_alpha = _elem_alpha(scene, 0, 2)
-    if surface and s_alpha > 0:
-        s_dy = _elem_slide(scene, 0, 2)
-        font, lines, size = fit_text(draw, surface, (x1 - x0) * 0.52, 2, 54,
+                    "point", 1.0, flip=-1, character="hack",
+                    face="normal" if _emo in ("sad", "angry", "shock")
+                    else "happy",
+                    speaking=(infer_speaker(scene, 0) == "hack"))
+
+    def _bubble(text, alpha, dy, anchor_x, top_y, fill, outline, ink,
+                align_right=False, tail_up=False):
+        if not text or alpha <= 0:
+            return
+        max_w = (x1 - x0) * 0.58
+        font, lines, size = fit_text(draw, text, max_w - 48, 2, 54,
                                      POINT_MIN_SIZE, "round")
-        bh = len(lines) * int(size * 1.3) + 24
-        bx0, by0 = x0 + 26, y0 + 16 + s_dy
-        # 吹き出しはテーマ非依存の固定色（白地＋濃紺文字）。
-        # 「表面」ラベルは枠外へはみ出さないよう吹き出し内左上に置く
-        draw.rounded_rectangle([bx0, by0, bx0 + (x1 - x0) * 0.56,
-                                by0 + bh + 52],
-                               radius=16,
-                               fill=_fade_color((255, 255, 255), s_alpha),
-                               outline=_fade_color((15, 23, 42), s_alpha),
-                               width=4)
-        draw_label(draw, (bx0 + 20, by0 + 8), "表面", LABEL_MIN_SIZE,
-                   _fade_color((100, 116, 139), s_alpha),
-                   weight="bold", kind="label")
-        ty = by0 + 60
+        text_w_max = max((text_w(draw, ln, font) for ln in lines),
+                         default=0)
+        bw = min(max_w, text_w_max + 52)
+        bh = len(lines) * int(size * 1.3) + 30
+        bx0 = anchor_x - bw if align_right else anchor_x
+        bx0 = max(x0 + 16, min(bx0, x1 - bw - 16))
+        by0 = max(y0 + 8, min(top_y + dy, y1 - bh - 8))
+        draw.rounded_rectangle([bx0, by0, bx0 + bw, by0 + bh], radius=22,
+                               fill=_fade_color(fill, alpha),
+                               outline=_fade_color(outline, alpha), width=4)
+        # 尻尾（キャラ方向の三角）
+        tail_x = bx0 + bw * (0.72 if align_right else 0.28)
+        if tail_up:
+            draw.polygon([(tail_x - 16, by0 + 4), (tail_x + 16, by0 + 4),
+                          (tail_x, by0 - 20)],
+                         fill=_fade_color(fill, alpha))
+        else:
+            draw.polygon([(tail_x - 16, by0 + bh - 4),
+                          (tail_x + 16, by0 + bh - 4),
+                          (tail_x, by0 + bh + 20)],
+                         fill=_fade_color(fill, alpha))
+        ty = by0 + 14
         for line in lines:
-            draw_label(draw, (bx0 + 20, ty), line, size,
-                       _fade_color((15, 23, 42), s_alpha), weight="round",
+            w = text_w(draw, line, font)
+            draw_label(draw, (bx0 + (bw - w) / 2, ty), line, size,
+                       _fade_color(ink, alpha), weight="round",
                        kind="point")
             ty += int(size * 1.3)
-    # 心の声（点線風吹き出し）
-    inner = str(scene.get("inner_text") or "")
-    i_alpha = _elem_alpha(scene, 1, 2)
-    if inner and i_alpha > 0:
-        i_dy = _elem_slide(scene, 1, 2)
-        font, lines, size = fit_text(draw, inner, (x1 - x0) * 0.6, 2, 54,
-                                     POINT_MIN_SIZE, "round")
-        bh = len(lines) * int(size * 1.3) + 24
-        bx0, by0 = x0 + (x1 - x0) * 0.34, y1 - bh - 14 + i_dy
-        bw = (x1 - x0) * 0.64
-        draw.rounded_rectangle([bx0, by0 - 52, bx0 + bw, by0 + bh],
-                               radius=16,
-                               fill=_fade_color((239, 246, 255), i_alpha),
-                               outline=_fade_color((239, 68, 68), i_alpha),
-                               width=4)
-        draw_label(draw, (bx0 + 20, by0 - 44), "心の声", LABEL_MIN_SIZE,
-                   _fade_color((220, 38, 38), i_alpha),
-                   weight="black", kind="label")
-        ty = by0 + 12
-        for line in lines:
-            draw_label(draw, (bx0 + 20, ty), line, size,
-                       _fade_color((185, 28, 28), i_alpha), weight="round",
-                       kind="point")
-            ty += int(size * 1.3)
+
+    surface = str(scene.get("surface_text") or "").strip()
+    if surface == "仕組みを知る":
+        surface = ""
+    _bubble(surface, _elem_alpha(scene, 0, 2), _elem_slide(scene, 0, 2),
+            x0 + 26, y0 + 14, (255, 255, 255), (15, 23, 42), (15, 23, 42))
+    inner = str(scene.get("inner_text") or "").strip()
+    if inner == "仕組みを知る":
+        inner = ""
+    _bubble(inner, _elem_alpha(scene, 1, 2), _elem_slide(scene, 1, 2),
+            x1 - 26, y1 - 150, (239, 246, 255), (239, 68, 68),
+            (185, 28, 28), align_right=True, tail_up=True)
 
 def draw_diagram(img, draw, scene, box, workdir, theme_seed=""):
     dtype = (scene.get("diagram_type") or "flow").lower()
@@ -4478,7 +4620,13 @@ def _emphasis_stamp(img, draw, scene, cx, cy, t):
     """強調語は赤ピルバッジを廃止。見出し・要点・statement と重複しない
     場合だけ、内容エリア下部にマーカー線付きの大きな文字で置く。"""
     text = str(scene.get("emphasis") or "").strip()
-    if not text:
+    if not text or text == "仕組みを知る":
+        return
+    # 箇条書き（要点リスト）が出る構図では強調太字を重ねない。
+    # 結論強調カットでは statement 自体が大文字表示のため不要。
+    if _closeup_variant(scene, 0) == "statement":
+        return
+    if _layout_points(scene):
         return
     others = [str(scene.get("heading") or ""),
               str(scene.get("statement") or "")]
@@ -4554,6 +4702,11 @@ def _comp_split(img, draw, scene, index, t):
         is_speaking = (_spk == ("darake" if key == "a" else "hack"))
         if not is_speaking:
             action, sface = "nod", "normal"
+        if key == "a" and (action == "celebrate"
+                           or _negative_context(scene)):
+            # 左側はNG側（意志力頼み・根性で失敗等）。セリフが
+            # 前向きでも紙吹雪 celebrate にせず落ち込みポーズにする
+            action, sface = "tired", "troubled"
         if key == "b":
             # VS右側（正しい真実・博士側）は常に自信満々・指差しの
             # ポジティブ状態。前カット/セリフのネガティブ感情
@@ -4618,6 +4771,8 @@ def _eligible_compositions(scene):
     dtype = str(scene.get("diagram_type") or "").lower()
     if vtype == "prescription":
         return ["prescription"]
+    if scene.get("brand"):
+        return ["closeup"]
     if vtype == "ab_comparison":
         return ["split"]
     if vtype == "crowd_sim":
@@ -4648,6 +4803,7 @@ def _assign_block_compositions(blocks):
     pointer = VIDEO_VISUAL_SEED % len(_COMP_SEQUENCE)
     recent = []
     prev_dark = False
+    timeline_blocks = 0
     closeup_count = 0
     last_prop_block = -10
     prop_count = 0
@@ -4694,12 +4850,30 @@ def _assign_block_compositions(blocks):
             recent_prop_kinds.append(prop_kind)
             for sc in block:
                 sc["_prop_act"] = prop_kind
+        # タイムライン図の重複防止: 2ブロック目以降は別レイアウト
+        # （リラックスするダラけ君＋要点カード）に差し替える
+        _is_timeline = str(rep.get("visual_type") or "").lower() == "timeline_ba" \
+            or str(rep.get("diagram_type") or "").lower() == "timeline"
+        if _is_timeline:
+            timeline_blocks += 1
+            if timeline_blocks >= 2:
+                comp = "closeup"
+                for sc in block:
+                    sc["_timeline_alt"] = True
+                    miles = sc.get("milestones") or rep.get("milestones") or []
+                    if miles and not sc.get("points"):
+                        sc["points"] = [
+                            f"{m.get('year', '')} {m.get('label', '')}".strip()
+                            for m in miles if isinstance(m, dict)]
         dark = _is_dark_block(rep, comp) and not prev_dark
         prev_dark = dark
         # クローズアップの描き分けをブロック単位で固定する
         # （statement=結論強調 / hack=博士主役 / darake=ダラけ君主役）
         variant = None
-        if comp == "closeup":
+        if comp == "closeup" and any(sc.get("_timeline_alt") for sc in block):
+            variant = "darake"
+            closeup_count += 1
+        elif comp == "closeup":
             dtype = str(rep.get("diagram_type") or "").lower()
             if dtype == "statement" or (
                     dtype in ("text", "") and rep.get("statement")
@@ -4736,17 +4910,15 @@ def _layout_points(scene, limit=4):
         if vals:
             break
     if not vals:
-        for key in ("statement", "inner_text", "surface_text",
-                    "emphasis", "heading"):
+        for key in ("statement", "inner_text", "surface_text"):
             v = scene.get(key)
             if v and not _is_placeholder(v):
                 vals.append(str(v))
-    if len(vals) < 2:
-        for v in _concrete_fallbacks(scene):
-            if v not in vals:
-                vals.append(v)
-            if len(vals) >= 3:
                 break
+    # 要点が1つだけなら1つのまま表示する。フォールバックで水増し
+    # すると仮テキストや強調語との二重表示になる（2026-12-12）。
+    if not vals:
+        vals = _concrete_fallbacks(scene)[:2]
     # 見出しとの二重表示禁止: 見出しと同一/包含の文は除く
     heading = str(scene.get("heading") or "").strip()
     if heading and len(vals) > 1:
@@ -4775,9 +4947,15 @@ def _char_pair(draw, scene, index, t, dara=None, hack=None):
         if speaker == "darake":
             d_action = action if emotion == "neutral" else e_action
             d_face = e_face
+            if scene.get("_timeline_alt"):
+                d_action, d_face = "idle", "happy"  # リラックス表示
+            elif d_action == "celebrate" and _negative_context(scene):
+                d_action, d_face = "tired", "troubled"
         else:
             d_action = "tired" if emotion in ("sad", "angry") else "question"
             d_face = d_action
+            if scene.get("_timeline_alt"):
+                d_action, d_face = "idle", "happy"  # リラックス表示
         draw_stick_anim(draw, dara[0], dara[1], dara[2], d_action, t,
                         flip=1, face=d_face, character="dara",
                         speaking=(speaker == "darake"),
@@ -4890,8 +5068,9 @@ def _point_card(draw, scene, i, n, box, number=True, fill=None):
         text_top = y0 + 6 + dy + max(
             0, ((y1 - y0 - 12) - int(size * 1.28) * len(lines)) / 2)
         for _li, _ln in enumerate(lines):
+            # text_top はインク上端（draw_text_safe 基準）のため換算する
             draw_marker(draw, tx0,
-                        text_top + _li * int(size * 1.28),
+                        text_top + _li * int(size * 1.28) - size * 0.25,
                         text_w(draw, _ln, font), size, kind="blue",
                         alpha=alpha)
     draw_text_safe(draw, text, (tx0, y0 + 6 + dy, x1 - 16, y1 - 6 + dy),
@@ -4905,6 +5084,19 @@ def _draw_visual_content(img, draw, scene, index, t, duration, workdir,
     """図解・グラフ・群衆等のメインコンテンツを box 内に描く。"""
     vtype = str(scene.get("visual_type") or "").lower()
     dtype = str(scene.get("diagram_type") or "").lower()
+    if scene.get("_timeline_alt"):
+        # タイムライン重複回避の別レイアウト: 要点カード表示
+        pts = _layout_points(scene)
+        n = len(pts)
+        x0, y0, x1, y1 = box
+        gap = 22
+        bh = min(150, (y1 - y0 - gap * (n - 1)) // max(n, 1))
+        total_h = bh * n + gap * (n - 1)
+        y = y0 + (y1 - y0 - total_h) // 2
+        for i in range(n):
+            _point_card(draw, scene, i, n, (x0, y, x1, y + bh))
+            y += bh + gap
+        return
     if vtype == "isometric_3d":
         scene = dict(scene, diagram_type="iso")
         dtype = "iso"
@@ -5034,7 +5226,8 @@ def _comp_statement(img, draw, scene, index, t):
             w = tracked_text_w(draw, line, font, size)
             x = (WIDTH - w) / 2
             # 蛍光マーカー（下端35%・背後、最終行はコーラル）
-            draw_marker(draw, x, y, w, size,
+            # y はインク上端のため描画y基準へ換算する
+            draw_marker(draw, x, y - size * 0.30, w, size,
                         kind="coral" if li == len(lines) - 1 else "blue",
                         alpha=alpha)
             bbox = draw.textbbox((0, 0), line, font=font)
@@ -5337,7 +5530,7 @@ def _comp_prop_act(img, draw, scene, index, t):
                 w = tracked_text_w(draw, line, font, size)
                 # 右端見切れ防止: 画面内マージン（80px）に完全収納
                 x = max(80, min(WIDTH - 80 - w, WIDTH - 345 - w / 2))
-                draw_marker(draw, x, y, w, size, kind="blue", alpha=alpha)
+                draw_marker(draw, x, y - size * 0.30, w, size, kind="blue", alpha=alpha)
                 bbox = draw.textbbox((0, 0), line, font=font)
                 draw_tracked_text(draw, (x - bbox[0], y - bbox[1]), line,
                                   font, size, _fade_color(INK, alpha))
@@ -5377,12 +5570,22 @@ def _comp_variety(img, draw, scene, index, t, duration, workdir, theme,
         draw = _redraw(img)
     elif comp == "data_hero":
         # データ主役: 中央〜全体8割を巨大数字・グラフに使い、
-        # キャラは隅に小さく置く
+        # キャラは隅に小さく置く。ただし図解自体がキャラを描く
+        # 場合（再現図=2人 / カメラパン=ダラけ君）は重ねない
+        # （4人分身バグの根絶。常にダラけ君1人・博士1人のみ）。
         _draw_visual_content(img, draw, scene, index, t, duration,
                              workdir, theme, (175, 215, WIDTH - 175, 845))
         draw = _redraw(img)
-        _char_pair(draw, scene, index, t, (128, 850, 195),
-                   (WIDTH - 128, 850, 195))
+        _dtype_now = str(scene.get("diagram_type") or "").lower()
+        _vtype_now = str(scene.get("visual_type") or "").lower()
+        if _dtype_now == "scene":
+            pass  # 再現図の中に2人いる
+        elif _vtype_now == "camera_pan":
+            _char_pair(draw, scene, index, t, None,
+                       (WIDTH - 128, 850, 195))
+        else:
+            _char_pair(draw, scene, index, t, (128, 850, 195),
+                       (WIDTH - 128, 850, 195))
     elif comp == "closeup":
         variant = _closeup_variant(scene, index)
         if variant == "statement":
@@ -5390,13 +5593,15 @@ def _comp_variety(img, draw, scene, index, t, duration, workdir, theme,
         elif variant == "hack":
             # 博士主役: 右に大きくクローズアップ（背後に薄い脳）、
             # 箇条書きは左側。時計ダラけ君は出さない
+            _is_reenact = str(scene.get("diagram_type") or "").lower() == "scene"
             draw = _faint_brain_backdrop(img, WIDTH - 445, 500, 330)
-            _char_pair(draw, scene, index, t, None,
-                       (WIDTH - 445, 850, 540))
+            if not _is_reenact:
+                _char_pair(draw, scene, index, t, None,
+                           (WIDTH - 445, 850, 540))
             _draw_visual_content(img, draw, scene, index, t, duration,
                                  workdir, theme, (140, 330, 1090, 845))
             draw = _redraw(img)
-            if speaker == "hack":
+            if speaker == "hack" and not _is_reenact:
                 _speaker_bubble(draw, scene, index, t,
                                 (WIDTH - 830, 200, WIDTH - 110, 290),
                                 WIDTH - 445, 330)
@@ -5483,7 +5688,7 @@ def render_chapter_card(section_no, section_title, out_path, anim_base=False):
         # 蛍光マーカーは07_statementと同様に文字の下端35%・背後に
         # パステルブルーで敷く。章カードの大文字は字面がフォント枠の
         # 上寄りに出るため、実字面の下端へ合うよう少し下げる。
-        draw_marker(draw, (WIDTH - w) / 2, y + size * 0.04, w, size,
+        draw_marker(draw, (WIDTH - w) / 2, y, w, size,
                     kind="blue")
         draw_label(draw, ((WIDTH - w) / 2, y), line, size, INK,
                    weight="heading", kind="heading")
@@ -6925,34 +7130,276 @@ def convert_tts_text(text):
     return text
 
 
-def normalize_chunks(scene):
-    """シーンに chunks（文節チャンク）を必ず持たせ、表示/読み上げ文を導出する。"""
+# --- 字幕チャンク分割（2026-12-12 バグ修正） ---
+# 数字＋単位・単語・文節の途中で切らず、残り4文字以下の孤立
+# チャンクと文末記号だけのチャンクを作らない。
+_CHUNK_MAX = 18
+_CHUNK_TARGET = 15
+_SENTENCE_END = "。！？"
+_NO_CHUNK_START = "、。！？）」』】・ー〜っゃゅょぁぃぅぇぉゎ々％%…"
+
+
+def _chunk_boundary_ok(text, i):
+    """text[:i] / text[i:] で切ってよいか（i は境界位置）。"""
+    if i <= 0 or i >= len(text):
+        return False
+    prev, nxt = text[i - 1], text[i]
+    if nxt in _NO_CHUNK_START:
+        return False
+    if prev in "「『（【・":
+        return False
+    if prev in _DIGITS and (nxt in _DIGITS
+                             or nxt in _NUMBER_UNITS.replace(" ", "")):
+        return False  # 数字列・数字＋単位の途中
+    if prev in _NUMBER_UNITS.replace(" ", "") and \
+            i >= 2 and text[i - 2] in _DIGITS and nxt in _DIGITS:
+        return False
+    # カタカナ語・英数字語の途中（長音符ー・中黒含む）
+    if "\u30a1" <= prev <= "\u30fc" and "\u30a1" <= nxt <= "\u30fc":
+        return False
+    if prev.isascii() and prev.isalnum() and nxt.isascii() and nxt.isalnum():
+        return False
+    return True
+
+
+def _split_long_segment(seg, max_len=_CHUNK_MAX):
+    """文節自体が長い場合のみ、許容境界で均等に割る。"""
+    if len(seg) <= max_len:
+        return [seg]
+    n = -(-len(seg) // max_len)
+    target = len(seg) / n
+    parts, start = [], 0
+    for k in range(1, n):
+        ideal = int(round(target * k))
+        best = None
+        for i in range(max(start + 5, ideal - 6),
+                       min(len(seg) - 4, ideal + 7)):
+            if _chunk_boundary_ok(seg, i):
+                score = abs(i - ideal) - (3 if seg[i - 1] in "、はがをにへとでもやのて" else 0)
+                if best is None or score < best[0]:
+                    best = (score, i)
+        cut = best[1] if best else ideal
+        parts.append(seg[start:cut])
+        start = cut
+    parts.append(seg[start:])
+    return [x for x in parts if x]
+
+
+def _boundary_cost(text, i, seg_bounds):
+    """境界 i の悪さ（小さいほど自然な切れ目）。"""
+    prev, nxt = text[i - 1], text[i]
+    cost = 0
+    if i in seg_bounds:
+        cost -= 25  # 文節境界を優先
+    if prev in "、。！？":
+        cost -= 55
+    elif prev in "はがをにへとでもやのて":
+        cost -= 14
+    # 次チャンクが助詞・助動詞・複合助詞で始まる切れ方は避ける
+    if nxt in "はがをにへとでもやの":
+        cost += 90
+    if text[i:i + 2] in ("だけ", "まで", "から", "より", "ほど",
+                         "という", "として", "について", "ながら",
+                         "くらい", "ぐらい", "まま", "ため", "よう",
+                         "はず", "わけ", "ところ", "こと", "もの"):
+        cost += 70
+    if nxt in "たるすいく" and prev in "てでし":
+        cost += 90  # 〜して/た、〜し/やすい 等の途中
+    if text[i:i + 2] in ("ない", "ます", "です", "れる", "せる",
+                         "たい", "られる", "させる"):
+        cost += 80
+    # 連体詞・形式名詞で終わる切れ方（その/まま、あと/で 等）
+    if text[max(0, i - 2):i] in ("その", "この", "あの", "あと",
+                                 "こと", "もの", "ため", "よう"):
+        cost += 70
+    # 動詞語幹の途中（落と/す、決断で/きなく、や/るべき 等）
+    if prev in "とでやし" and nxt in "するきるべき":
+        cost += 60
+    if text[i:i + 3] in ("による", "よる「") or text[i:i + 2] == "よる":
+        cost += 80  # 教授に/よる
+    if prev in "返し" and text[i:i + 2] in ("した", "して"):
+        cost += 70  # 繰り返/した
+    # 漢字熟語の途中（最優先事/項 等）。文節境界なら許容
+    if "\u4e00" <= prev <= "\u9fff" and "\u4e00" <= nxt <= "\u9fff" \
+            and i not in seg_bounds:
+        cost += 45
+    # 数字＋助数詞＋名詞の複合（3つ/ルール 等）は割らない
+    if prev in "つ個本" and i >= 2 and text[i - 2] in _DIGITS:
+        cost += 55
+    if (prev, nxt) in (("だ", "け"), ("よ", "る"), ("し", "た"),
+                       ("て", "た"), ("て", "る"), ("に", "は"),
+                       ("に", "も"), ("を", "も")):
+        cost += 90
+    return cost
+
+
+def _split_sentence_chunks(sentence):
+    """1文を文節境界優先のDPで均等なチャンクへ割る。"""
+    sentence = sentence.strip()
+    if not sentence:
+        return []
+    if len(sentence) <= _CHUNK_MAX:
+        return [sentence]
+    seg_bounds = set()
+    pos = 0
+    for seg in _bunsetsu_segments(sentence):
+        pos += len(seg)
+        if pos < len(sentence):
+            seg_bounds.add(pos)
+    n = len(sentence)
+    INF = float("inf")
+    dp = [INF] * (n + 1)
+    nxt_idx = [n] * (n + 1)
+    dp[n] = 0
+    for i in range(n - 1, -1, -1):
+        for j in range(i + 5, min(n, i + _CHUNK_MAX + 4) + 1):
+            length = j - i
+            rest = n - j
+            if 0 < rest <= 4:
+                continue  # 残り4文字以下の孤立チャンク禁止
+            if j < n and not _chunk_boundary_ok(sentence, j):
+                continue
+            cost = (length - _CHUNK_TARGET) ** 2 * 2
+            if length > _CHUNK_MAX:
+                cost += (length - _CHUNK_MAX) * 40
+            if j < n:
+                cost += _boundary_cost(sentence, j, seg_bounds)
+            total = cost + dp[j]
+            if total < dp[i]:
+                dp[i] = total
+                nxt_idx[i] = j
+    if dp[0] == INF:
+        return _split_long_segment(sentence)
+    chunks, i = [], 0
+    while i < n:
+        j = nxt_idx[i]
+        if j <= i:
+            j = min(n, i + _CHUNK_MAX)
+        chunks.append(sentence[i:j])
+        i = j
+    # 残り4文字以下・記号だけのチャンクを前へ結合（最終防御）
+    out = []
+    for c in chunks:
+        if out and (len(c) <= 4 or all(ch in "、。！？…・" for ch in c)):
+            out[-1] += c
+        else:
+            out.append(c)
+    if len(out) >= 2 and len(out[0]) <= 4 and \
+            not out[0].endswith(tuple(_SENTENCE_END)):
+        out[1] = out[0] + out[1]
+        out.pop(0)
+    return out
+
+def split_subtitle_chunks(text):
+    """セリフ全文を字幕チャンクへ分割する。連結は元の文と一致する。"""
+    text = str(text or "").replace("\n", "").strip()
+    if not text:
+        return []
+    # 文末記号の連続（！？等）と閉じ括弧は前の文に付ける
+    sentences, cur = [], ""
+    for i, ch in enumerate(text):
+        cur += ch
+        if ch in _SENTENCE_END:
+            nxt = text[i + 1] if i + 1 < len(text) else ""
+            if nxt not in _SENTENCE_END + "」』）":
+                sentences.append(cur)
+                cur = ""
+    if cur:
+        sentences.append(cur)
     chunks = []
-    for c in scene.get("chunks") or []:
-        if isinstance(c, dict):
-            disp = str(c.get("display_text") or "").replace("\n", "").strip()
-            tts_raw = str(c.get("tts_text") or "").strip()
-            if not disp and tts_raw:
-                disp = tts_raw  # 字幕欠損時は読み上げ文で補う（落とさない）
-            import re as _re2
-            for _c in _DUP_COUNTERS:
-                disp = _re2.sub(
-                    r"(\d)" + _c + _c + r"(?=[はがをにへとでも、。！？\s]|$)",
-                    r"\1" + _c, disp)
-            tts = convert_tts_text(tts_raw or disp)
-            if disp:
-                chunks.append({"display_text": disp, "tts_text": tts})
-    if not chunks:
-        disp_sents = split_sentences(scene.get("display_text", ""))
-        tts_sents = split_sentences(scene.get("tts_text", ""))
-        for i, d in enumerate(disp_sents):
-            t = convert_tts_text(tts_sents[i] if i < len(tts_sents) else d)
-            chunks.append({"display_text": d, "tts_text": t})
+    for sent in sentences:
+        chunks.extend(_split_sentence_chunks(sent))
+    # 文をまたいだ孤立チャンク（記号だけ／4文字以下の文末断片）を結合
+    out = []
+    for c in chunks:
+        if out and (all(ch in "、。！？…・" for ch in c)
+                    or (len(c) <= 4
+                        and not c.endswith(tuple(_SENTENCE_END)))):
+            out[-1] += c
+        else:
+            out.append(c)
+    return [c for c in out if c]
+
+
+def normalize_chunks(scene):
+    """シーンに chunks（文節チャンク）を必ず持たせ、表示/読み上げ文を導出する。
+
+    保存済み chunks があっても制作時に必ず再分割する
+    （2026-12-12: 数字＋単位の分断・孤立チャンクの根絶）。
+    display 連結は元のセリフと一致させ、tts は全文を変換してから
+    表示境界へ対応付ける（旧 chunks の分割由来の誤読を持ち込まない）。
+    """
+    import re as _re2
+    old_chunks = [c for c in (scene.get("chunks") or [])
+                  if isinstance(c, dict)]
+    display_full = str(scene.get("display_text") or "").replace("\n", "").strip()
+    if not display_full:
+        display_full = "".join(
+            str(c.get("display_text") or "") for c in old_chunks).strip()
+    for _c in _DUP_COUNTERS:
+        display_full = _re2.sub(
+            r"(\d)" + _c + _c + r"(?=[はがをにへとでも、。！？\s]|$)",
+            r"\1" + _c, display_full)
+    if not display_full:
+        scene["chunks"] = []
+        scene["display_text"] = ""
+        scene["tts_text"] = ""
+        return scene
+    disp_chunks = split_subtitle_chunks(display_full)
+    # tts全文: 旧ttsに未変換数字（分割由来の誤読。例「3ゼロ%」）が
+    # あれば表示文から再生成し、無ければ旧ttsの読みを尊重する
+    old_tts = "".join(str(c.get("tts_text") or "") for c in old_chunks).strip()
+    if not old_tts:
+        old_tts = str(scene.get("tts_text") or "").strip()
+    if not old_tts or _re2.search(r"\d", old_tts):
+        tts_full = convert_tts_text(display_full)
+    else:
+        tts_full = convert_tts_text(old_tts)
+    # 表示境界を tts 側へ対応付ける（difflib の一致ブロックで写像し、
+    # 数字読み等の途中では切らない）
+    import difflib as _difflib
+    _matcher = _difflib.SequenceMatcher(None, display_full, tts_full,
+                                        autojunk=False)
+    _pos_map = {}
+    for _a, _b, _size in _matcher.get_matching_blocks():
+        for _k in range(_size + 1):
+            _pos_map[_a + _k] = _b + _k
+
+    def _map_pos(dpos):
+        if dpos in _pos_map:
+            return _pos_map[dpos]
+        # 近傍の写像済み位置から補間する
+        lo = max([k for k in _pos_map if k < dpos], default=0)
+        hi = min([k for k in _pos_map if k > dpos], default=len(display_full))
+        lo_t = _pos_map.get(lo, 0)
+        hi_t = _pos_map.get(hi, len(tts_full))
+        if hi == lo:
+            return lo_t
+        return int(round(lo_t + (hi_t - lo_t) * (dpos - lo) / (hi - lo)))
+
+    tts_chunks = []
+    d_pos = t_pos = 0
+    for ci, dc in enumerate(disp_chunks):
+        d_pos += len(dc)
+        if ci == len(disp_chunks) - 1:
+            tts_chunks.append(tts_full[t_pos:])
+            break
+        cand = _map_pos(d_pos)
+        cand = max(t_pos + 1, min(cand, len(tts_full) - 1))
+        # 境界が助詞・記号の直前等に来たら自然な位置へ微調整
+        for _cand in (cand, cand + 1, cand - 1, cand + 2, cand - 2):
+            if t_pos < _cand < len(tts_full) and \
+                    tts_full[_cand] not in _NO_CHUNK_START:
+                cand = _cand
+                break
+        tts_chunks.append(tts_full[t_pos:cand])
+        t_pos = cand
+    chunks = [{"display_text": d, "tts_text": t}
+              for d, t in zip(disp_chunks, tts_chunks) if d]
     scene["chunks"] = chunks
     scene["display_text"] = "".join(c["display_text"] for c in chunks)
     scene["tts_text"] = "".join(c["tts_text"] for c in chunks)
     return scene
-
 
 def tts_qa_problems(scenes):
     """公開前QA: display/tts の欠損・文字数乖離・助数詞重複を検出する。
@@ -8407,9 +8854,20 @@ def _heading_suppressed(scene, comp):
     if comp in ("split", "prescription"):
         return True
     dtype = str(scene.get("diagram_type") or "").lower()
-    if dtype in ("statement", "text") and scene.get("statement"):
+    if dtype in ("statement", "text") and (
+            scene.get("statement") or scene.get("emphasis")):
         return True
     if comp == "closeup" and _closeup_variant(scene, 0) == "statement":
+        return True
+    # 中央大文字（statement/emphasis）に見出しが含まれる場合は
+    # 左上タイトルを出さない（大見出し＋小タイトルの二重表示防止）
+    heading = str(scene.get("heading") or "").strip()
+    if heading:
+        for key in ("statement", "emphasis"):
+            big = str(scene.get(key) or "").strip()
+            if big and (heading in big or big in heading):
+                return True
+    if scene.get("brand"):
         return True
     return False
 
@@ -8444,10 +8902,18 @@ def render_scene_frame(base_img, scene, index, total, section_title, t,
         for k, v in canvas.items():
             merged[k] = v
         merged["heading"] = scene.get("_block_heading") or scene.get("heading")
-        # 吹き出し文・強調は現在シーンのもの（発話者と同期させる）
+        # 吹き出し文・強調は現在シーンのもの（発話者と同期させる）。
+        # 数値・要点・ラベルも現在シーン指定があればそちらを優先する:
+        # ブロック代表の古い値（例: 購入率3%）が後続シーン（30%）を
+        # 上書きしてカウントアップが遅れるバグの修正。
         for k in ("inner_text", "surface_text", "emphasis", "speaker",
-                  "emotion", "pose", "action", "prop"):
-            if scene.get(k) not in (None, ""):
+                  "emotion", "pose", "action", "prop", "statement",
+                  "points", "items", "crowd_percent", "crowd_label",
+                  "layers", "milestones", "chart_labels", "chart_values",
+                  "chart_unit", "chart_metric", "chart_kind",
+                  "compare_points", "a_label", "b_label", "numbers",
+                  "map_points", "panels", "_timeline_alt"):
+            if scene.get(k) not in (None, "", []):
                 merged[k] = scene[k]
         scene = merged
     # 統一パレット／シリアス場面のみダークネイビー反転
@@ -8462,6 +8928,8 @@ def render_scene_frame(base_img, scene, index, total, section_title, t,
     vdur = duration if block_duration is None else block_duration
     scene["_reveal_t"] = vt
     scene["_reveal_dur"] = vdur
+    scene["_scene_t"] = t
+    scene["_scene_dur"] = duration
     if reveal_progress is not None:
         scene["_reveal_progress"] = reveal_progress
     else:
@@ -8888,12 +9356,12 @@ def make_bgm_loop(out_path, workdir, mood="hope"):
         ]
     chord_files = []
     for ci, freqs in enumerate(chords):
-        path = os.path.join(workdir, f"chord_{ci}.wav")
+        path = os.path.join(workdir, f"chord_{mood}_{ci}.wav")
         cmd = ["ffmpeg", "-y"]
         for f in freqs:
             cmd += ["-f", "lavfi", "-i", f"sine=frequency={f}:duration=4"]
         filt = ("[0:a][1:a][2:a][3:a]amix=inputs=4:duration=longest:normalize=0,"
-                "lowpass=f=550,volume=0.55,"
+                f"lowpass=f={900 if mood == 'hope' else 550},volume=0.55,"
                 "afade=t=in:st=0:d=0.5,afade=t=out:st=3.5:d=0.5[a]")
         cmd += ["-filter_complex", filt, "-map", "[a]", "-ar", "48000", path]
         run_cmd(cmd, label=f"BGMコード{ci}生成")
@@ -8908,22 +9376,28 @@ def make_bgm_loop(out_path, workdir, mood="hope"):
     run_cmd(cmd, label="BGMパッド結合")
 
     if mood == "tense":
-        # 疎らで低いプラック（緊迫・ミステリアス）
+        # 疎らで低いプラック（緊迫・ミステリアス、2秒間隔）
         notes = [329.63, 0, 392.00, 0, 349.23, 0, 329.63, 246.94]
+        step_ms, vol = 2000, 0.20
     else:
-        notes = [523.25, 659.25, 783.99, 659.25,
-                 587.33, 659.25, 783.99, 1046.50]
+        # 前向き: 高い音域・1秒間隔で倍の密度＋音量増。切り替わりが
+        # 聞き取れるよう tense と明確に差をつける（2026-12-12）。
+        notes = [523.25, 659.25, 783.99, 1046.50,
+                 987.77, 783.99, 659.25, 783.99,
+                 587.33, 739.99, 880.00, 1174.66,
+                 1046.50, 880.00, 783.99, 659.25]
+        step_ms, vol = 1000, 0.26
     notes = [n if n else 55.0 for n in notes]
     cmd = ["ffmpeg", "-y"]
     for f in notes:
         cmd += ["-f", "lavfi", "-i", f"sine=frequency={f}:duration=0.6"]
     parts, labels = [], []
     for i in range(len(notes)):
-        parts.append(f"[{i}:a]volume='0.20*exp(-4*t)':eval=frame,"
-                     f"adelay={i * 2000}[p{i}]")
+        parts.append(f"[{i}:a]volume='{vol}*exp(-4*t)':eval=frame,"
+                     f"adelay={i * step_ms}[p{i}]")
         labels.append(f"[p{i}]")
     filt = ";".join(parts) + ";" + "".join(labels) + \
-        "amix=inputs=8:duration=longest:normalize=0,apad=whole_dur=16[pl]"
+        f"amix=inputs={len(notes)}:duration=longest:normalize=0,apad=whole_dur=16[pl]"
     cmd += ["-filter_complex", filt, "-map", "[pl]", "-ar", "48000",
             os.path.join(workdir, f"bgm_pluck_{mood}.wav")]
     run_cmd(cmd, label="BGMプラック生成")
@@ -8956,6 +9430,9 @@ def make_bgm_timeline(out_path, workdir, spans, total_dur):
             merged.append((start, dur, mood))
     if not merged:
         merged = [(0.0, total_dur, "tense")]
+    log("BGMムード区間: " + " / ".join(
+        f"{start:.0f}s〜{start + dur:.0f}s {mood}"
+        for start, dur, mood in merged))
     loops = {}
     for mood in {m for _, _, m in merged}:
         path = os.path.join(workdir, f"bgm_loop_{mood}.wav")
@@ -8990,36 +9467,8 @@ def make_bgm_timeline(out_path, workdir, spans, total_dur):
 
 # ---------------------------------------------------------------- 字幕 (SRT)
 def split_phrases(text, max_len=20):
-    """字幕用に15〜20文字以内のフレーズへ分割する（文節の途中で切らない）。"""
-    chunks, cur = [], ""
-    for ch in text:
-        cur += ch
-        if ch in "。！？":
-            chunks.append(cur)
-            cur = ""
-        elif ch == "、" and len(cur) >= 10:
-            chunks.append(cur)
-            cur = ""
-        elif len(cur) >= max_len:
-            cut = max_len
-            for j in range(len(cur) - 1, max_len - 8, -1):
-                if cur[j] in "、はがをにへとのもや":
-                    cut = j + 1
-                    break
-            chunks.append(cur[:cut])
-            cur = cur[cut:]
-    if cur:
-        chunks.append(cur)
-    merged = []
-    for c in chunks:
-        if merged and len(c) <= 4:
-            merged[-1] += c
-        elif merged and len(merged[-1]) < 7 and len(merged[-1]) + len(c) <= max_len:
-            merged[-1] += c
-        else:
-            merged.append(c)
-    return [c for c in merged if c.strip()]
-
+    """字幕用フレーズ分割（文節・数字＋単位を割らない共通ロジック）。"""
+    return split_subtitle_chunks(text)
 
 def srt_time(sec):
     ms = int(round(sec * 1000))
