@@ -80,12 +80,21 @@ VIDEO_PRIVACY = "public"
 # ダラけ君（生徒・ツッコミ）= Puck（明るく感情豊か、少し速め）。
 # 1シーン=1セリフをまるごと1本合成し、字幕チャンクは文字数比で配分する。
 # Gemini が全滅したシーンのみ VOICEVOX へ最終フォールバックする。
-# TTSは予備モデル（flash-lite）のみ（2026-12-12 ユーザー指示
-# 「予備モデルオンリーにしよう」。主候補 gemini-3.8-flash-tts は
-# run #28 で毎シーン429（クォータ超過）で失敗し、liteの方が安いため
-# 候補から外した）。429即切替・実行内スキップの仕組みは、将来
-# モデルを戻した時に使えるよう残す（候補1つでも壊れない）。
-GEMINI_TTS_MODELS = ["gemini-3.8-flash-lite-tts"]
+# TTSモデルは両モデル併用（2026-12-12 バッチ化に伴い復帰）。
+# Tier 1 の上限は各モデル RPD 100回/日（RPM 10）で、1セリフ=
+# 1リクエストだと1本約95回・1日2本で約190回となり上限に当たる
+# （主候補110/100超過・liteも70/100を確認）。複数セリフを
+# マルチスピーカーTTSで1リクエストにまとめるバッチ方式にし
+# （下記 TTS_BATCH_SIZE）、429時は即次モデルへ切り替えて
+# 合計200回/日の枠を使う。
+GEMINI_TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
+# バッチTTS: 1リクエストにまとめるセリフ数と合計文字数の上限。
+# 8セリフ×約35字=約280字（約50秒）で、95シーンでも約12回/本。
+TTS_BATCH_SIZE = 8
+TTS_BATCH_MAX_CHARS = 420
+# バッチ合成の統計（ログ用）。リクエスト数は成功・失敗とも数える。
+TTS_STATS = {"requests": 0, "batches": 0, "batch_fallbacks": 0,
+             "single_requests": 0}
 # 429（クォータ超過）・過負荷等で使えなくなったモデルは、その実行
 # （プロセス）内では以降スキップする（2026-12-12 run #28 で主候補TTSが
 # 毎シーン429→3回リトライ→予備成功を繰り返し1シーン約33秒かかった
@@ -6461,40 +6470,66 @@ def _decode_gemini_tts_response(payload):
                        + json.dumps(payload, ensure_ascii=False)[:300])
 
 
-def _gemini_tts_once(model, text, api_key, speaker="hack"):
-    """Gemini TTS を1回呼んでWAV bytesを返す。失敗時は例外。
-
-    HTTP 400 の場合のみ、styleメタデータのフィールド名表記を
-    speechMetadata → speech_metadata → 無し の順に変えて再試行する
-    （フィールド名の表記違いで全シーンがVOICEVOXに落ちるのを防ぐ）。
-    """
+def _gemini_tts_request(model, body, api_key):
+    """Gemini TTS generateContent を1回呼んでWAV bytesを返す。"""
+    TTS_STATS["requests"] += 1
     url = ("https://generativelanguage.googleapis.com/v1beta/models/"
            f"{model}:generateContent")
-    last_err = None
-    for metadata_key in ("speechMetadata", "speech_metadata", None):
-        body = json.dumps(
-            _gemini_tts_body(text, metadata_key, speaker)).encode("utf-8")
-        req = urllib.request.Request(
-            url, data=body, method="POST",
-            headers={"Content-Type": "application/json",
-                     "x-goog-api-key": api_key})
+    req = urllib.request.Request(
+        url, data=json.dumps(body).encode("utf-8"), method="POST",
+        headers={"Content-Type": "application/json",
+                 "x-goog-api-key": api_key})
+    try:
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        detail = ""
         try:
-            with urllib.request.urlopen(req, timeout=120) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
-            return _decode_gemini_tts_response(payload)
-        except urllib.error.HTTPError as e:
-            detail = ""
-            try:
-                detail = e.read().decode("utf-8", errors="ignore")[:300]
-            except Exception:  # noqa: BLE001
-                pass
-            last_err = RuntimeError(
-                f"Gemini TTS {model} HTTP {e.code}: {detail}")
-            if e.code != 400:
-                raise last_err
-            log(f"Gemini TTS {model} HTTP 400 "
-                f"(metadata={metadata_key})、表記を変えて再試行")
-    raise last_err
+            detail = e.read().decode("utf-8", errors="ignore")[:300]
+        except Exception:  # noqa: BLE001
+            pass
+        raise RuntimeError(
+            f"Gemini TTS {model} HTTP {e.code}: {detail}") from e
+    return _decode_gemini_tts_response(payload)
+
+
+def _gemini_tts_multi_body(lines):
+    """マルチスピーカーTTSのリクエストbodyを作る。
+
+    lines は [(speakerキー, tts_text), ...]。話者ラベル付き台本と
+    話者ごとのボイス設定（ダラけ君=Puck / ハック博士=Algieba）を渡す。
+    セリフ間に無音を入れさせる指示で、後段の無音検出による
+    セリフ単位の切り分けを安定させる。
+    """
+    transcript = "\n".join(
+        f"{DIALOGUE_SPEAKERS[sp]['label']}: {text}"
+        for sp, text in lines)
+    prompt = (
+        "次の会話を2人の話者で読み上げてください。"
+        "ハック博士は落ち着いた解説ナレーションで、はっきり聞き取りやすく、"
+        "標準より少しだけ速め（1.05倍程度）のペースで優しく分かりやすく。"
+        "ダラけ君は明るく感情豊かな若い声で、少し速めで元気な口調、"
+        "驚きやツッコミは感情を込めてはっきりと。"
+        "各セリフの間には約0.6秒の無音を入れてください。"
+        "話者名やこの指示は読み上げないでください。\n\n" + transcript)
+    return {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "multiSpeakerVoiceConfig": {
+                    "speakerVoiceConfigs": [
+                        {"speaker": sp["label"],
+                         "voiceConfig": {"prebuiltVoiceConfig": {
+                             "voiceName": sp["voice"]}}}
+                        for sp in (DIALOGUE_SPEAKERS["hack"],
+                                   DIALOGUE_SPEAKERS["darake"])
+                    ],
+                },
+                "languageCode": "ja-JP",
+            },
+        },
+    }
 
 
 def _is_quota_error(msg):
@@ -6503,33 +6538,29 @@ def _is_quota_error(msg):
         or "quota" in msg.lower()
 
 
-def synthesize_gemini_tts(text, out_path, speaker="hack"):
-    """Gemini TTS（話者ごとにAlgieba/Puck）で1セリフをまるごと合成する。
+def _run_gemini_tts_models(call_once, out_path):
+    """モデル候補を順に試してWAVを out_path に書く。使ったモデル名を返す。
 
-    GEMINI_TTS_MODELS（現在は flash-lite のみ）を順に試す。
-    429（クォータ超過）は同じモデルで
-    リトライせず即座に次候補へ切り替え、そのモデルはこの実行内では
-    以降スキップする（2026-12-12 run #28 で毎シーン429→3回リトライ→
-    予備成功を繰り返し1シーン約33秒かかったため）。500/503/タイム
-    アウト等の一過性エラーは従来通り数回リトライする。全モデルが
-    429になった場合のみ、待機リトライを1巡してから例外を投げ、
-    呼び出し側で VOICEVOX へフォールバックする。使ったモデル名を返す。
+    call_once(model, api_key) -> WAV bytes。
+    429（クォータ超過）は同じモデルでリトライせず即座に次候補へ
+    切り替え、そのモデルはこの実行内では以降スキップする
+    （2026-12-12 run #28 で毎シーン429→3回リトライ→予備成功を
+    繰り返し1シーン約33秒かかったため）。500/503/タイムアウト等の
+    一過性エラーは従来通り数回リトライする。全モデルが429になった
+    場合のみ、待機リトライを1巡してから例外を投げ、呼び出し側で
+    フォールバックする。
     """
-    api_key = os.environ.get("GEMINI_API_KEY")
+    api_key = os.environ.get("GEMINI_API_KEY", "")
     if not api_key:
         raise RuntimeError("環境変数 GEMINI_API_KEY が未設定")
     last_err = None
 
     def _try_model(model):
-        """1モデルで合成を試みる。成功したらモデル名、失敗したらNone。
-
-        429なら実行内スキップに登録して即座に諦める。500/503等の
-        一過性エラーは最大3回リトライする。
-        """
+        """1モデルで合成を試みる。成功したらモデル名、失敗したらNone。"""
         nonlocal last_err
         for attempt in range(3):
             try:
-                wav = _gemini_tts_once(model, text, api_key, speaker)
+                wav = call_once(model, api_key)
                 with open(out_path, "wb") as f:
                     f.write(wav)
                 _GEMINI_TTS_MODEL_SKIP.discard(model)  # 回復したら解除
@@ -6563,9 +6594,8 @@ def synthesize_gemini_tts(text, out_path, speaker="hack"):
         if used:
             return used
     # 全モデルが429でスキップ対象になった場合のみ、クォータ回復に
-    # 賭けて待機リトライを1巡する（従来の待機リトライ相当）。
-    # 入口時点で全モデルがスキップ済みのシーンでは待たずに即諦め、
-    # VOICEVOXフォールバックへ進む（毎シーン待機しないため）。
+    # 賭けて待機リトライを1巡する。入口時点で全モデルがスキップ
+    # 済みなら待たずに即諦め、フォールバックへ進む。
     if candidates and all(m in _GEMINI_TTS_MODEL_SKIP
                           for m in GEMINI_TTS_MODELS):
         for wait in (10, 20):
@@ -6581,6 +6611,44 @@ def synthesize_gemini_tts(text, out_path, speaker="hack"):
                 break  # 429以外の失敗に変わったら待機リトライは終了
     raise RuntimeError("Gemini TTS 全モデル失敗: "
                        f"{last_err or '全モデルがクォータ上限でスキップ中'}")
+
+
+def synthesize_gemini_tts(text, out_path, speaker="hack"):
+    """Gemini TTS（話者ごとにAlgieba/Puck）で1セリフを合成する。
+
+    バッチ合成が失敗したセリフのフォールバック用。使ったモデル名を返す。
+    """
+    TTS_STATS["single_requests"] += 1
+
+    def _once(model, api_key):
+        # styleメタデータのフィールド名表記違いで全滅しないよう、
+        # HTTP 400 の場合のみ表記を変えて再試行する。
+        last_err = None
+        for metadata_key in ("speechMetadata", "speech_metadata", None):
+            try:
+                return _gemini_tts_request(
+                    model, _gemini_tts_body(text, metadata_key, speaker),
+                    api_key)
+            except RuntimeError as e:
+                last_err = e
+                if "HTTP 400" not in str(e):
+                    raise
+                log(f"Gemini TTS {model} HTTP 400 "
+                    f"(metadata={metadata_key})、表記を変えて再試行")
+        raise last_err
+
+    return _run_gemini_tts_models(_once, out_path)
+
+
+def synthesize_gemini_tts_batch(lines, out_path):
+    """複数セリフをマルチスピーカーTTSで1リクエスト合成する。
+
+    lines は [(speakerキー, tts_text), ...]。使ったモデル名を返す。
+    """
+    body = _gemini_tts_multi_body(lines)
+    return _run_gemini_tts_models(
+        lambda model, api_key: _gemini_tts_request(model, body, api_key),
+        out_path)
 
 
 def allocate_chunk_durations(chunks, total_dur):
@@ -6677,6 +6745,272 @@ def make_scene_audio(chunks, out_wav, workdir, idx, scene=None):
         "（最終フォールバック）")
     return _make_scene_audio_voicevox(chunks, out_wav, workdir, idx,
                                       speaker, emotion)
+
+
+
+
+# バッチ合成が連続失敗したら以降は従来方式に倒す（リクエスト浪費防止）
+_TTS_BATCH_STATE = {"success": 0, "failures": 0, "disabled": False}
+
+
+def _read_wav_mono16(path, workdir, tag):
+    """WAVを24kHzモノラル16bitに変換して (rate, samples array) を返す。"""
+    import array as _array
+    conv = os.path.join(workdir, f"tts_batch_{tag}_24k.wav")
+    run_cmd(["ffmpeg", "-y", "-i", path, "-ar", "24000", "-ac", "1",
+             "-sample_fmt", "s16", conv], label="バッチ音声変換")
+    with wave.open(conv, "rb") as wf:
+        rate = wf.getframerate()
+        frames = wf.readframes(wf.getnframes())
+    samples = _array.array("h")
+    samples.frombytes(frames[:len(frames) - (len(frames) % 2)])
+    if sys.byteorder == "big":
+        samples.byteswap()
+    return rate, samples
+
+
+def _frame_rms(samples, rate, frame_sec=0.01):
+    """10msフレームごとのRMSリストを返す。"""
+    step = max(1, int(rate * frame_sec))
+    out = []
+    for i in range(0, len(samples) - step + 1, step):
+        acc = 0
+        for v in samples[i:i + step]:
+            acc += v * v
+        out.append(math.sqrt(acc / step))
+    return out
+
+
+def _silence_runs(rms, frame_sec=0.01, min_sec=0.15):
+    """無音区間 [(開始秒, 終了秒), ...] を返す。"""
+    if not rms:
+        return [], 0.0
+    peak = max(rms)
+    threshold = max(150.0, peak * 0.03)
+    runs = []
+    start = None
+    for i, v in enumerate(rms):
+        if v < threshold:
+            if start is None:
+                start = i
+        elif start is not None:
+            if (i - start) * frame_sec >= min_sec:
+                runs.append((start * frame_sec, i * frame_sec))
+            start = None
+    if start is not None and (len(rms) - start) * frame_sec >= min_sec:
+        runs.append((start * frame_sec, len(rms) * frame_sec))
+    return runs, threshold
+
+
+def split_batch_audio(wav_path, texts, workdir, tag):
+    """バッチ合成音声をセリフ単位に切り分けてWAVパスリストを返す。
+
+    無音区間の中点を切り分け候補とし、文字数比から期待される
+    セリフ尺とのずれが最小になる境界をDPで選ぶ。境界が無音に
+    乗らない・尺比が異常な場合は ValueError を投げ、呼び出し側で
+    そのバッチだけ従来の1セリフ1リクエストにフォールバックする。
+    """
+    n = len(texts)
+    rate, samples = _read_wav_mono16(wav_path, workdir, tag)
+    total = len(samples) / rate
+    rms = _frame_rms(samples, rate)
+    runs, threshold = _silence_runs(rms)
+    # 発話区間（前後の無音を除く）
+    voiced = [i for i, v in enumerate(rms) if v >= threshold]
+    if not voiced:
+        raise ValueError("バッチ音声に発話がありません")
+    span_start = voiced[0] * 0.01
+    span_end = min(total, (voiced[-1] + 1) * 0.01)
+    span = span_end - span_start
+    weights = [max(4, len(t)) for t in texts]
+    # セリフ間の無音（約0.6秒指示）を差し引いた発話尺で期待値を出す
+    speech = max(1.0, span - 0.5 * (n - 1))
+    expected = [speech * w / sum(weights) + 0.5 for w in weights]
+    expected[-1] = span - sum(expected[:-1])
+    if min(expected) <= 0.2:
+        raise ValueError("期待尺が不正です")
+    # 候補境界: 無音中点（ボーナス付き）＋期待位置（ボーナス無し）
+    cand = {}
+    for s, e in runs:
+        mid = (s + e) / 2
+        if span_start + 0.2 < mid < span_end - 0.2:
+            cand[round(mid, 3)] = min(e - s, 0.8)
+    acc = span_start
+    for exp in expected[:-1]:
+        acc += exp
+        cand.setdefault(round(acc, 3), 0.0)
+    points = [span_start] + sorted(cand) + [span_end]
+    bonus = [0.0] + [cand[p] for p in sorted(cand)] + [0.0]
+    # DP: i番目セリフまでを points[j] で終える最小コスト
+    INF = float("inf")
+    dp = [[INF] * len(points) for _ in range(n + 1)]
+    prev = [[-1] * len(points) for _ in range(n + 1)]
+    dp[0][0] = 0.0
+    for i in range(1, n + 1):
+        for j in range(1, len(points)):
+            if i == n and j != len(points) - 1:
+                continue
+            if i < n and j == len(points) - 1:
+                continue
+            for k in range(j):
+                if dp[i - 1][k] == INF:
+                    continue
+                dur = points[j] - points[k]
+                ratio = dur / expected[i - 1]
+                if dur < 0.25 or not (0.35 <= ratio <= 2.5):
+                    continue
+                cost = dp[i - 1][k] + ((ratio - 1.0) ** 2) * 2.0
+                if i < n:
+                    cost -= bonus[j] * 1.5  # 無音境界を優遇
+                if cost < dp[i][j]:
+                    dp[i][j] = cost
+                    prev[i][j] = k
+    if dp[n][len(points) - 1] == INF:
+        raise ValueError("切り分け境界が見つかりません")
+    cuts = []
+    j = len(points) - 1
+    for i in range(n, 0, -1):
+        cuts.append(points[j])
+        j = prev[i][j]
+    cuts.append(span_start)
+    cuts.reverse()
+    # 検証: 境界の大半が無音に乗っているか、各セリフ尺比が妥当か
+    silent_bounds = sum(
+        1 for c in cuts[1:-1]
+        if any(s - 0.02 <= c <= e + 0.02 for s, e in runs))
+    ratios = [(cuts[i + 1] - cuts[i]) / expected[i] for i in range(n)]
+    if n > 1 and silent_bounds < (n - 1) / 2 and \
+            not all(0.6 <= r <= 1.6 for r in ratios):
+        raise ValueError(
+            f"切り分け信頼度不足（無音境界{silent_bounds}/{n - 1}、"
+            f"尺比{[round(r, 2) for r in ratios]}）")
+    if not all(0.4 <= r <= 2.2 for r in ratios):
+        raise ValueError(
+            f"切り分け尺比が異常（{[round(r, 2) for r in ratios]}）")
+    # セグメント書き出し（前後の無音を詰めて0.04秒だけ残す）
+    paths = []
+    for i in range(n):
+        seg_rms_start = int(cuts[i] / 0.01)
+        seg_rms_end = int(cuts[i + 1] / 0.01)
+        voiced_idx = [k for k in range(seg_rms_start,
+                                       min(seg_rms_end, len(rms)))
+                      if rms[k] >= threshold]
+        if voiced_idx:
+            s_sec = max(cuts[i], voiced_idx[0] * 0.01 - 0.04)
+            e_sec = min(cuts[i + 1], (voiced_idx[-1] + 1) * 0.01 + 0.04)
+        else:
+            s_sec, e_sec = cuts[i], cuts[i + 1]
+        s_idx = int(s_sec * rate)
+        e_idx = int(e_sec * rate)
+        if e_idx - s_idx < rate * 0.15:
+            raise ValueError(f"セリフ{i + 1}の切り分け尺が短すぎます")
+        seg_path = os.path.join(workdir, f"tts_batch_{tag}_{i:02d}.wav")
+        with wave.open(seg_path, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(rate)
+            wf.writeframes(samples[s_idx:e_idx].tobytes())
+        paths.append(seg_path)
+    return paths
+
+
+def make_batch_scene_audios(items, workdir):
+    """複数シーンの音声をバッチTTSでまとめて作る。
+
+    items は [(idx, scene, out_wav), ...]。
+    戻り値は {idx: (out_wav, chunk_durs, duration)}。
+    バッチ合成・切り分けに失敗したバッチは、そのバッチだけ従来の
+    1セリフ1リクエスト（make_scene_audio、最終的にはVOICEVOX）に
+    フォールバックし、投稿を止めない。
+    """
+    results = {}
+    entries = []
+    for idx, scene, out_wav in items:
+        chunks = scene.get("chunks") or [
+            {"display_text": scene.get("display_text", ""),
+             "tts_text": scene.get("tts_text", "")}]
+        text = convert_tts_text("".join(
+            str(c.get("tts_text") or c.get("display_text") or "")
+            for c in chunks).strip())
+        entries.append({"idx": idx, "scene": scene, "out_wav": out_wav,
+                        "chunks": chunks, "text": text,
+                        "speaker": infer_speaker(scene, idx)})
+
+    def _individual(entry):
+        chunk_durs = make_scene_audio(
+            entry["chunks"], entry["out_wav"], workdir, entry["idx"],
+            scene=entry["scene"])
+        dur = audio_duration(entry["out_wav"])
+        results[entry["idx"]] = (entry["out_wav"], chunk_durs, dur)
+
+    # バッチ分割（空テキストは個別処理へ）
+    batches = []
+    cur, cur_chars = [], 0
+    for entry in entries:
+        if not entry["text"]:
+            if cur:
+                batches.append(cur)
+                cur, cur_chars = [], 0
+            batches.append([entry])
+            continue
+        if cur and (len(cur) >= TTS_BATCH_SIZE
+                    or cur_chars + len(entry["text"])
+                    > TTS_BATCH_MAX_CHARS):
+            batches.append(cur)
+            cur, cur_chars = [], 0
+        cur.append(entry)
+        cur_chars += len(entry["text"])
+    if cur:
+        batches.append(cur)
+
+    for b_no, batch in enumerate(batches):
+        if len(batch) == 1 or _TTS_BATCH_STATE["disabled"]:
+            for entry in batch:
+                _individual(entry)
+            continue
+        TTS_STATS["batches"] += 1
+        tag = f"{batch[0]['idx']:04d}"
+        batch_wav = os.path.join(workdir, f"tts_batch_{tag}.wav")
+        try:
+            model = synthesize_gemini_tts_batch(
+                [(e["speaker"], e["text"]) for e in batch], batch_wav)
+            seg_paths = split_batch_audio(
+                batch_wav, [e["text"] for e in batch], workdir, tag)
+            if len(seg_paths) != len(batch):
+                raise ValueError("切り分け数がセリフ数と一致しません")
+            for entry, seg in zip(batch, seg_paths):
+                run_cmd(["ffmpeg", "-y", "-i", seg, "-ar", "48000",
+                         "-ac", "1", entry["out_wav"]],
+                        label="バッチ音声変換")
+                dur = audio_duration(entry["out_wav"])
+                chunk_durs = allocate_chunk_durations(
+                    entry["chunks"], dur)
+                results[entry["idx"]] = (entry["out_wav"], chunk_durs, dur)
+                sp = DIALOGUE_SPEAKERS[entry["speaker"]]
+                log(f"シーン{entry['idx'] + 1} 音声: {sp['label']} "
+                    f"Gemini TTS {model} / {sp['voice']} "
+                    f"（バッチ{b_no + 1}、{dur:.2f}秒）")
+            _TTS_BATCH_STATE["success"] += 1
+            log(f"バッチTTS {b_no + 1}/{len(batches)}: "
+                f"{len(batch)}セリフを1リクエストで合成・切り分け成功"
+                f"（{model}）")
+        except Exception as e:  # noqa: BLE001
+            TTS_STATS["batch_fallbacks"] += 1
+            _TTS_BATCH_STATE["failures"] += 1
+            log(f"バッチTTS {b_no + 1}/{len(batches)} 失敗のため"
+                f"従来方式へフォールバック: {str(e)[:200]}")
+            if _TTS_BATCH_STATE["success"] == 0 and \
+                    _TTS_BATCH_STATE["failures"] >= 3:
+                _TTS_BATCH_STATE["disabled"] = True
+                log("バッチTTSが連続失敗したため、この実行では"
+                    "従来の1セリフ1リクエスト方式に切り替えます")
+            for entry in batch:
+                _individual(entry)
+    log(f"TTS統計: リクエスト{TTS_STATS['requests']}回 / "
+        f"バッチ{TTS_STATS['batches']}回 / "
+        f"バッチフォールバック{TTS_STATS['batch_fallbacks']}回 / "
+        f"単独合成{TTS_STATS['single_requests']}回")
+    return results
 
 
 def current_speaker_label():
@@ -7830,20 +8164,23 @@ def main():
     audio_cache = {}   # id(scene) -> (wav_path, chunk_durs, duration)
     audio_durs = {}    # id(scene) -> duration
 
-    def _synth_scene(scene, idx):
-        audio_wav = os.path.join(workdir, f"audio_{idx:04d}.wav")
-        chunk_durs = make_scene_audio(
-            scene.get("chunks") or [
-                {"display_text": scene.get("display_text", ""),
-                 "tts_text": scene.get("tts_text", "")}],
-            audio_wav, workdir, idx, scene=scene)
-        dur = audio_duration(audio_wav)
-        audio_cache[id(scene)] = (audio_wav, chunk_durs, dur)
-        audio_durs[id(scene)] = dur
-        return dur
+    def _synth_scenes(pairs):
+        """[(idx, scene), ...] の音声をバッチTTSでまとめて合成する。
 
-    for _idx, _scene in enumerate(scenes):
-        _synth_scene(_scene, _idx)
+        TTS上限（各モデルRPD 100回/日）対策で複数セリフを
+        1リクエストにまとめる。失敗バッチは従来方式へ
+        フォールバックする（make_batch_scene_audios 内）。
+        """
+        items = [(idx, scene,
+                  os.path.join(workdir, f"audio_{idx:04d}.wav"))
+                 for idx, scene in pairs]
+        results = make_batch_scene_audios(items, workdir)
+        for idx, scene in pairs:
+            audio_wav, chunk_durs, dur = results[idx]
+            audio_cache[id(scene)] = (audio_wav, chunk_durs, dur)
+            audio_durs[id(scene)] = dur
+
+    _synth_scenes(list(enumerate(scenes)))
     total_seconds = _total_video_seconds(scenes, audio_durs)
     script_chars = sum(len(str(s.get("display_text") or ""))
                        for s in scenes)
@@ -7891,8 +8228,8 @@ def main():
             prepared.append(_sc)
         scenes[insert_pos:insert_pos] = prepared
         assign_visual_blocks(scenes)
-        for _j, _sc in enumerate(prepared):
-            _synth_scene(_sc, 10000 + _round * 100 + _j)
+        _synth_scenes([(10000 + _round * 100 + _j, _sc)
+                       for _j, _sc in enumerate(prepared)])
         supplement_count += len(prepared)
         total_seconds = _total_video_seconds(scenes, audio_durs)
         script_chars = sum(len(str(s.get("display_text") or ""))
