@@ -7381,11 +7381,11 @@ def _render_story_thumbnail(data, pattern):
             num_w = sc.text_w(mm.group(1), 96, "anton")
             unit_w = sc.text_w(mm.group(2), 68, "serifblack")
             mx = 548 - (num_w + unit_w) / 2
-            sc.text(mx, 268, mm.group(1), 96, blue, weight="anton")
-            sc.text(mx + num_w + 8, 292, mm.group(2), 68, blue,
+            sc.text(mx, 286, mm.group(1), 96, blue, weight="anton")
+            sc.text(mx + num_w + 8, 310, mm.group(2), 68, blue,
                     weight="serifblack")
         else:
-            sc.text(548, 268, mult, 92, blue, weight="serifblack",
+            sc.text(548, 286, mult, 92, blue, weight="serifblack",
                     align="center")
         return sc.finish()
 
@@ -7465,9 +7465,9 @@ def _render_story_thumbnail(data, pattern):
                                  color=(196, 202, 212), width_ratio=0.085)
         # 引き出し線＋注釈（右下セーフゾーンを避けた上部配置）
         last_top_x = gx0 + (min(top_n, cols) - 1) * dx
-        sc.line([(last_top_x + 24, gy0 - 14), (918, 292)], blue, 3)
-        sc.circle(last_top_x + 20, gy0 - 16, 6, fill=blue)
-        sc.text(928, 238, f"上位{top_n}%", 68, blue,
+        sc.line([(last_top_x + 18, gy0 - 28), (918, 252)], blue, 3)
+        sc.circle(last_top_x + 16, gy0 - 28, 6, fill=blue)
+        sc.text(928, 218, f"上位{top_n}%", 68, blue,
                 weight="serifblack")
         sc.text(930, 322, f"100人中{top_n}人", 38, gray,
                 weight="serifblack")
