@@ -6336,6 +6336,15 @@ CLEAN_INK = (15, 23, 42)
 CLEAN_RED = (239, 68, 68)
 CLEAN_BLUE = (37, 99, 235)
 CLEAN_GRAY = (148, 163, 184)
+# YouTube右下の再生時間バッジ（幅約18%×高さ約15%）セーフゾーン。
+# 重要な文字・数値・主役キャラは x>THUMB_SAFE_X かつ y>THUMB_SAFE_Y の
+# 右下隅に置かない（2026-12-12 最終微調整）。
+THUMB_SAFE_X = int(THUMB_W * 0.82)   # 1050
+THUMB_SAFE_Y = int(THUMB_H * 0.85)   # 612
+# パターン別サムネ文言の文字数上限（プロンプトと描画フォールバック共通）。
+# 上限超過でも _clean_text の実測縮小で枠内に収めて崩さない。
+CLEAN_TEXT_LIMITS = {"clean_statement": 8, "clean_chart": 8,
+                     "clean_silhouette": 6, "clean_split": 6}
 
 
 def _clean_bg(dark=False, grid=True):
@@ -6373,6 +6382,9 @@ def _clean_accent_span(text):
         if i >= 0:
             return (i, i + len(w), w)
     core = text.rstrip("。！？!?")
+    if text != core and len(core) <= 5:
+        # 「ムダ。」のような短い文末述語は句点まで全体をアクセントにする
+        return (0, len(text), text)
     for part in ("は", "が", "を", "に", "で"):
         i = core.rfind(part)
         if 0 < i < len(core) - 1 and len(core) - i - 1 <= 4:
@@ -6747,9 +6759,9 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
         draw = ImageDraw.Draw(img, "RGBA")
         phrase = str(data.get("thumb_minimal") or top_text
                      or "努力はムダ。")
-        desk_col = (51, 65, 85) if dark else (203, 213, 225)
-        draw.line([830, 640, 1200, 640], fill=desk_col, width=6)
-        _thumb_stick(draw, 980, 720, 500, "tired", 0.8, "dara",
+        # 机ラインは腰を横切る謎の水平線に見えるため描かない。
+        # Zzz上端・足元下端・右下セーフゾーンを避けて内側に収める。
+        _thumb_stick(draw, 940, 696, 452, "tired", 0.8, "dara",
                      dark_bg=dark, clean=True)
         if "\n" not in phrase and len(phrase) >= 5:
             # 助詞の後で2行に組み、文字を巨大化する（単語は割らない）
@@ -6779,23 +6791,25 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
         axis = (203, 213, 225)
         if bar_mode:
             # 棒2本のみ: 従来（淡グレー）vs 改善（アクセント青）
-            base_y = 612
-            draw.line([180, base_y, 1140, base_y], fill=axis, width=4)
-            draw.rectangle([330, 470, 560, base_y], fill=(203, 213, 225))
-            draw.rectangle([760, 268, 990, base_y], fill=CLEAN_BLUE)
+            base_y = 596
+            draw.line([180, base_y, 1020, base_y], fill=axis, width=4)
+            draw.rectangle([330, 454, 560, base_y], fill=(203, 213, 225))
+            draw.rectangle([760, 252, 990, base_y], fill=CLEAN_BLUE)
             f_lab = get_font(40, "sansblack")
             for cx, label in ((445, "従来"), (875, "改善後")):
                 lw = draw.textlength(label, font=f_lab)
                 draw.text((cx - lw / 2, base_y + 18), label,
                           font=f_lab, fill=CLEAN_GRAY)
             # 差の場所にシンプルな矢印1本だけ
-            draw.line([575, 452, 745, 292], fill=CLEAN_BLUE, width=14)
-            draw.polygon([(745, 292), (700, 300), (728, 340)],
+            draw.line([575, 436, 745, 276], fill=CLEAN_BLUE, width=14)
+            draw.polygon([(745, 276), (700, 284), (728, 324)],
                          fill=CLEAN_BLUE)
         else:
-            draw.line([170, 270, 170, 600], fill=axis, width=4)
-            draw.line([170, 600, 1140, 600], fill=axis, width=4)
-            pts = [(240, 360), (480, 382), (720, 404), (970, 572)]
+            # 強調丸が横軸に接触しないよう全体を上・左へ寄せ、
+            # 右下セーフゾーン（x>1050, y>612）にも入れない
+            draw.line([170, 252, 170, 584], fill=axis, width=4)
+            draw.line([170, 584, 1010, 584], fill=axis, width=4)
+            pts = [(230, 336), (460, 358), (690, 380), (930, 528)]
             draw.line(pts, fill=CLEAN_RED, width=28, joint="curve")
             for px, py in pts:
                 draw.ellipse([px - 20, py - 20, px + 20, py + 20],
@@ -6803,13 +6817,13 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
                              outline=CLEAN_BG, width=6)
             # 急落点を赤い強調丸1つで示す
             px, py = pts[-1]
-            draw.ellipse([px - 52, py - 52, px + 52, py + 52],
+            draw.ellipse([px - 46, py - 46, px + 46, py + 46],
                          outline=CLEAN_RED, width=8)
             f_axis = get_font(38, "sansblack")
             for i, (px, _py) in enumerate(pts):
                 label = f"{i + 1}日目"
                 lw = draw.textlength(label, font=f_axis)
-                draw.text((px - lw / 2, 622), label, font=f_axis,
+                draw.text((px - lw / 2, 600), label, font=f_axis,
                           fill=CLEAN_GRAY)
 
     elif pattern == "clean_silhouette":
@@ -6836,10 +6850,11 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
         draw.ellipse([730, 318, 790, 378],
                      outline=CLEAN_RED + (120,), width=5)
         # 淡く光るスマホ
-        draw.rounded_rectangle([676, 492, 844, 720], radius=24,
+        # スマホ上枠と目元の空間を確保するため14px下げる
+        draw.rounded_rectangle([676, 506, 844, 734], radius=24,
                                fill=(226, 232, 240),
                                outline=(15, 23, 42), width=10)
-        draw.line([726, 686, 794, 686], fill=(15, 23, 42), width=8)
+        draw.line([726, 700, 794, 700], fill=(15, 23, 42), width=8)
 
     elif pattern == "clean_giant_number":
         # 4: 巨大数字×短文のみ。フチ・集中線・リボンなし。
@@ -6872,18 +6887,22 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
             draw.text((cx + 20, y + bb[3] - ubb[3]), unit_part,
                       font=f_unit, fill=CLEAN_RED)
         # 反対側: 水平の短文2行＋棒人間1人だけ
-        _clean_text(draw, (760, 120, 1216, 270), top_text,
-                    color=CLEAN_INK, accent=CLEAN_RED,
+        # アクセントは巨大数字と結論（300日等）に絞る。上段は黒単色。
+        # テキスト群を上げてキャラ頭頂との余白を確保する。
+        _clean_text(draw, (760, 84, 1216, 224), top_text,
+                    color=CLEAN_INK, accent=CLEAN_INK,
                     max_size=104, align="left", weight="sansblack")
-        _clean_text(draw, (760, 270, 1216, 420), bot_text,
+        _clean_text(draw, (760, 224, 1216, 364), bot_text,
                     color=CLEAN_INK, accent=CLEAN_RED,
                     max_size=104, align="left", weight="sansblack")
         _positive = any(w in (top_text + bot_text
                               + str(data.get("title") or ""))
                         for w in ("達成", "完了", "成功", "倍", "伸び",
                                   "続く", "習慣", "別人", "300日"))
-        _thumb_stick(draw, 990, 720, 300,
-                     "point" if _positive else "surprise", 0.3,
+        # ポジティブ文脈は驚き「！」の表情。右下セーフゾーン回避で
+        # 中心を左へ寄せ、足元も下端から上げる。
+        _thumb_stick(draw, 960, 700, 280,
+                     "surprise", 0.3,
                      "dara", dark_bg=False, flip=-1, clean=True)
 
     elif pattern == "clean_split":
@@ -6897,19 +6916,20 @@ def _render_thumbnail_inner(data, out_path, workdir, pattern, history):
         # 「A：」「B：」接頭はクイズ用なので対比では外す
         left_word = re.sub(r"^[ABＡＢ][：:]\s*", "", left_word)
         right_word = re.sub(r"^[ABＡＢ][：:]\s*", "", right_word)
-        _clean_text(draw, (56, 84, 596, 260), left_word,
-                    color=CLEAN_INK, accent=CLEAN_INK,
+        # 見出しを上げ、左キャラのZzzとぶつからない余白を作る。
+        # 左=コーラルレッド、右=ブルーの直感対比。
+        _clean_text(draw, (56, 56, 596, 232), left_word,
+                    color=CLEAN_INK, accent=CLEAN_RED,
                     max_size=128, align="center", weight="sansblack")
-        _clean_text(draw, (684, 84, 1224, 260), right_word,
+        _clean_text(draw, (684, 56, 1224, 232), right_word,
                     color=CLEAN_INK, accent=CLEAN_BLUE,
                     max_size=128, align="center", weight="sansblack")
-        _thumb_stick(draw, 320, 700, 380, "tired", 0.8, "dara",
+        _thumb_stick(draw, 320, 696, 368, "tired", 0.8, "dara",
                      dark_bg=False, clean=True)
-        _thumb_stick(draw, 960, 700, 380, "point", 0.4, "hack",
+        _thumb_stick(draw, 960, 696, 368, "point", 0.4, "hack",
                      dark_bg=False, flip=-1, clean=True)
-        # シンプルな × と ✓（アクセントは青のみ、×は基本色の淡色）
         f_mark = get_font(110, "sansblack")
-        for cx, mark, col in ((140, "×", CLEAN_GRAY),
+        for cx, mark, col in ((140, "×", CLEAN_RED),
                               (1140, "✓", CLEAN_BLUE)):
             mw = draw.textlength(mark, font=f_mark)
             draw.text((cx - mw / 2, 300), mark, font=f_mark, fill=col)
@@ -7619,11 +7639,15 @@ OUTLINE_PROMPT = """あなたはYouTube「人の心理」解説チャンネル�
   clean_split（静かな2分割対比）
   thumb_minimal には短い1フレーズ（例「努力はムダ。」「4日目で終了」
   「脳が溶ける。」）を必ず入れること（clean_statement / clean_chart /
-  clean_silhouette の主文言になる）。数字（〇倍・〇%）が主役の企画では
+  clean_silhouette の主文言になる）。【文字数上限を厳守】
+  clean_statement: 4〜8文字 / clean_chart: 5〜8文字 /
+  clean_silhouette: 3〜6文字 / clean_split: 左右各3〜6文字。
+  上限を超える文言は禁止（余白と巨大文字が崩れるため）。
+  数字（〇倍・〇%）が主役の企画では
   thumb_number にその数字（例「10倍」「88%」）を入れること。
   数字は台本データに基づく場合のみ使い、捏造しないこと。
-  【clean_split の対比】thumb_a / thumb_b に対比ワードを入れること
-  （例「10個書く」vs「3つだけ」）。左右で同じ言葉を重複させないこと。
+  【clean_split の対比】thumb_a / thumb_b に対比ワードを左右各3〜6文字で
+  入れること（例「10個書く」vs「3つだけ」）。左右で同じ言葉を重複させないこと。
 - 【抽象語の禁止】「真実」「罠」「カラクリ」「衝撃」「正体」「秘密」等の抽象語
   だけで題材や結論が分からないタイトル／サムネ文は禁止。使う場合も必ず
   具体的な題材と結果を併記すること。
@@ -7737,9 +7761,9 @@ unified（統一パレット固定）
 "thumb_bottom": "サムネ文言2：3〜6文字のパワーワード（合計10〜14文字）",
 "thumb_number": "数字が主役なら例「10倍」「88%」、なければ空文字",
 "thumb_pattern_hint": "clean_statement / clean_chart / clean_silhouette / clean_giant_number / clean_split のいずれか",
-"thumb_minimal": "洗練・引き算サムネの主文言になる短い1フレーズ（例「努力はムダ。」）を必ず入れる",
-"thumb_a": "clean_split の左の対比ワード（例「10個書く」）、他は空文字",
-"thumb_b": "clean_split の右の対比ワード（例「3つだけ」）、他は空文字",
+"thumb_minimal": "主文言の短い1フレーズ。文字数上限厳守: clean_statement 4〜8文字/clean_chart 5〜8文字/clean_silhouette 3〜6文字（例「努力はムダ。」）",
+"thumb_a": "clean_split の左の対比ワード3〜6文字（例「10個書く」）、他は空文字",
+"thumb_b": "clean_split の右の対比ワード3〜6文字（例「3つだけ」）、他は空文字",
 "motif": "cake",
 "design": "unified",
 "description": "概要欄の文章（300文字程度）",
