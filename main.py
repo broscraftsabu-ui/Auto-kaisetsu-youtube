@@ -86,6 +86,12 @@ SECTION_CHAR_TARGETS = {0: 130, 1: 440, 2: 440, 3: 440,
 # 公開設定は public 固定（2026-12-11 ユーザー指示）。
 # workflow 側の VIDEO_PRIVACY=private よりこちらを優先する。
 VIDEO_PRIVACY = "public"
+# 一回限りの予約投稿（2026-12-12 ユーザー指示）: publish_request.json が
+# あり対象stock_idが一致する実行だけ private＋publishAt でアップロードし、
+# 指定時刻に自動公開する。通常実行は public のまま。
+UPLOAD_PRIVACY = VIDEO_PRIVACY
+UPLOAD_PUBLISH_AT = None
+PUBLISH_REQUEST_ID = None
 # 音声は Gemini TTS 2話者の掛け合い（2026-12-11 ユーザー指示で全面刷新、
 # 同日16:38訂正で 生徒（ダラけ君）=Puck、先生（ハック博士）=Algieba に確定）。
 # ハック博士（先生・解説）= Algieba（落ち着いて優しく、約1.05倍ペース）、
@@ -9127,8 +9133,11 @@ def upload_video(video_path, thumb_path, data):
     youtube = build_youtube()
 
     def _do_upload(with_synthetic_flag):
-        status_obj = {"privacyStatus": VIDEO_PRIVACY,
+        status_obj = {"privacyStatus": UPLOAD_PRIVACY,
                       "selfDeclaredMadeForKids": False}
+        if UPLOAD_PUBLISH_AT:
+            # 予約投稿: private のまま指定時刻（ISO8601）に自動公開
+            status_obj["publishAt"] = UPLOAD_PUBLISH_AT
         if with_synthetic_flag:
             # AI合成メディアであることの自動開示
             status_obj["containsSyntheticMedia"] = True
@@ -9171,6 +9180,13 @@ def upload_video(video_path, thumb_path, data):
             log("containsSyntheticMedia が受理されなかったため、"
                 "フラグなしで再試行します")
             response = _do_upload(False)
+        elif UPLOAD_PUBLISH_AT and "publishAt" in str(e):
+            # 予約投稿が受理されない場合は private のまま上げ、
+            # 明朝の手動公開切替に回す（公開時刻前に出さない）
+            log("publishAt が受理されなかったため、private のまま"
+                "アップロードします（明朝に手動で公開切替が必要）")
+            globals()["UPLOAD_PUBLISH_AT"] = None
+            response = _do_upload(True)
         else:
             raise
     video_id = response.get("id")
@@ -9614,6 +9630,25 @@ def main():
         return
 
     stock_entry, auto_approved = select_stock_entry(stock)
+    # 一回限り予約投稿フラグ: 対象stock_idが一致し未処理のときだけ
+    # private＋publishAt にする（通常実行は public のまま）
+    global UPLOAD_PRIVACY, UPLOAD_PUBLISH_AT, PUBLISH_REQUEST_ID
+    if stock_entry is not None and os.path.exists("publish_request.json"):
+        try:
+            with open("publish_request.json", encoding="utf-8") as _f:
+                _preq = json.load(_f)
+            if (_preq.get("stock_id") == stock_entry.get("id")
+                    and _preq.get("id")
+                    and _preq["id"] != history.get("publish_request_done")
+                    and _preq.get("publish_at")):
+                UPLOAD_PRIVACY = "private"
+                UPLOAD_PUBLISH_AT = _preq["publish_at"]
+                PUBLISH_REQUEST_ID = _preq["id"]
+                log(f"予約投稿モード: private でアップロードし "
+                    f"{UPLOAD_PUBLISH_AT} に自動公開します"
+                    f"（対象 {stock_entry.get('id')}）")
+        except Exception as e:  # noqa: BLE001
+            log(f"publish_request.json の読み込みをスキップ: {str(e)[:120]}")
     if stock_entry is not None:
         if auto_approved:
             # 自動承認を先に永続化（制作失敗時も次回同じ台本で再試行）
@@ -9907,14 +9942,19 @@ def main():
                 + OAUTH_REAUTH_INSTRUCTIONS) from e
         raise
     url = f"https://www.youtube.com/watch?v={video_id}"
-    log(f"動画URL: {url} （プライバシー: {VIDEO_PRIVACY}）")
+    log(f"動画URL: {url} （プライバシー: {UPLOAD_PRIVACY}"
+        + (f" / 公開予定: {UPLOAD_PUBLISH_AT}" if UPLOAD_PUBLISH_AT else "")
+        + "）")
+    if PUBLISH_REQUEST_ID:
+        history["publish_request_done"] = PUBLISH_REQUEST_ID
 
     history.setdefault("videos", []).append({
         "date": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
         "theme": theme,
         "title": data.get("title", ""),
         "video_id": video_id,
-        "privacy": VIDEO_PRIVACY,
+        "privacy": UPLOAD_PRIVACY,
+        "publish_at": UPLOAD_PUBLISH_AT,
         "angle_type": angle,
         "sub_topic": sub_topic,
         "intro_type": data.get("intro_type", ""),
