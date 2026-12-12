@@ -6759,8 +6759,8 @@ def _thumb_stripes(draw, y0, y1, col_a=(17, 24, 39), col_b=(250, 204, 21)):
 # - ぼかしドロップシャドウと大角丸を廃止し、シャープなエッジ
 #   （角丸2〜4px）＋繊細な1pxボーダー＋フラットな面で組む。
 # - 脳は落書き丸ではなく、脳溝をベジェ曲線で描いたシルエット。
-# - 見出しは英字マイクロラベル＋細罫線のエディトリアル組み。
-#   助詞は小さく細く、数字と核心キーワードを大きく。
+# - 見出しは極太ゴシック＋数字Anton。英字マイクロラベルは出さない。
+# - 線はスマホ視認性のため2倍の太さ。答え・オチは見せず「？」を残す。
 # - パレット: ライト #F4F3EF＋#0F172A＋深紅#DC2626/ロイヤル
 #   ブルー#1D4ED8、ダーク #070B12＋クリムゾン#F43F5E。
 #
@@ -6835,6 +6835,8 @@ class _SC:
         return (x * self.s, y * self.s)
 
     def line(self, pts, fill, width=4, joint="curve"):
+        # スマホ視認性最優先: 図解・棒人間の線はすべて2倍の太さ
+        width = width * 2
         self.draw.line([self.p(x, y) for x, y in pts], fill=fill,
                        width=max(1, int(width * self.s)), joint=joint)
         r = width * self.s / 2
@@ -6866,7 +6868,7 @@ class _SC:
         self.draw.ellipse([box[0] * self.s, box[1] * self.s,
                            box[2] * self.s, box[3] * self.s],
                           fill=fill, outline=outline,
-                          width=max(1, int(width * self.s)))
+                          width=max(1, int(width * 2 * self.s)))
 
     def circle(self, cx, cy, r, fill=None, outline=None, width=3):
         self.ellipse([cx - r, cy - r, cx + r, cy + r], fill=fill,
@@ -6876,19 +6878,19 @@ class _SC:
         self.draw.rectangle([box[0] * self.s, box[1] * self.s,
                              box[2] * self.s, box[3] * self.s],
                             fill=fill, outline=outline,
-                            width=max(1, int(width * self.s)))
+                            width=max(1, int(width * 2 * self.s)))
 
     def rrect(self, box, radius, fill=None, outline=None, width=3):
         self.draw.rounded_rectangle(
             [box[0] * self.s, box[1] * self.s,
              box[2] * self.s, box[3] * self.s],
             radius=radius * self.s, fill=fill, outline=outline,
-            width=max(1, int(width * self.s)))
+            width=max(1, int(width * 2 * self.s)))
 
     def polygon(self, pts, fill=None, outline=None, width=3):
         self.draw.polygon([self.p(x, y) for x, y in pts], fill=fill,
                           outline=outline,
-                          width=max(1, int(width * self.s)))
+                          width=max(1, int(width * 2 * self.s)))
 
     def glow(self, cx, cy, r, color, alpha=60):
         """上品な発光グロー（ぼかし影ではなく光源として使う）。"""
@@ -6991,8 +6993,8 @@ def _story_token_style(kind, size):
     if kind == "num":
         return size * 1.22, "anton"
     if kind == "part":
-        return size * 0.60, "bold"
-    return size, "serifblack"
+        return size * 0.72, "sansblack"
+    return size, "sansblack"
 
 
 def _story_line_w(sc, tokens, size):
@@ -7002,7 +7004,7 @@ def _story_line_w(sc, tokens, size):
         for ch in tok:
             cw, cs = weight, ts
             if weight == "anton" and not ch.isascii():
-                cw, cs = "serifblack", size * 1.02
+                cw, cs = "sansblack", size * 1.02
             total += sc.text_w(ch, cs, cw)
         total += size * 0.03
     return total - size * 0.03
@@ -7010,22 +7012,18 @@ def _story_line_w(sc, tokens, size):
 
 def _story_headline(sc, box, label, text, color, accent, max_size=72,
                     align="left"):
-    """エディトリアル見出し: 英字マイクロラベル＋細罫線＋劇的コントラスト。
+    """見出し: 極太ゴシック＋数字(Anton)の劇的コントラスト。
 
-    助詞は小さく細く、数字(Anton)と核心キーワード(極太明朝)を大きく。
-    キーワード1語だけアクセント色。水平・フチなし。
+    英字マイクロラベルは出さない。キーワード1語だけアクセント色。
+    水平・フチなし。
     """
     raw = str(text or "").strip().replace("【", "").replace("】", "") \
         .replace("**", "")
     if not raw:
         return
     x0, y0, x1, y1 = box
-    label_col = (148, 163, 184) if sc.dark else (120, 130, 145)
-    if label:
-        sc.line([(x0, y0 + 10), (x0 + 44, y0 + 10)], accent, 3.5)
-        sc.text(x0 + 58, y0, label, 19, label_col, weight="anton",
-                tracking=0.30)
-    head_y = y0 + (40 if label else 0)
+    # 英字マイクロラベルは廃止（スマホ視認性優先）。label引数は互換用。
+    head_y = y0
     span = _clean_accent_span(raw)
     tokens = _story_tokens(raw)
     # %・倍の数字があればそちらを核心キーワードとして優先する
@@ -7085,7 +7083,7 @@ def _story_headline(sc, box, label, text, color, accent, max_size=72,
                 cw = weight
                 cs = ts
                 if weight == "anton" and not ch.isascii():
-                    cw, cs = "serifblack", size * 1.02
+                    cw, cs = "sansblack", size * 1.02
                 font = get_font(int(cs * sc.s), cw)
                 sc.draw.text(sc.p(cx, baseline), ch, font=font,
                              fill=col, anchor="ls")
@@ -7132,6 +7130,12 @@ _STORY_POSES = {
             "er": (0.28, -0.38), "hr": (0.40, -0.22),
             "kl": (0.32, -0.17), "fl": (0.38, 0.0),
             "kr": (-0.26, -0.07), "fr": (-0.42, 0.0)},
+    "kneel": {"head": (0.16, -0.56), "neck": (0.07, -0.42),
+              "hip": (0, -0.20),
+              "el": (-0.32, -0.36), "hl": (-0.02, -0.62),
+              "er": (0.40, -0.36), "hr": (0.32, -0.62),
+              "kl": (-0.09, -0.02), "fl": (-0.36, 0),
+              "kr": (0.11, -0.02), "fr": (-0.14, 0)},
     "crouch": {"head": (0.05, -0.52), "neck": (0.02, -0.40),
                "hip": (0, -0.20),
                "el": (-0.30, -0.42), "hl": (-0.10, -0.60),
@@ -7147,29 +7151,39 @@ _STORY_POSES = {
 
 
 def _story_stick(sc, cx, ground, h, pose="stand", color=(30, 41, 59),
-                 flip=1, width_ratio=0.046):
-    """目も口もない単色シルエット。関節ポーズだけで感情を表現する。"""
+                 flip=1, width_ratio=0.046, outline=None):
+    """目も口もない単色シルエット。関節ポーズだけで感情を表現する。
+
+    outline を渡すと先に太いアウトライン色で描き、背景の線から
+    浮き立たせる（急落グラフの滑落キャラ用、白フチ）。
+    """
     P = _STORY_POSES.get(pose, _STORY_POSES["stand"])
 
     def pt(name):
         x, y = P[name]
         return (cx + x * h * flip, ground + y * h)
 
+    def draw_body(col, lw, head_extra=0.0):
+        for hip_k, knee_k, foot_k in (("hip", "kl", "fl"),
+                                      ("hip", "kr", "fr")):
+            sc.curve([pt(hip_k), pt(knee_k), pt(foot_k)], col, lw)
+        sc.curve([pt("neck"),
+                  ((pt("neck")[0] + pt("hip")[0]) / 2
+                   + (pt("head")[0] - pt("neck")[0]) * 0.4,
+                   (pt("neck")[1] + pt("hip")[1]) / 2),
+                  pt("hip")], col, lw * 1.08)
+        for elbow_k, hand_k in (("el", "hl"), ("er", "hr")):
+            shoulder = (pt("neck")[0], pt("neck")[1] + h * 0.03)
+            sc.curve([shoulder, pt(elbow_k), pt(hand_k)], col, lw)
+        hx, hy = pt("head")
+        sc.circle(hx, hy, h * 0.105 + head_extra, fill=col)
+
     lw = max(3.5, h * width_ratio)
-    for hip_k, knee_k, foot_k in (("hip", "kl", "fl"), ("hip", "kr", "fr")):
-        sc.curve([pt(hip_k), pt(knee_k), pt(foot_k)], color, lw)
-    sc.curve([pt("neck"),
-              ((pt("neck")[0] + pt("hip")[0]) / 2
-               + (pt("head")[0] - pt("neck")[0]) * 0.4,
-               (pt("neck")[1] + pt("hip")[1]) / 2),
-              pt("hip")], color, lw * 1.08)
-    for elbow_k, hand_k in (("el", "hl"), ("er", "hr")):
-        shoulder = (pt("neck")[0], pt("neck")[1] + h * 0.03)
-        sc.curve([shoulder, pt(elbow_k), pt(hand_k)], color, lw)
+    if outline is not None:
+        draw_body(outline, lw + 7, head_extra=8)
+    draw_body(color, lw)
     hx, hy = pt("head")
-    r = h * 0.105
-    sc.circle(hx, hy, r, fill=color)
-    return (hx, hy, r)
+    return (hx, hy, h * 0.105)
 
 
 def _story_sunken(sc, cx, ground, h, color=(148, 163, 184), flip=1):
@@ -7275,7 +7289,7 @@ def _render_story_thumbnail(data, pattern):
                         "EXPERIMENT 01 // HABIT DROPOFF",
                         headline, ink, red, max_size=85)
         x0, x1, y_top, y_base = 210, 900, 286, 592
-        vals = [100, 92, 76, 12]
+        vals = [100, 85, 60, 12]  # 数値と正確に一致させる
         xs = [290 + i * 186 for i in range(4)]
 
         def vy(v):
@@ -7314,9 +7328,10 @@ def _render_story_thumbnail(data, pattern):
                       width=6)
         for i, px in enumerate(xs):
             sc.text(px, y_base + 18, f"{i + 1}日目", 36, gray,
-                    weight="serifblack", align="center")
+                    weight="sansblack", align="center")
         # 崖を滑り落ちるシルエット1体＋谷底に沈む静かなシルエット
-        _story_stick(sc, 756, 508, 164, "slide", color=ink)
+        _story_stick(sc, 712, 500, 208, "slide", color=ink,
+                     outline=(255, 255, 255))
         _story_sunken(sc, 850, 604, 116, color=(150, 160, 176))
         # -88% はタグではなく引き出し線＋ダイレクトな巨大数字
         pin = token if (token and "%" in token) else "-88%"
@@ -7339,9 +7354,9 @@ def _render_story_thumbnail(data, pattern):
         # 左: 極小の3日バー＋座り込むシルエット
         sc.rrect([206, ground - 18, 326, ground], 3, fill=faint,
                  outline=(160, 168, 182), width=1.6)
-        sc.text(266, ground - 86, "3日", 52, gray, weight="serifblack",
+        sc.text(266, ground - 86, "3日", 52, gray, weight="sansblack",
                 align="center")
-        _story_stick(sc, 440, ground, 158, "sit", color=(120, 132, 150))
+        _story_stick(sc, 440, ground, 190, "kneel", color=(100, 116, 139))
         # 右: シャープな建築的グラフ柱（濃いロイヤルブルーのグラデーション
         # ＋上端のみ明るく＋内部の水平目盛り）
         tx0, tx1, ty = 808, 1040, 262
@@ -7368,25 +7383,15 @@ def _render_story_thumbnail(data, pattern):
             sc.line([(tx0 + 16, yy), (tx1 - 16, yy)],
                     (255, 255, 255, 64), 2.5)
             yy += 58
-        sc.text((tx0 + tx1) / 2, ty + 100, "300日", 65,
-                (255, 255, 255), weight="serifblack", align="center")
+        # 答えの数字は見せず「？？？」で余白を残す（ネタバレ防止）
+        sc.text((tx0 + tx1) / 2, ty + 92, "？？？", 84,
+                (255, 255, 255), weight="sansblack", align="center")
         _story_stick(sc, (tx0 + tx1) / 2, ty, 112, "stand", color=ink)
         # 対比矢印は文字を貫通しない放物線（文字の下を通す）
         arc = [(524, ground - 92), (640, 452), (736, 382), (800, 330)]
         sc.curve(arc, blue, 7)
         sc.arrow(756, 356, 804, 326, blue, width=7, head=30)
-        mult = token if (token and "倍" in token) else "100倍"
-        mm = _THUMB_NUMBER_RE.search(mult)
-        if mm:
-            num_w = sc.text_w(mm.group(1), 96, "anton")
-            unit_w = sc.text_w(mm.group(2), 68, "serifblack")
-            mx = 548 - (num_w + unit_w) / 2
-            sc.text(mx, 286, mm.group(1), 96, blue, weight="anton")
-            sc.text(mx + num_w + 8, 310, mm.group(2), 68, blue,
-                    weight="serifblack")
-        else:
-            sc.text(548, 286, mult, 92, blue, weight="serifblack",
-                    align="center")
+        # 倍率（答え）も表示しない。矢印と縮尺差だけで引く。
         return sc.finish()
 
     if pattern == "story_weight_crush":
@@ -7407,10 +7412,10 @@ def _render_story_thumbnail(data, pattern):
         ground = 660
         # 左: 頭を抱えてうずくまるシルエットの上に、傾いたプレートの山
         _story_stick(sc, 322, ground + 8, 212, "crouch", color=ink)
-        bw, bh = 308, 32
-        stack_base = 540
-        for i in range(10):
-            top = stack_base - (i + 1) * (bh + 2)
+        bw, bh = 308, 30
+        stack_base = 556
+        for i in range(10):  # TODOブロックは正確に10個
+            top = stack_base - (i + 1) * (bh + 4)
             off = (-16, 12, -8, 18, -20, 8, -12, 16, -6, 10)[i]
             ang = (-0.012, 0.010, -0.008, 0.014, -0.016,
                    0.008, -0.010, 0.012, -0.006, 0.020)[i]
@@ -7419,8 +7424,8 @@ def _render_story_thumbnail(data, pattern):
             _story_plate(sc, [322 + off - bw / 2, top,
                               322 + off + bw / 2, top + bh],
                          face, edge,
-                         label="TODO" if i in (2, 5, 8) else None,
-                         label_col=(178, 150, 150), angle=ang)
+                         label="TODO",
+                         label_col=(165, 130, 130), angle=ang)
         # 右: 整然とした白プレート3枚（全てに番号ライン）の上に立つ
         for i in range(3):
             top = ground - (i + 1) * 72
@@ -7433,6 +7438,11 @@ def _render_story_thumbnail(data, pattern):
             sc.line([(812, top + 42), (930, top + 42)],
                     (226, 230, 236), 4)
         _story_stick(sc, 878, ground - 3 * 72, 226, "point", color=ink)
+        # 好奇心フック（答えは見せない）
+        sc.text(1112, 206, "なぜ人生が", 40, blue,
+                weight="sansblack", align="center")
+        sc.text(1112, 256, "変わるのか？", 40, blue,
+                weight="sansblack", align="center")
         return sc.finish()
 
     if pattern == "story_crowd_pyramid":
@@ -7448,7 +7458,7 @@ def _render_story_thumbnail(data, pattern):
             if m:
                 top_n = max(1, min(50, round(float(m.group(1)))))
         cols, rows = 10, 10
-        gx0, gy0, dx, dy = 168, 252, 72, 40
+        gx0, gy0, dx, dy = 148, 248, 78, 42
         # 上位の背後に上品な青い発光グロー（囲み枠は使わない）
         sc.glow(gx0 + dx * (min(top_n, cols) - 1) / 2, gy0 + 8,
                 200, blue, alpha=58)
@@ -7461,16 +7471,12 @@ def _render_story_thumbnail(data, pattern):
                     _story_stick(sc, cx, ground, 60, "stand", color=blue,
                                  width_ratio=0.085)
                 else:
-                    _story_stick(sc, cx, ground, 48, "tired",
-                                 color=(196, 202, 212), width_ratio=0.085)
-        # 引き出し線＋注釈（右下セーフゾーンを避けた上部配置）
+                    _story_stick(sc, cx, ground, 52, "tired",
+                                 color=(168, 178, 194), width_ratio=0.10)
+        # 答え（上位%・人数）は見せず、小さな「？」だけ添える
         last_top_x = gx0 + (min(top_n, cols) - 1) * dx
-        sc.line([(last_top_x + 18, gy0 - 28), (918, 252)], blue, 3)
-        sc.circle(last_top_x + 16, gy0 - 28, 6, fill=blue)
-        sc.text(928, 218, f"上位{top_n}%", 68, blue,
-                weight="serifblack")
-        sc.text(930, 322, f"100人中{top_n}人", 38, gray,
-                weight="serifblack")
+        sc.text(last_top_x + 62, gy0 - 34, "？", 72, blue,
+                weight="sansblack", align="center")
         return sc.finish()
 
     # 5: story_energy_drain（脳内メカニズム・システム図解）
@@ -7488,13 +7494,15 @@ def _render_story_thumbnail(data, pattern):
                  stroke=(190, 200, 216), fill=(16, 26, 44),
                  gyri=(110, 126, 150))
     # 脳バッテリー残量3%（計測UIとして下部にクリーン配置）
-    bx0, by0, bx1, by1 = hx - 118, hy + 80, hx + 62, hy + 120
-    sc.rrect([bx0, by0, bx1, by1], 4, outline=(148, 163, 184), width=3)
-    sc.rrect([bx1 + 5, by0 + 10, bx1 + 19, by1 - 10], 3,
-             fill=(148, 163, 184))
-    sc.rrect([bx0 + 5, by0 + 5, bx0 + 5 + (bx1 - bx0 - 10) * 0.05,
-              by1 - 5], 3, fill=_ST_DARK_RED)
-    sc.text(bx1 + 36, by0 - 6, "3%", 54, _ST_DARK_RED, weight="anton")
+    bx0, by0, bx1, by1 = hx - 92, hy + 66, hx + 48, hy + 104
+    sc.rrect([bx0, by0, bx1, by1], 4, outline=(190, 200, 216), width=3)
+    sc.rrect([bx1 + 5, by0 + 9, bx1 + 19, by1 - 9], 3,
+             fill=(190, 200, 216))
+    sc.rect([bx0 + 5, by0 + 5, bx0 + 5 + (bx1 - bx0 - 10) * 0.05,
+             by1 - 5], fill=_ST_DARK_RED)
+    # 「3%」は枠の真下中央に置き、輪郭線と重ねない
+    sc.text(hx - 22, by1 + 10, "3%", 50, _ST_DARK_RED, weight="anton",
+            align="center")
     # スマホ: 光沢枠＋通知カード＋通知グラフ
     px0, py0, px1, py1 = 892, 208, 1072, 604
     sc.glow((px0 + px1) / 2, (py0 + py1) / 2, 230, (59, 110, 246),
@@ -7521,12 +7529,13 @@ def _render_story_thumbnail(data, pattern):
             (71, 85, 105), 2.5)
     sc.line([(px0 + 62, py1 - 32), (px1 - 62, py1 - 32)],
             (148, 163, 184), 6)
-    # スマホから脳へ真っ直ぐ均等に流れる3本の光粒子ライン
-    for sy, ey in ((318, 368), (406, 442), (494, 512)):
-        x_start, x_end = px0 - 18, hx + hr + 30
+    # 脳からスマホへ真っ直ぐ均等に流れる3本の光粒子ライン
+    # （脳のエネルギーがスマホに吸い取られる向き）
+    for sy, ey in ((368, 318), (442, 406), (512, 494)):
+        x_start, x_end = hx + hr + 30, px0 - 18
         sc.line([(x_start, sy), (x_end, ey)],
                 (244, 63, 94, 190), 4)
-        sc.arrow(x_end + 44, ey + (ey - sy) * 0.06, x_end, ey,
+        sc.arrow(x_end - 44, ey - (ey - sy) * 0.06, x_end, ey,
                  _ST_DARK_RED, width=5, head=24)
         for t in (0.22, 0.46, 0.70):
             qx = x_start + (x_end - x_start) * t
@@ -7535,11 +7544,11 @@ def _render_story_thumbnail(data, pattern):
     drain = token if (token and "%" in token) else "-75%"
     if not drain.startswith("-"):
         drain = "-" + drain
-    # 計測値はライン・文字と重ならない上部中央に配置
-    sc.text(676, 188, drain, 84, _ST_DARK_RED, weight="anton",
+    # 計測値は矢印と重ならない脳の真上に配置
+    sc.text(hx - 34, 150, drain, 84, _ST_DARK_RED, weight="anton",
             align="center")
-    sc.text(676, 272, "消耗", 38, (190, 200, 216),
-            weight="serifblack", align="center")
+    sc.text(hx + 104, 196, "消耗", 42, (226, 232, 240),
+            weight="sansblack", align="center")
     return sc.finish()
 
 def render_thumbnail(data, out_path, workdir, pattern=None, history=None):
@@ -8471,6 +8480,11 @@ OUTLINE_PROMPT = """あなたはYouTube「人の心理」解説チャンネル�
   数字（〇倍・〇%）が図解の注釈になる企画では
   thumb_number にその数字（例「100倍」「88%」）を入れること。
   数字は台本データに基づく場合のみ使い、捏造しないこと。
+  【答えを隠す】サムネイル内で答え・オチをすべて見せないこと。
+  story_scale_tower では到達日数・倍率（例「300日」「100倍」）を
+  文言に出さず「？？？」の余白を残す。story_crowd_pyramid では
+  上位%・人数（例「上位9%」）を文言に出さず「？」だけ残す。
+  視聴者がクリックしたくなる疑問の余白を必ず作ること。
   【story_weight_crush の対比】thumb_a / thumb_b に対比ラベルを
   各3〜8文字で入れること（例「10個抱える人」vs「3つに絞る人」）。
   左右で同じ言葉を重複させないこと。
@@ -8585,7 +8599,7 @@ unified（統一パレット固定）
 "title": "動画タイトル",
 "thumb_top": "サムネ補助文言1：3〜6文字（タイトル言い換え・説教・ネタバレ禁止）",
 "thumb_bottom": "サムネ補助文言2：3〜6文字（合計10〜14文字）",
-"thumb_number": "図解の注釈数字があれば例「100倍」「88%」、なければ空文字（捏造禁止）",
+"thumb_number": "図解の注釈数字があれば例「88%」、なければ空文字（捏造禁止。tower/crowdの答え数字はサムネに表示されない）",
 "thumb_pattern_hint": "story_cliff_chart / story_scale_tower / story_weight_crush / story_crowd_pyramid / story_energy_drain のいずれか",
 "thumb_minimal": "見出しの知的好奇心ギャップ文8〜13文字程度・2行以内（例「なぜ4日目に88%が消えるのか？」）。説教・結果の全ネタバレ禁止",
 "thumb_a": "story_weight_crush の左ラベル3〜8文字（例「10個抱える人」）、他は空文字",
