@@ -971,14 +971,19 @@ def draw_character_marks(draw, head_cx, head_cy, r, character, ink, t=0.0,
     （塗りつぶし頭の上では白系）を受け取る。
     """
     if character == "hack":
-        # ミニマル電球: 短い茎＋小さな円（放射線なし）
-        top_y = head_cy - r
-        br = r * 0.24
-        by = top_y - r * 0.34 - br
-        draw.line([head_cx, top_y, head_cx, by + br],
-                  fill=ink, width=max(3, int(r * 0.09)))
-        draw.ellipse([head_cx - br, by - br, head_cx + br, by + br],
-                     fill=BLUE, outline=ink, width=max(2, int(r * 0.06)))
+        # 頭上の青い小ドットは「点・ホコリ」に見えるため動画では廃止
+        # （2026-12-12 ユーザー指示）。区別は眼鏡で十分。サムネは不変
+        # のため従来のミニマル電球を残す。ひらめき時は prop="bulb" の
+        # 黄色い電球が別途ハッキリ出る。
+        if not globals().get("_UNIFIED_VIDEO", True):
+            top_y = head_cy - r
+            br = r * 0.24
+            by = top_y - r * 0.34 - br
+            draw.line([head_cx, top_y, head_cx, by + br],
+                      fill=ink, width=max(3, int(r * 0.09)))
+            draw.ellipse([head_cx - br, by - br, head_cx + br, by + br],
+                         fill=BLUE, outline=ink,
+                         width=max(2, int(r * 0.06)))
         # 眼鏡（白い細枠）
         ex, ey, gr = r * 0.38, head_cy - r * 0.08, r * 0.32
         for sgn in (-1, 1):
@@ -4300,11 +4305,22 @@ def _emphasis_stamp(img, draw, scene, cx, cy, t):
 
 def _comp_split(img, draw, scene, index, t):
     """スッキリ2分割比較: 左=薄グレー（NG・ダラけ君）/
-    右=淡ブルー（正解・ハック博士）。左右固定・セーフゾーン遵守。"""
+    右=淡ブルー（正解・ハック博士）。左右固定・セーフゾーン遵守。
+
+    キャラ・文字は従来の約1.45倍に拡大し、背景左右上部に薄い
+    透かしアイコン（× / ✓）を置いて画面密度を上げる
+    （2026-12-12 ユーザー指示: 余白スカスカの解消）。
+    """
     draw.rectangle([0, 0, WIDTH // 2, HEIGHT], fill=(241, 245, 249))
     draw.rectangle([WIDTH // 2, 0, WIDTH, HEIGHT], fill=(239, 246, 255))
     draw.line([WIDTH // 2, 0, WIDTH // 2, HEIGHT],
               fill=(203, 213, 225), width=6)
+    # 透かしアイコン（見出し・ラベルより先に描き、文字の下に敷く）
+    wm_font = get_font(300, "black")
+    for glyph, gx, col in (("×", 215, (224, 231, 238)),
+                           ("✓", WIDTH - 215, (202, 219, 252))):
+        gw = text_w(draw, glyph, wm_font)
+        draw.text((gx - gw / 2, 185), glyph, font=wm_font, fill=col)
     points = (scene.get("compare_points") or [])[:2]
     sides = [
         (0, str(scene.get("a_label") or "A"), "a",
@@ -4313,15 +4329,20 @@ def _comp_split(img, draw, scene, index, t):
          scene.get("b_pose", "idea"), scene.get("b_action")),
     ]
     total_elems = 2 + 2 * len(points)
+    # 要点1件ならキャラを大きく、2件なら少し抑えてセーフゾーン内に収める
+    char_h = 350 if len(points) <= 1 else 305
+    char_ground = 655 if len(points) <= 1 else 618
+    pts_y = 672 if len(points) <= 1 else 632
+    pts_step = 150 if len(points) <= 1 else 112
     for side_i, (x_off, label, key, pose, act) in enumerate(sides):
         lab_alpha = _elem_alpha(scene, side_i, total_elems)
         lab_dy = _elem_slide(scene, side_i, total_elems, dist=14)
         if lab_alpha > 0:
             draw_text_safe(draw, label,
-                           (x_off + 100, 215 + lab_dy,
-                            x_off + WIDTH // 2 - 100, 285 + lab_dy),
+                           (x_off + 80, 208 + lab_dy,
+                            x_off + WIDTH // 2 - 80, 300 + lab_dy),
                            _fade_color((100, 116, 139) if key == "a"
-                                       else (37, 99, 235), lab_alpha), 68,
+                                       else (37, 99, 235), lab_alpha), 92,
                            min_size=HEADING_MIN_SIZE, kind="heading")
         action = act if act in ACTIONS else _POSE_TO_ACTION.get(pose, "idle")
         sface = None if action in ("celebrate", "surprise", "tired",
@@ -4335,12 +4356,13 @@ def _comp_split(img, draw, scene, index, t):
         is_speaking = (_spk == ("darake" if key == "a" else "hack"))
         if not is_speaking:
             action, sface = "nod", "normal"
-        draw_stick_anim(draw, x_off + WIDTH // 4, 600, 240, action, t,
+        draw_stick_anim(draw, x_off + WIDTH // 4, char_ground, char_h,
+                        action, t,
                         flip=1 if key == "a" else -1,
                         face=sface,
                         character="dara" if key == "a" else "hack",
                         speaking=is_speaking)
-        y = 615
+        y = pts_y
         for j, pt in enumerate(points):
             ei = 2 + j * 2 + side_i
             alpha = _elem_alpha(scene, ei, total_elems)
@@ -4350,27 +4372,27 @@ def _comp_split(img, draw, scene, index, t):
                 if lab:
                     draw_text_safe(
                         draw, lab,
-                        (x_off + 100, y + dy, x_off + WIDTH // 2 - 100,
-                         y + 46 + dy),
-                        _fade_color((100, 116, 139), alpha), 42,
+                        (x_off + 80, y + dy, x_off + WIDTH // 2 - 80,
+                         y + 58 + dy),
+                        _fade_color((100, 116, 139), alpha), 56,
                         weight="bold",
                         min_size=LABEL_MIN_SIZE, kind="label")
                 draw_text_safe(
                     draw, str(pt.get(key, "")),
-                    (x_off + 100, y + 48 + dy, x_off + WIDTH // 2 - 100,
-                     y + 118 + dy),
-                    _fade_color((30, 41, 59), alpha), 54, max_lines=1,
+                    (x_off + 80, y + 60 + dy, x_off + WIDTH // 2 - 80,
+                     y + 60 + (pts_step - 62) + dy),
+                    _fade_color((30, 41, 59), alpha), 78, max_lines=1,
                     min_size=POINT_MIN_SIZE, kind="point")
-            y += 122
+            y += pts_step
     # VSバッジ（白地＋ブルー輪郭）
-    cx, cy = WIDTH // 2, 430
-    rr = 70 * _ease_out(min(t / 0.4, 1.0))
-    if rr >= 62:
+    cx, cy = WIDTH // 2, 465
+    rr = 82 * _ease_out(min(t / 0.4, 1.0))
+    if rr >= 72:
         draw.ellipse([cx - rr, cy - rr, cx + rr, cy + rr],
-                     fill=(255, 255, 255), outline=(37, 99, 235), width=7)
+                     fill=(255, 255, 255), outline=(37, 99, 235), width=8)
         draw_text_safe(draw, "VS", (cx - rr + 10, cy - rr + 10,
                                     cx + rr - 10, cy + rr - 10),
-                       (37, 99, 235), 72,
+                       (37, 99, 235), 84,
                        min_size=HEADING_MIN_SIZE, kind="heading")
     _emphasis_stamp(img, draw, scene, WIDTH // 2, 120, t)
 
@@ -4424,6 +4446,7 @@ def _assign_block_compositions(blocks):
     pointer = VIDEO_VISUAL_SEED % len(_COMP_SEQUENCE)
     recent = []
     prev_dark = False
+    closeup_count = 0
     for block in blocks:
         rep = next((sc for sc in block
                     if str(sc.get("visual_type") or "").lower()
@@ -4445,9 +4468,27 @@ def _assign_block_compositions(blocks):
                 comp = eligible[0]
         dark = _is_dark_block(rep, comp) and not prev_dark
         prev_dark = dark
+        # クローズアップの描き分けをブロック単位で固定する
+        # （statement=結論強調 / hack=博士主役 / darake=ダラけ君主役）
+        variant = None
+        if comp == "closeup":
+            dtype = str(rep.get("diagram_type") or "").lower()
+            if dtype == "statement" or (
+                    dtype in ("text", "") and rep.get("statement")
+                    and not rep.get("points") and not rep.get("items")):
+                variant = "statement"
+            elif closeup_count % 2 == 1:
+                # 代表シーンの話者に寄ると全て同じ型になるため、
+                # クローズアップ同士で博士主役と交互に回す
+                variant = "hack"
+            else:
+                variant = "darake"
+            closeup_count += 1
         for sc in block:
             sc["_composition"] = comp
             sc["_dark_scene"] = dark
+            if variant:
+                sc["_closeup_variant"] = variant
         recent.append(comp)
     return blocks
 
@@ -4663,19 +4704,131 @@ def _panel(draw, box, fill=None, outline=None, width=6, radius=26):
     return
 
 
+def _closeup_variant(scene, index):
+    """クローズアップ構図の描き分け（2026-12-12 ユーザー指示）。
+
+    statement=結論強調（中央大文字）/ hack=博士主役（右に大きく）/
+    darake=ダラけ君主役（左に大きく）。ブロック割当
+    (_closeup_variant) を優先し、無ければシーン内容から推定する。
+    """
+    assigned = scene.get("_closeup_variant")
+    if assigned in ("statement", "hack", "darake"):
+        return assigned
+    dtype = str(scene.get("diagram_type") or "").lower()
+    if dtype == "statement" or (
+            dtype in ("text", "") and scene.get("statement")
+            and not scene.get("points") and not scene.get("items")):
+        return "statement"
+    if infer_speaker(scene, index) == "hack":
+        return "hack"
+    return "darake"
+
+
+def _faint_brain_backdrop(img, cx, cy, r, alpha=52):
+    """薄い脳アイコンを背景に敷き、新しい draw を返す。"""
+    from PIL import Image, ImageDraw
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    draw_brain_icon(ImageDraw.Draw(layer, "RGBA"), cx, cy, r)
+    a = layer.split()[3].point(lambda v: v * alpha // 255)
+    layer.putalpha(a)
+    img.alpha_composite(layer)
+    return _redraw(img)
+
+
+def _clock_backdrop(draw, cx, cy, r):
+    """薄い時計の輪郭を背景に描く（ダラけ君クローズアップ用）。"""
+    faint = _blend(SUBINK, BG_TOP, 0.72)
+    draw.ellipse([cx - r, cy - r, cx + r, cy + r], outline=faint, width=10)
+    for k in range(12):
+        ang = k * math.pi / 6
+        draw.line([cx + (r - 38) * math.cos(ang),
+                   cy + (r - 38) * math.sin(ang),
+                   cx + (r - 8) * math.cos(ang),
+                   cy + (r - 8) * math.sin(ang)], fill=faint, width=8)
+    draw.line([cx, cy, cx, cy - r * 0.63], fill=faint, width=12)
+    draw.line([cx, cy, cx + r * 0.47, cy + r * 0.27], fill=faint, width=12)
+
+
+def _calendar_backdrop(draw, x0, y0, x1, y1):
+    """薄いカレンダー格子を背景に描く（ダーク反転クローズアップ用）。"""
+    faint = _blend(SUBINK, BG_TOP, 0.62)
+    draw.rounded_rectangle([x0, y0, x1, y1], radius=28, outline=faint,
+                           width=8)
+    draw.line([x0, y0 + 74, x1, y0 + 74], fill=faint, width=8)
+    cols, rows = 7, 4
+    for c in range(1, cols):
+        gx = x0 + (x1 - x0) * c / cols
+        draw.line([gx, y0 + 74, gx, y1], fill=faint, width=5)
+    for rr in range(1, rows):
+        gy = y0 + 74 + (y1 - y0 - 74) * rr / rows
+        draw.line([x0, gy, x1, gy], fill=faint, width=5)
+    # 3日目に×印（挫折のイメージ）
+    cw = (x1 - x0) / cols
+    ch = (y1 - y0 - 74) / rows
+    mx, my = x0 + cw * 2.5, y0 + 74 + ch * 1.5
+    s = min(cw, ch) * 0.30
+    draw.line([mx - s, my - s, mx + s, my + s], fill=(239, 68, 68, 150),
+              width=12)
+    draw.line([mx - s, my + s, mx + s, my - s], fill=(239, 68, 68, 150),
+              width=12)
+
+
+def _comp_statement(img, draw, scene, index, t):
+    """結論強調カット: 中央に極太大文字＋マーカー線、両脇に小さく
+    納得・ガッツポーズのキャラ（左=ダラけ君 / 右=ハック博士）。"""
+    text = str(scene.get("statement") or scene.get("emphasis")
+               or scene.get("heading") or "")
+    alpha = _elem_alpha(scene, 0, 1)
+    if text and alpha > 0:
+        font, lines, size = fit_text(draw, text, 1320, 3, 168,
+                                     HEADING_MIN_SIZE, "black")
+        line_h = int(size * 1.34)
+        total_h = line_h * len(lines)
+        y = 500 - total_h // 2
+        for li, line in enumerate(lines):
+            w = text_w(draw, line, font)
+            x = (WIDTH - w) / 2
+            # 蛍光マーカー線（文字の下半分に太線、最終行はコーラル）
+            col = (239, 68, 68, int(150 * alpha)) \
+                if li == len(lines) - 1 else (37, 99, 235, int(110 * alpha))
+            my = y + size * 0.86
+            draw.line([x - 18, my, x + w + 18, my], fill=col,
+                      width=int(size * 0.34))
+            bbox = draw.textbbox((0, 0), line, font=font)
+            draw.text((x - bbox[0], y - bbox[1]), line, font=font,
+                      fill=_fade_color(INK, alpha))
+            _record_text_ink((x, y, x + w, y + size), size, "heading",
+                             line)
+            y += line_h
+    # 両脇下部に小さく添える（文字と重ならない位置）
+    draw_stick_anim(draw, 255, 850, 275, "idle", t, flip=1,
+                    face="happy", character="dara",
+                    speaking=(infer_speaker(scene, index) == "darake"))
+    draw_stick_anim(draw, WIDTH - 255, 850, 275, "point", t, flip=-1,
+                    face="happy", character="hack",
+                    speaking=(infer_speaker(scene, index) == "hack"))
+
+
 def _comp_variety(img, draw, scene, index, t, duration, workdir, theme,
                   comp):
     """4レイアウトのうち data_hero / crowd / closeup を描く。
 
     共通ゾーン: 見出し y44〜196 / 内容 y205〜850 /
     下部20%（y864〜）は字幕専用セーフゾーン。
-    キャラは左=ダラけ君（電球なし）/ 右=ハック博士（小さい電球）固定。
+    キャラは左=ダラけ君（電球なし）/ 右=ハック博士（眼鏡）固定。
+    群衆カットは主役の群衆・数字と重なるため左右キャラを置かない。
+    クローズアップは話者・内容で darake / hack / statement に
+    描き分け、同じ絵の繰り返しを避ける（2026-12-12）。
     """
-    pts = _layout_points(scene)
     speaker = infer_speaker(scene, index)
 
-    if comp in ("data_hero", "crowd"):
-        # データ主役: 中央〜全体8割を巨大数字・グラフ・群衆に使い、
+    if comp == "crowd":
+        # 群衆主役: 左右キャラは置かず、群衆と巨大％を全幅で見せる
+        _draw_visual_content(img, draw, scene, index, t, duration,
+                             workdir, theme, (110, 215, WIDTH - 110, 845))
+        draw = _redraw(img)
+    elif comp == "data_hero":
+        # データ主役: 中央〜全体8割を巨大数字・グラフに使い、
         # キャラは隅に小さく置く
         _draw_visual_content(img, draw, scene, index, t, duration,
                              workdir, theme, (175, 215, WIDTH - 175, 845))
@@ -4683,35 +4836,48 @@ def _comp_variety(img, draw, scene, index, t, duration, workdir, theme,
         _char_pair(draw, scene, index, t, (128, 850, 195),
                    (WIDTH - 128, 850, 195))
     elif comp == "closeup":
-        # ズーム・クローズアップ: ダラけ君を大きく、背後に薄い時計。
-        # ハック博士は右隅に小さく（左右固定は維持）
-        faint = _blend(SUBINK, BG_TOP, 0.72)
-        draw.ellipse([430 - 300, 520 - 300, 430 + 300, 520 + 300],
-                     outline=faint, width=10)
-        for k in range(12):
-            ang = k * math.pi / 6
-            draw.line([430 + 262 * math.cos(ang), 520 + 262 * math.sin(ang),
-                       430 + 292 * math.cos(ang), 520 + 292 * math.sin(ang)],
-                      fill=faint, width=8)
-        draw.line([430, 520, 430, 520 - 190], fill=faint, width=12)
-        draw.line([430, 520, 430 + 140, 520 + 80], fill=faint, width=12)
-        _char_pair(draw, scene, index, t, (430, 850, 520),
-                   (WIDTH - 215, 850, 285))
-        # 要点カード（右側・順番表示）
-        _draw_visual_content(img, draw, scene, index, t, duration,
-                             workdir, theme, (860, 400, 1560, 845))
-        draw = _redraw(img)
-        if speaker == "darake":
-            _speaker_bubble(draw, scene, index, t, (105, 200, 800, 290),
-                            430, 328)
+        variant = _closeup_variant(scene, index)
+        if variant == "statement":
+            _comp_statement(img, draw, scene, index, t)
+        elif variant == "hack":
+            # 博士主役: 右に大きくクローズアップ（背後に薄い脳）、
+            # 箇条書きは左側。時計ダラけ君は出さない
+            draw = _faint_brain_backdrop(img, WIDTH - 445, 500, 330)
+            _char_pair(draw, scene, index, t, None,
+                       (WIDTH - 445, 850, 540))
+            _draw_visual_content(img, draw, scene, index, t, duration,
+                                 workdir, theme, (140, 330, 1090, 845))
+            draw = _redraw(img)
+            if speaker == "hack":
+                _speaker_bubble(draw, scene, index, t,
+                                (WIDTH - 830, 200, WIDTH - 110, 290),
+                                WIDTH - 445, 330)
         else:
-            _speaker_bubble(draw, scene, index, t,
-                            (WIDTH - 800, 200, WIDTH - 105, 290),
-                            WIDTH - 215, 430)
+            # ダラけ君主役: 左に大きく。背景は場面で描き分ける
+            # （通常=薄い時計 / ダーク反転=カレンダー格子＋×印）
+            dark = bool(scene.get("_dark_scene"))
+            if dark:
+                _calendar_backdrop(draw, 120, 235, 760, 800)
+                _char_pair(draw, scene, index, t, (440, 850, 500),
+                           (WIDTH - 215, 850, 285))
+            else:
+                _clock_backdrop(draw, 430, 520, 300)
+                _char_pair(draw, scene, index, t, (430, 850, 520),
+                           (WIDTH - 215, 850, 285))
+            # 要点カード（右側・順番表示）
+            _draw_visual_content(img, draw, scene, index, t, duration,
+                                 workdir, theme, (860, 400, 1560, 845))
+            draw = _redraw(img)
+            if speaker == "darake":
+                _speaker_bubble(draw, scene, index, t, (105, 200, 800, 290),
+                                430, 328)
+            else:
+                _speaker_bubble(draw, scene, index, t,
+                                (WIDTH - 800, 200, WIDTH - 105, 290),
+                                WIDTH - 215, 430)
+        _emphasis_stamp(img, draw, scene, WIDTH // 2, 120, t)
     else:
         raise ValueError(f"unknown composition: {comp}")
-    if comp == "closeup":
-        _emphasis_stamp(img, draw, scene, WIDTH // 2, 120, t)
 
 
 def _redraw(img):
@@ -4760,13 +4926,15 @@ def render_chapter_card(section_no, section_title, out_path, anim_base=False):
     y = (HEIGHT - total_h) // 2 - 40
     for line in lines:
         w = text_w(draw, line, font)
-        # マーカー線
-        my = y + size * 1.06
+        # アンダーラインは文字インクの完全に下へ置く（打ち消し線化
+        # バグ修正 2026-12-12: 実測 bbox の下端から余白を取る）
+        bbox = draw.textbbox((0, 0), line, font=font)
+        my = y + bbox[3] + int(size * 0.14)
         draw.line([(WIDTH - w) / 2 - 18, my, (WIDTH + w) / 2 + 18, my],
-                  fill=(37, 99, 235, 110), width=int(size * 0.20))
+                  fill=(37, 99, 235, 160), width=int(size * 0.13))
         draw_label(draw, ((WIDTH - w) / 2, y), line, size, INK,
                    weight="black", kind="heading")
-        y += int(size * 1.3)
+        y += int(size * 1.3) + int(size * 0.22)
     draw.rectangle([WIDTH // 2 - 130, y + 26, WIDTH // 2 + 130, y + 40],
                    fill=BLUE)
     pose = SECTION_POSES[(section_no - 1) % len(SECTION_POSES)]
