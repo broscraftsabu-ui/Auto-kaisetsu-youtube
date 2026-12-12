@@ -57,7 +57,20 @@ HEADING_MIN_SIZE = 64   # 見出し
 POINT_MIN_SIZE = 48     # 要点・比較ポイント・吹き出し
 LABEL_MIN_SIZE = 40     # ラベル・図解内文字
 
-MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview"]
+# 台本生成モデルは安い順（2026-12-12 ユーザー指示）。
+# 費用内訳で台本生成（gemini-3.8-flash）が全体の約96%・1本約40円を
+# 占めたため、出力トークンの大半を占めるセクション生成・日本語校正・
+# 補足Q&A生成は lite 優先にする。構成・文字数・禁止事項はプロンプト
+# 固定＋品質チェック再生成で担保する。上位モデルはフォールバックとして
+# 後ろに残し、429/503即切替＋実行内スキップの仕組みは従来通り。
+MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash",
+          "gemini-3-flash-preview", "gemini-3.8-flash", "gemini-4-hydrogen"]
+# アウトライン（core_message・実験・NGデータ・解決策・タイトルを決める
+# 1回だけ）は質に直結し、出力もセクション生成より小さいため上位モデル
+# 優先を維持する。失敗時は安いモデルへ順にフォールバックする。
+OUTLINE_MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen",
+                  "gemini-3.5-flash", "gemini-3.5-flash-lite",
+                  "gemini-3-flash-preview"]
 SCENE_MIN, SCENE_MAX = 75, 95  # 8ブロック構成・計約85シーン（2026-12-12 8分尺化）
 # 動画尺の絶対条件: 8分15秒以上（495秒以上、上限なし。2026-12-12
 # ユーザー指示で上限を撤廃）。8分未満は禁止。
@@ -5352,8 +5365,12 @@ question_mark（？）/ exclamation（！）/ sweat（汗）
 SECTION_COUNTS = {0: 4, 1: 12, 2: 12, 3: 12, 4: 12, 5: 13, 6: 12, 7: 8}  # 8ブロック・計85シーン
 
 
-def _gemini_json(client, prompt):
-    """利用可能なモデルを順に試しながら Gemini から JSON 応答を得る。"""
+def _gemini_json(client, prompt, models=None):
+    """利用可能なモデルを順に試しながら Gemini から JSON 応答を得る。
+
+    models 未指定時は安い順の MODELS を使う。アウトライン生成だけ
+    OUTLINE_MODELS（上位優先）を渡す。
+    """
     from google.genai import types
 
     def _call(model):
@@ -5376,8 +5393,9 @@ def _gemini_json(client, prompt):
     # 429/過負荷等で一度落ちたモデルは実行内スキップし、毎回の生成で
     # 無駄な試行を繰り返さない。全モデルがスキップ対象なら、回復して
     # いる可能性に賭けて全候補を1回ずつ試す（fatal指定でリトライなし）。
-    candidates = [m for m in MODELS if m not in _GEMINI_MODEL_SKIP] \
-        or list(MODELS)
+    model_list = list(models) if models else list(MODELS)
+    candidates = [m for m in model_list if m not in _GEMINI_MODEL_SKIP] \
+        or model_list
     for model in candidates:
         try:
             # 過負荷 (503/500/UNAVAILABLE) やクォータ超過 (429) は同じ
@@ -6107,7 +6125,8 @@ def generate_script(past_themes, angle, sub_topic, avoid_topics, avoid_intros,
             edit_rules=edit_rules_text,
             sub_topic=sub_topic,
             avoid_topics="、".join(avoid_topics) if avoid_topics else "なし",
-            avoid_intros="、".join(avoid_intros) if avoid_intros else "なし"))
+            avoid_intros="、".join(avoid_intros) if avoid_intros else "なし"),
+            models=OUTLINE_MODELS)
         title_len = len(cand.get("title") or "")
         top = cand.get("thumb_top") or ""
         bottom = cand.get("thumb_bottom") or ""

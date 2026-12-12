@@ -27,8 +27,10 @@ import topic_profile
 BASE = os.path.dirname(os.path.abspath(__file__))
 QUEUE_PATH = os.path.join(BASE, "topics_queue.json")
 HISTORY_PATH = os.path.join(BASE, "history.json")
-MODELS = ["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-3.5-flash",
-          "gemini-3.5-flash-lite", "gemini-3-flash-preview"]
+# 企画生成も安い順（2026-12-12 ユーザー指示。台本生成と揃える）。
+# 上位モデルはフォールバックとして後ろに残す。
+MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash",
+          "gemini-3-flash-preview", "gemini-3.8-flash", "gemini-4-hydrogen"]
 
 # (カテゴリ名, ガイド, 生成本数)。5ジャンル×8本＋オールジャンル60本=100本。
 # オールジャンルは20本×3回ループで生成する（1回の呼び出しで質を落とさないため）。
