@@ -207,7 +207,7 @@ HEAD = THEMES[CUR_THEME]["head"]
 # （グレーのダラけ君 / 白に近いハック博士、の区別は維持）。
 DARA_INK = (71, 85, 105)
 HACK_INK = (15, 23, 42)
-DARA_INK_DARK = (148, 163, 184)
+DARA_INK_DARK = (203, 213, 225)  # #CBD5E1 ダーク背景で沈まない明るさ
 HACK_INK_DARK = (248, 250, 252)
 
 
@@ -335,6 +335,18 @@ _FONT_URLS = {
     # 数値用極太欧文 Montserrat ExtraBold（可変フォントを800で固定）。
     # 既存フォントと同じく実行時ダウンロードなのでActionsでも使える。
     "num": "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf",
+    # 大見出し・結論強調用 Zen Kaku Gothic New Black（OFL）。
+    # リポジトリ同梱は日本語フォントが数MB級でコネクタのアップロード
+    # 制約に当たるため、既存方式と同じ実行時取得にする（Actionsでも取得可）。
+    "heading": "https://raw.githubusercontent.com/google/fonts/main/ofl/zenkakugothicnew/ZenKakuGothicNew-Black.ttf",
+    # 吹き出し・字幕用 Zen Maru Gothic Bold（OFL、丸みで親しみやすく）。
+    "round": "https://raw.githubusercontent.com/google/fonts/main/ofl/zenmarugothic/ZenMaruGothic-Bold.ttf",
+}
+# フォント取得失敗時の代替順（本番で崩れないためのフォールバック）
+_FONT_FALLBACKS = {
+    "heading": ("heading", "black", "xbold", "bold"),
+    "round": ("round", "xbold", "bold"),
+    "num": ("num", "black", "xbold", "bold"),
 }
 _FONT_FILES = {}
 _FALLBACK_FONT = None
@@ -392,7 +404,12 @@ def setup_fonts(workdir):
 
 def get_font(size, weight="bold"):
     from PIL import ImageFont
-    path = _FONT_FILES.get(weight) or _FONT_FILES.get("bold") or _FALLBACK_FONT
+    path = None
+    for cand in _FONT_FALLBACKS.get(weight, (weight, "bold")):
+        path = _FONT_FILES.get(cand)
+        if path:
+            break
+    path = path or _FALLBACK_FONT
     if path is None:
         return ImageFont.load_default()
     font = ImageFont.truetype(path, size)
@@ -407,6 +424,47 @@ def get_font(size, weight="bold"):
 # ---------------------------------------------------------------- テキスト計測
 def text_w(draw, text, font):
     return draw.textlength(text, font=font)
+
+
+# 大見出しは字間をわずかに詰めて力強く組む（トラッキング -4%）
+_HEADING_TRACKING = -0.04
+
+
+def tracked_text_w(draw, text, font, size):
+    if len(text) <= 1:
+        return text_w(draw, text, font)
+    return text_w(draw, text, font) + _HEADING_TRACKING * size * (len(text) - 1)
+
+
+def draw_tracked_text(draw, xy, text, font, size, fill, stroke=0,
+                      stroke_fill=None):
+    """字間を詰めて1文字ずつ描く（見出し用）。描画幅を返す。"""
+    x, y = xy
+    adv_total = 0.0
+    for ch in text:
+        draw.text((x + adv_total, y), ch, font=font, fill=fill,
+                  stroke_width=stroke, stroke_fill=stroke_fill)
+        adv_total += draw.textlength(ch, font=font) + _HEADING_TRACKING * size
+    return adv_total - _HEADING_TRACKING * size if text else 0.0
+
+
+def marker_color(kind="blue", alpha=1.0):
+    """蛍光マーカー色。白背景はパステル、ダーク背景は濃色半透明。"""
+    dark = CUR_THEME == "dark_navy"
+    if dark:
+        base = {"blue": (37, 99, 235), "coral": (239, 68, 68),
+                "yellow": (250, 204, 21)}[kind]
+        return base + (int(150 * alpha),)
+    base = {"blue": (147, 197, 253), "coral": (252, 165, 165),
+            "yellow": (254, 240, 138)}[kind]  # #93C5FD / #FCA5A5 / #FEF08A
+    return base + (int(255 * alpha),)
+
+
+def draw_marker(draw, x, y_top, w, size, kind="blue", alpha=1.0):
+    """文字の下端35%・背後に敷く蛍光マーカー線（文字より先に描く）。"""
+    my = y_top + size * 0.825
+    draw.line([x - size * 0.12, my, x + w + size * 0.12, my],
+              fill=marker_color(kind, alpha), width=max(6, int(size * 0.35)))
 
 
 # 文節改行: 単語の途中で切らない（例:「マイク/ロ」禁止）。
@@ -1572,7 +1630,7 @@ def _comp_prescription(img, draw, scene, index, t):
                    fill=(255, 255, 255))
     draw_text_safe(draw, "今日の脳内ハック処方箋",
                    (x0 + 140, y0 + 14, x1 - 50, y0 + 104),
-                   (255, 255, 255), 72, align="left",
+                   (255, 255, 255), 72, align="left", weight="heading",
                    min_size=HEADING_MIN_SIZE, kind="heading")
     # カルテの罫線
     for ly in range(y0 + 210, y1 - 40, 92):
@@ -2410,36 +2468,44 @@ def fit_one_line(draw, text, max_w, base_size=SUBTITLE_BASE_SIZE, min_size=20):
     text = str(text or "").replace("\n", "").strip()
     size = base_size
     while size > min_size:
-        font = get_font(size, "xbold")
+        font = get_font(size, "round")
         if text_w(draw, text, font) + max(8, size // 4) <= max_w:
             return font, size
         size -= 2
-    font = get_font(min_size, "xbold")
+    font = get_font(min_size, "round")
     while text_w(draw, text, font) > max_w and min_size > 10:
         min_size -= 2
-        font = get_font(min_size, "xbold")
+        font = get_font(min_size, "round")
     return font, min_size
 
 
 def draw_subtitle(draw, text):
-    """白文字＋黒縁取り・背景帯なし・下部固定の1行字幕。"""
+    """角丸半透明ダークネイビー座布団＋縁取りなし白文字の1行字幕。
+
+    Zen Maru Gothic Bold。白背景・ダーク背景のどちらでも視認できる。
+    下部セーフゾーン内に収め、1行・自動縮小は維持する。
+    """
     text = str(text or "").replace("\n", "").strip()
     if not text:
         return
-    font, size = fit_one_line(draw, text, SUBTITLE_MAX_W)
-    stroke = max(4, size // 8)
-    bbox = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
+    pad_x, pad_y = 38, 15
+    font, size = fit_one_line(draw, text, SUBTITLE_MAX_W - pad_x * 2)
+    bbox = draw.textbbox((0, 0), text, font=font)
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    bar_w, bar_h = tw + pad_x * 2, th + pad_y * 2
+    bar_x0 = (WIDTH - bar_w) / 2
+    bar_y1 = HEIGHT - 52
+    bar_y0 = bar_y1 - bar_h
+    draw.rounded_rectangle([bar_x0, bar_y0, bar_x0 + bar_w, bar_y1],
+                           radius=bar_h // 2, fill=(15, 23, 42, 217))
     x = (WIDTH - tw) / 2 - bbox[0]
-    y = HEIGHT - SAFE_MARGIN - th - bbox[1]
-    draw.text((x, y), text, font=font, fill=(255, 255, 255),
-              stroke_width=stroke, stroke_fill=(0, 0, 0))
+    y = bar_y0 + pad_y - bbox[1]
+    draw.text((x, y), text, font=font, fill=(255, 255, 255))
     # 字幕は下限検証の対象外（kind=subtitle）だが重なり検証には含める。
     # _record_text_ink は後方で定義されるため直接記録する。
-    FRAME_TEXT_BOXES.append((x + bbox[0], y + bbox[1],
-                             x + bbox[2], y + bbox[3]))
-    FRAME_TEXT_META.append({"box": (x + bbox[0], y + bbox[1],
-                                    x + bbox[2], y + bbox[3]),
+    FRAME_TEXT_BOXES.append((bar_x0, bar_y0, bar_x0 + bar_w, bar_y1))
+    FRAME_TEXT_META.append({"box": (bar_x0, bar_y0,
+                                    bar_x0 + bar_w, bar_y1),
                             "size": int(size), "kind": "subtitle",
                             "text": text[:40]})
 
@@ -2585,7 +2651,7 @@ def draw_comic(draw, scene):
         bubble = str(panel.get("bubble") or "")
         if bubble:
             font, lines, size = fit_text(draw, bubble, pw - 90, 2, 54,
-                                         POINT_MIN_SIZE, "bold")
+                                         POINT_MIN_SIZE, "round")
             bh = len(lines) * int(size * 1.3) + 26
             draw.rounded_rectangle([x + 26, y + 22, x + pw - 26, y + 22 + bh],
                                    radius=16, fill=CREAM, outline=INK, width=4)
@@ -2593,7 +2659,7 @@ def draw_comic(draw, scene):
             for line in lines:
                 w = text_w(draw, line, font)
                 draw_label(draw, (x + (pw - w) / 2, ty), line, size, INK,
-                           weight="bold", kind="point")
+                           weight="round", kind="point")
                 ty += int(size * 1.3)
             tail_x = x + pw // 2
             draw.polygon([(tail_x - 16, y + 22 + bh), (tail_x + 16, y + 22 + bh),
@@ -2695,7 +2761,7 @@ def draw_flow_light(draw, scene, box, steps_mode=False):
     bh = min(124, (y1 - y0 - gap * (n - 1)) // n)
     total_h = bh * n + gap * (n - 1)
     y = y0 + (y1 - y0 - total_h) // 2
-    f_num = get_font(42, "black")
+    f_num = get_font(42, "num")
     for i, label in enumerate(items):
         if i < shown:
             latest = (i == latest_i)
@@ -2712,7 +2778,7 @@ def draw_flow_light(draw, scene, box, steps_mode=False):
                 w = text_w(draw, num, f_num)
                 draw_label(draw, (cx - w / 2, cy - 29), num, 42,
                            _fade_color(WHITE, alpha),
-                           weight="black", kind="label")
+                           weight="num", kind="label")
                 tx0 = x0 + 104
             font, lines, size = fit_text(draw, label, (x1 - tx0) - 56, 1, 64,
                                          POINT_MIN_SIZE, "black")
@@ -2720,10 +2786,9 @@ def draw_flow_light(draw, scene, box, steps_mode=False):
                 tw0 = max((text_w(draw, ln, font) for ln in lines),
                           default=0)
                 mx = tx0 + ((x1 - tx0) - tw0) / 2
-                my = y + dy + bh / 2 + size * 0.30
-                draw.line([mx - 10, my, mx + tw0 + 10, my],
-                          fill=(37, 99, 235, int(110 * alpha)),
-                          width=int(size * 0.36))
+                text_top = y + dy + (bh - len(lines) * int(size * 1.28)) // 2
+                draw_marker(draw, mx, text_top, tw0, size, kind="blue",
+                            alpha=alpha)
             ty = y + dy + (bh - len(lines) * int(size * 1.28)) // 2
             for line in lines:
                 w = text_w(draw, line, font)
@@ -2876,22 +2941,20 @@ def draw_statement_light(draw, scene, box):
         if not text or text.strip() == str(scene.get("heading") or "").strip():
             return
     font, lines, size = fit_text(draw, text, x1 - x0 - 40, 3, 150,
-                                 HEADING_MIN_SIZE, "black")
+                                 HEADING_MIN_SIZE, "heading")
     total_h = len(lines) * int(size * 1.28)
     ty = y0 + (y1 - y0 - total_h) // 2
     for i, line in enumerate(lines):
         alpha = _elem_alpha(scene, i, len(lines))
         if alpha > 0:
             dy = _elem_slide(scene, i, len(lines))
-            w = text_w(draw, line, font)
+            w = tracked_text_w(draw, line, font, size)
             lx = x0 + (x1 - x0 - w) / 2
             if i == len(lines) - 1:
-                my = ty + dy + size * 1.04
-                draw.line([lx - 16, my, lx + w + 16, my],
-                          fill=(239, 68, 68, int(120 * alpha)),
-                          width=int(size * 0.22))
+                draw_marker(draw, lx, ty + dy, w, size, kind="coral",
+                            alpha=alpha)
             draw_label(draw, (lx, ty + dy), line, size,
-                       _fade_color(INK, alpha), weight="black",
+                       _fade_color(INK, alpha), weight="heading",
                        kind="heading")
         ty += int(size * 1.28)
 
@@ -2922,7 +2985,7 @@ def draw_iso(draw, scene, box):
     slot = (x1 - x0) / n
     bw = slot * 0.52
     depth = 30
-    f_val = get_font(84, "num")
+    f_val = get_font(46, "num")
     f_lab = get_font(LABEL_MIN_SIZE, "bold")
     base_cols = [BLUE, (148, 163, 184), (203, 213, 225), (96, 165, 250)]
     for i in range(shown):
@@ -2950,7 +3013,7 @@ def draw_iso(draw, scene, box):
         w = text_w(draw, txt, f_val)
         tx = max(x0, min(bx + (bw - w) / 2 + depth / 2, x1 - w))
         draw_label(draw, (tx, max(y0, by - 60)), txt, 46,
-                   _fade_color(INK, alpha), weight="black", kind="label")
+                   _fade_color(INK, alpha), weight="num", kind="label")
         lfont, llines, _lsz = fit_text(draw, labels[i],
                                        max(140, slot - 16), 2, 44,
                                        LABEL_MIN_SIZE, "bold")
@@ -3038,9 +3101,9 @@ def draw_timeline(draw, scene, box):
         year = str(ms.get("year", ""))
         lab_max_w = max(150, int(span) - 24) if len(miles) > 1 else 320
         yfont, ylines, _ysz = fit_text(draw, year, lab_max_w, 1, 48,
-                                       LABEL_MIN_SIZE, "black")
+                                       LABEL_MIN_SIZE, "heading")
         year = ylines[0] if ylines else year
-        w = text_w(draw, year, yfont)
+        w = tracked_text_w(draw, year, yfont, _ysz)
         above = (i % 2 == 0)
         yy = cy - 176 if above else cy + 62
         draw.line([mx, cy - r if above else cy + r, mx,
@@ -3049,7 +3112,7 @@ def draw_timeline(draw, scene, box):
         draw_label(draw, (max(SAFE_MARGIN, min(mx - w / 2,
                                                WIDTH - SAFE_MARGIN - w)), yy), year,
                    _ysz, _fade_color(RED if latest else INK, alpha),
-                   weight="black", kind="label")
+                   weight="heading", kind="label")
         lab = str(ms.get("label", ""))
         font, lines, size = fit_text(draw, lab, lab_max_w, 2, 46,
                                      LABEL_MIN_SIZE, "bold")
@@ -3148,7 +3211,7 @@ def draw_crowd_sim(draw, scene, box, t, duration):
     _record_text_ink(bbox, size, "heading", pct_text)
     draw_text_safe(draw, label, (tx0, py + size * 1.12, tx1,
                                  py + size * 1.12 + 110),
-                   INK, 84, weight="black",
+                   INK, 84, weight="heading",
                    min_size=HEADING_MIN_SIZE, kind="heading")
 
 
@@ -3222,7 +3285,7 @@ def draw_dynamic_chart(draw, scene, box, t, duration):
                           (mid_x + 56, ay + 18)], fill=RED)
             draw_text_safe(draw, f"差はわずか{diff:g}！",
                            (mid_x - 260, ay - 104, mid_x + 260, ay - 8),
-                           RED, 72, weight="black",
+                           RED, 72, weight="heading",
                            min_size=HEADING_MIN_SIZE, kind="heading")
 
 
@@ -3314,7 +3377,7 @@ def draw_chart_pillow(draw, scene, box, progress=1.0):
         return raw, raw
     cols = [BLUE, (203, 213, 225), RED, (96, 165, 250),
             (148, 163, 184), (191, 219, 254), (100, 116, 139)]
-    f_val = get_font(46, "black")
+    f_val = get_font(84, "num")
     f_lab = get_font(LABEL_MIN_SIZE, "bold")
     if kind == "pie":
         total = sum(values) or 1.0
@@ -3450,7 +3513,7 @@ def draw_scene_reenact(draw, scene, box):
     if surface and s_alpha > 0:
         s_dy = _elem_slide(scene, 0, 2)
         font, lines, size = fit_text(draw, surface, (x1 - x0) * 0.52, 2, 54,
-                                     POINT_MIN_SIZE, "bold")
+                                     POINT_MIN_SIZE, "round")
         bh = len(lines) * int(size * 1.3) + 24
         bx0, by0 = x0 + 26, y0 + 16 + s_dy
         draw.rounded_rectangle([bx0, by0, bx0 + (x1 - x0) * 0.56, by0 + bh],
@@ -3459,7 +3522,7 @@ def draw_scene_reenact(draw, scene, box):
         ty = by0 + 12
         for line in lines:
             draw_label(draw, (bx0 + 20, ty), line, size,
-                       _fade_color(INK, s_alpha), weight="bold", kind="point")
+                       _fade_color(INK, s_alpha), weight="round", kind="point")
             ty += int(size * 1.3)
         draw_label(draw, (bx0 + (x1 - x0) * 0.56 + 14, by0 + 6), "表面",
                    LABEL_MIN_SIZE, _fade_color(SUBINK, s_alpha),
@@ -3470,7 +3533,7 @@ def draw_scene_reenact(draw, scene, box):
     if inner and i_alpha > 0:
         i_dy = _elem_slide(scene, 1, 2)
         font, lines, size = fit_text(draw, inner, (x1 - x0) * 0.6, 2, 54,
-                                     POINT_MIN_SIZE, "bold")
+                                     POINT_MIN_SIZE, "round")
         bh = len(lines) * int(size * 1.3) + 24
         bx0, by0 = x0 + (x1 - x0) * 0.34, y1 - bh - 14 + i_dy
         bw = (x1 - x0) * 0.64
@@ -3480,7 +3543,7 @@ def draw_scene_reenact(draw, scene, box):
         ty = by0 + 12
         for line in lines:
             draw_label(draw, (bx0 + 20, ty), line, size,
-                       _fade_color(RED, i_alpha), weight="bold", kind="point")
+                       _fade_color(RED, i_alpha), weight="round", kind="point")
             ty += int(size * 1.3)
         draw_label(draw, (bx0 - 132, by0 + 6), "心の声",
                    LABEL_MIN_SIZE, _fade_color(RED, i_alpha),
@@ -3536,8 +3599,13 @@ def draw_label(draw, xy, text, size, fill, weight="bold", stroke=0,
     size = max(int(size), LABEL_MIN_SIZE)
     font = get_font(size, weight)
     bbox = draw.textbbox(xy, text, font=font, stroke_width=stroke)
-    draw.text(xy, text, font=font, fill=fill, stroke_width=stroke,
-              stroke_fill=stroke_fill)
+    if weight == "heading":
+        w = draw_tracked_text(draw, xy, text, font, size, fill,
+                              stroke=stroke, stroke_fill=stroke_fill)
+        bbox = (xy[0], bbox[1], xy[0] + w, bbox[3])
+    else:
+        draw.text(xy, text, font=font, fill=fill, stroke_width=stroke,
+                  stroke_fill=stroke_fill)
     _record_text_ink(bbox, size, kind, text)
     return size
 
@@ -3570,7 +3638,10 @@ def draw_text_safe(draw, text, box, fill, max_size, weight="black",
     ty = y0 + max(0, (y1 - y0 - total_h) / 2)
     for line in lines:
         bbox = draw.textbbox((0, 0), line, font=font, stroke_width=stroke)
-        tw = bbox[2] - bbox[0]
+        if weight == "heading":
+            tw = tracked_text_w(draw, line, font, size)
+        else:
+            tw = bbox[2] - bbox[0]
         if align == "left":
             x = x0 - bbox[0]
         elif align == "right":
@@ -3578,10 +3649,14 @@ def draw_text_safe(draw, text, box, fill, max_size, weight="black",
         else:
             x = x0 + (x1 - x0 - tw) / 2 - bbox[0]
         y = ty - bbox[1]
-        draw.text((x, y), line, font=font, fill=fill,
-                  stroke_width=stroke, stroke_fill=stroke_fill)
+        if weight == "heading":
+            draw_tracked_text(draw, (x, y), line, font, size, fill,
+                              stroke=stroke, stroke_fill=stroke_fill)
+        else:
+            draw.text((x, y), line, font=font, fill=fill,
+                      stroke_width=stroke, stroke_fill=stroke_fill)
         _record_text_ink((x + bbox[0], y + bbox[1],
-                          x + bbox[2], y + bbox[3]), size, kind, line)
+                          x + bbox[0] + tw, y + bbox[3]), size, kind, line)
         ty += line_h
     return size
 
@@ -4270,7 +4345,7 @@ def _draw_heading(draw, scene, fill=None, stroke_fill=None):
     draw_text_safe(draw, heading,
                    (SAFE_MARGIN, 56 + dy, WIDTH - SAFE_MARGIN, 196 + dy),
                    _fade_color(ink, alpha), 104, align="left",
-                   weight="black",
+                   weight="heading",
                    stroke=6 if stroke_fill else 0,
                    stroke_fill=_fade_color(stroke_fill, alpha),
                    min_size=HEADING_MIN_SIZE, kind="heading")
@@ -4292,15 +4367,14 @@ def _emphasis_stamp(img, draw, scene, cx, cy, t):
     if pop <= 0.5:
         return
     font, lines, size = fit_text(draw, text, 1200, 1, 72,
-                                 POINT_MIN_SIZE, "black")
+                                 POINT_MIN_SIZE, "heading")
     line = lines[0] if lines else text
-    tw = text_w(draw, line, font)
+    tw = tracked_text_w(draw, line, font, size)
     x = (WIDTH - tw) / 2
     y = 762
-    # 蛍光マーカー風ライン（文字の下半分に太線）
-    draw.line([x - 14, y + size * 0.82, x + tw + 14, y + size * 0.82],
-              fill=(239, 68, 68, 150), width=int(size * 0.34))
-    draw_label(draw, (x, y), line, size, INK, weight="black", kind="point")
+    draw_marker(draw, x, y, tw, size, kind="coral")
+    draw_label(draw, (x, y), line, size, INK, weight="heading",
+               kind="point")
 
 
 def _comp_split(img, draw, scene, index, t):
@@ -4343,6 +4417,7 @@ def _comp_split(img, draw, scene, index, t):
                             x_off + WIDTH // 2 - 80, 300 + lab_dy),
                            _fade_color((100, 116, 139) if key == "a"
                                        else (37, 99, 235), lab_alpha), 92,
+                           weight="heading",
                            min_size=HEADING_MIN_SIZE, kind="heading")
         action = act if act in ACTIONS else _POSE_TO_ACTION.get(pose, "idle")
         sface = None if action in ("celebrate", "surprise", "tired",
@@ -4392,7 +4467,7 @@ def _comp_split(img, draw, scene, index, t):
                      fill=(255, 255, 255), outline=(37, 99, 235), width=8)
         draw_text_safe(draw, "VS", (cx - rr + 10, cy - rr + 10,
                                     cx + rr - 10, cy + rr - 10),
-                       (37, 99, 235), 84,
+                       (37, 99, 235), 84, weight="num",
                        min_size=HEADING_MIN_SIZE, kind="heading")
     _emphasis_stamp(img, draw, scene, WIDTH // 2, 120, t)
 
@@ -4611,7 +4686,7 @@ def _speaker_bubble(draw, scene, index, t, box, tail_x, tail_y):
     draw.rectangle([tail_base + 4, by1 - 14, tail_base + 116, by1 - 2],
                    fill=(255, 255, 255, int(255 * p)))
     draw_text_safe(draw, bubble, (bx0 + 36, by0 + 6, bx1 - 36, by1 - 6),
-                   (17, 24, 39, int(255 * p)), 56, weight="xbold",
+                   (17, 24, 39, int(255 * p)), 56, weight="round",
                    max_lines=2, min_size=POINT_MIN_SIZE, kind="point")
 
 
@@ -4645,10 +4720,13 @@ def _point_card(draw, scene, i, n, box, number=True, fill=None):
         font, lines, size = fit_text(draw, text, x1 - tx0 - 24, 2, 64,
                                      POINT_MIN_SIZE, "black")
         tw = max((text_w(draw, ln, font) for ln in lines), default=0)
-        my = y0 + (y1 - y0) / 2 + dy + size * 0.28
-        draw.line([tx0 - 8, my, tx0 + tw + 8, my],
-                  fill=(37, 99, 235, int(110 * alpha)),
-                  width=int(size * 0.36))
+        # 文字は縦中央寄せ（draw_text_safe）なので上端を逆算して
+        # 下端35%にマーカーを敷く
+        text_top = y0 + 6 + dy + max(
+            0, ((y1 - 6 + dy) - (y0 + 6 + dy)
+                - int(size * 1.28) * len(lines)) / 2)
+        draw_marker(draw, tx0, text_top, tw, size, kind="blue",
+                    alpha=alpha)
     draw_text_safe(draw, text, (tx0, y0 + 6 + dy, x1 - 16, y1 - 6 + dy),
                    _fade_color(INK, alpha), 64, align="left", max_lines=2,
                    weight="black",
@@ -4781,22 +4859,20 @@ def _comp_statement(img, draw, scene, index, t):
     alpha = _elem_alpha(scene, 0, 1)
     if text and alpha > 0:
         font, lines, size = fit_text(draw, text, 1320, 3, 168,
-                                     HEADING_MIN_SIZE, "black")
+                                     HEADING_MIN_SIZE, "heading")
         line_h = int(size * 1.34)
         total_h = line_h * len(lines)
         y = 500 - total_h // 2
         for li, line in enumerate(lines):
-            w = text_w(draw, line, font)
+            w = tracked_text_w(draw, line, font, size)
             x = (WIDTH - w) / 2
-            # 蛍光マーカー線（文字の下半分に太線、最終行はコーラル）
-            col = (239, 68, 68, int(150 * alpha)) \
-                if li == len(lines) - 1 else (37, 99, 235, int(110 * alpha))
-            my = y + size * 0.86
-            draw.line([x - 18, my, x + w + 18, my], fill=col,
-                      width=int(size * 0.34))
+            # 蛍光マーカー（下端35%・背後、最終行はコーラル）
+            draw_marker(draw, x, y, w, size,
+                        kind="coral" if li == len(lines) - 1 else "blue",
+                        alpha=alpha)
             bbox = draw.textbbox((0, 0), line, font=font)
-            draw.text((x - bbox[0], y - bbox[1]), line, font=font,
-                      fill=_fade_color(INK, alpha))
+            draw_tracked_text(draw, (x - bbox[0], y - bbox[1]), line,
+                              font, size, _fade_color(INK, alpha))
             _record_text_ink((x, y, x + w, y + size), size, "heading",
                              line)
             y += line_h
@@ -4869,8 +4945,9 @@ def _comp_variety(img, draw, scene, index, t, duration, workdir, theme,
                                  workdir, theme, (860, 400, 1560, 845))
             draw = _redraw(img)
             if speaker == "darake":
-                _speaker_bubble(draw, scene, index, t, (105, 200, 800, 290),
-                                430, 328)
+                # 見出しとの余白確保のため吹き出しをキャラ右上へずらす
+                _speaker_bubble(draw, scene, index, t, (395, 208, 1090, 298),
+                                470, 332)
             else:
                 _speaker_bubble(draw, scene, index, t,
                                 (WIDTH - 800, 200, WIDTH - 105, 290),
@@ -4908,35 +4985,34 @@ def render_slide(scene, index, total, theme, section_title, out_path, workdir,
 
 
 def render_chapter_card(section_no, section_title, out_path, anim_base=False):
-    """章カードは文字と図形のみ（キャラの見切れ・定型タグは廃止）。"""
+    """章カードは文字と図形のみ。薄い巨大数字（？に見える）は廃止し、
+    上部に小さな英語ラベル SECTION NN を添えるスッキリした構成。"""
     from PIL import ImageDraw
     apply_theme("unified", quiet=True)
     img = bg_image().convert("RGBA")
     draw = ImageDraw.Draw(img, "RGBA")
     draw_bg_pattern(draw, section_no)
-    # 章番号を巨大な淡色数字として背景に置く
-    num_font = get_font(520, "num")
-    num = str(section_no)
-    nw = text_w(draw, num, num_font)
-    draw.text(((WIDTH - nw) / 2, 150), num, font=num_font,
-              fill=(226, 232, 240, 160))
     font, lines, size = fit_text(draw, section_title, 1560, 2, 150,
-                                 HEADING_MIN_SIZE, "black")
+                                 HEADING_MIN_SIZE, "heading")
     total_h = len(lines) * int(size * 1.3)
-    y = (HEIGHT - total_h) // 2 - 40
+    y = (HEIGHT - total_h) // 2 - 20
+    # 英語ラベル（Montserrat、字間を広げて小さく）
+    label = f"SECTION {section_no:02d}"
+    lfont = get_font(44, "num")
+    lw = text_w(draw, label, lfont) + 10 * (len(label) - 1)
+    lx = (WIDTH - lw) / 2
+    cx = lx
+    for ch in label:
+        draw.text((cx, y - 108), ch, font=lfont, fill=(37, 99, 235))
+        cx += draw.textlength(ch, font=lfont) + 10
+    _record_text_ink((lx, y - 108, lx + lw, y - 64), 44, "label", label)
     for line in lines:
-        w = text_w(draw, line, font)
-        # アンダーラインは文字インクの完全に下へ置く（打ち消し線化
-        # バグ修正 2026-12-12: 実測 bbox の下端から余白を取る）
-        bbox = draw.textbbox((0, 0), line, font=font)
-        my = y + bbox[3] + int(size * 0.14)
-        draw.line([(WIDTH - w) / 2 - 18, my, (WIDTH + w) / 2 + 18, my],
-                  fill=(37, 99, 235, 160), width=int(size * 0.13))
+        w = tracked_text_w(draw, line, font, size)
+        # 蛍光マーカーは文字の下端35%・背後にパステルブルーで敷く
+        draw_marker(draw, (WIDTH - w) / 2, y, w, size, kind="blue")
         draw_label(draw, ((WIDTH - w) / 2, y), line, size, INK,
-                   weight="black", kind="heading")
+                   weight="heading", kind="heading")
         y += int(size * 1.3) + int(size * 0.22)
-    draw.rectangle([WIDTH // 2 - 130, y + 26, WIDTH // 2 + 130, y + 40],
-                   fill=BLUE)
     pose = SECTION_POSES[(section_no - 1) % len(SECTION_POSES)]
     if out_path:
         img.convert("RGB").save(out_path)
