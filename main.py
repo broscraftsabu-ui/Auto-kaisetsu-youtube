@@ -333,15 +333,87 @@ def text_w(draw, text, font):
     return draw.textlength(text, font=font)
 
 
+# 文節改行: 単語の途中で切らない（例:「マイク/ロ」禁止）。
+# 助詞・句読点の直後、カタカナ語・英数字の境界を改行候補にする。
+_NO_LINE_START = "、。！？）」』】・ー〜っゃゅょぁぃぅぇぉゎ々"
+_PARTICLES = "はがをにへとでもやのて"
+
+
+def _bunsetsu_segments(text):
+    """改行してよい境界でテキストを文節単位に分割する。"""
+    segs, cur = [], ""
+    n = len(text)
+    for i, ch in enumerate(text):
+        cur += ch
+        nxt = text[i + 1] if i + 1 < n else ""
+        if not nxt:
+            break
+        boundary = False
+        if ch in "、。！？":
+            boundary = True
+        elif cur.endswith(("から", "まで", "より")) and \
+                nxt not in _NO_LINE_START:
+            boundary = True  # 複合助詞の直後
+        elif ch in _PARTICLES and nxt not in _NO_LINE_START \
+                and not ("\u30a1" <= ch <= "\u30f6"):
+            # 助詞の直後。ただし動詞の送り仮名（下がる・減ってしまう等）
+            # の途中では切らない
+            if ch == "が" and nxt in "るういくすつぬぶむ":
+                boundary = False
+            elif ch in "はにへ" and nxt in "るう":
+                boundary = False
+            else:
+                boundary = True
+        elif ("\u30a1" <= ch <= "\u30f6") != ("\u30a1" <= nxt <= "\u30f6") \
+                and nxt not in _NO_LINE_START:
+            boundary = True  # カタカナ語の前後で切る（語中では切らない）
+        elif ch.isascii() and ch.isalnum() and not (nxt.isascii()
+                                                    and nxt.isalnum()):
+            boundary = True
+        if boundary and len(cur) >= 2:
+            segs.append(cur)
+            cur = ""
+    if cur:
+        segs.append(cur)
+    return segs or [text]
+
+
 def wrap_text(draw, text, font, max_width):
+    """文節単位で折り返す。文節自体が枠より長い場合のみ文字単位で切るが、
+    カタカナ語・英数字の途中と行頭禁則文字の前では切らない。"""
+    text = str(text or "")
+    if not text:
+        return []
     lines, cur = [], ""
-    for ch in text:
-        trial = cur + ch
-        if text_w(draw, trial, font) <= max_width or not cur:
-            cur = trial
-        else:
+    for seg in _bunsetsu_segments(text):
+        if cur and text_w(draw, cur + seg, font) > max_width:
             lines.append(cur)
-            cur = ch
+            cur = ""
+        while text_w(draw, seg, font) > max_width and len(seg) > 1:
+            # 長い文節は収まる最大位置まで入れる（禁則位置は避ける）
+            cut = 1
+            for k in range(1, len(seg) + 1):
+                if text_w(draw, cur + seg[:k], font) <= max_width:
+                    cut = k
+                else:
+                    break
+            while cut > 1 and seg[cut] in _NO_LINE_START:
+                cut -= 1
+            # カタカナ語の途中では切らない（語頭まで戻す）
+            if cut < len(seg) and "\u30a1" <= seg[cut - 1] <= "\u30f6" \
+                    and "\u30a1" <= seg[cut] <= "\u30f6":
+                k = cut
+                while k > 1 and "\u30a1" <= seg[k - 1] <= "\u30f6":
+                    k -= 1
+                if k > 1 or cur:
+                    cut = max(k, 1) if not cur else k
+                    if cut == 0:
+                        lines.append(cur)
+                        cur = ""
+                        continue
+            lines.append(cur + seg[:cut])
+            cur, seg = "", seg[cut:]
+        cur += seg
     if cur:
         lines.append(cur)
     return lines
@@ -1306,8 +1378,14 @@ def assign_visual_blocks(scenes, block_size=4):
     """
     blocks = []
     cur = []
-    for scene in scenes:
-        single = bool(scene.get("brand")) or \
+    for pos, scene in enumerate(scenes):
+        # 冒頭15秒（導入の先頭3シーン）は話題ブロックに束ねず、
+        # 1シーンごとに画面・構図を切り替える（視覚的リズム）。
+        # 本編は話題ブロック画面維持（昨日の改善）を続ける。
+        intro_cut = (int(scene.get("section", 0) or 0) == 0 and pos < 3
+                     and not scene.get("brand"))
+        scene["_intro_cut"] = intro_cut
+        single = intro_cut or bool(scene.get("brand")) or \
             str(scene.get("visual_type") or "").lower() == "prescription"
         if cur and (single or len(cur) >= block_size
                     or int(scene.get("section", 0) or 0)
@@ -1323,6 +1401,20 @@ def assign_visual_blocks(scenes, block_size=4):
             cur = []
     if cur:
         blocks.append(cur)
+    # 同じ背景・レイアウト・モチーフのブロックを連続させない
+    _alt_motifs = ["timer", "book", "clock", "mirror", "scale", "coffee",
+                   "smartphone", "bed"]
+    _prev_key = None
+    for block in blocks:
+        rep0 = block[0]
+        key = (str(rep0.get("visual_type") or ""),
+               str(rep0.get("motif") or ""), str(rep0.get("bg") or ""))
+        if key == _prev_key and not rep0.get("brand") and key[1]:
+            new_motif = next(m for m in _alt_motifs if m != key[1])
+            for sc in block:
+                sc["motif"] = new_motif
+            key = (key[0], new_motif, key[2])
+        _prev_key = key
     for bid, block in enumerate(blocks):
         rep_scene = next(
             (sc for sc in block
@@ -1345,11 +1437,11 @@ def assign_visual_blocks(scenes, block_size=4):
 def _comp_prescription(img, draw, scene, index, t):
     """名物コーナー『今日の脳内ハック処方箋』のカルテ風ビジュアル。"""
     from PIL import Image, ImageDraw
-    # 両キャラ（カード左右の端ゾーン）
-    draw_stick_anim(draw, 185, 838, 330, "point", t, flip=1,
-                    character="hack", face="normal", speaking=True)
-    draw_stick_anim(draw, WIDTH - 185, 838, 330, "nod", t, flip=-1,
+    # 両キャラ（左右固定: ダラけ君=左 / ハック博士=右。全構図共通）
+    draw_stick_anim(draw, 185, 838, 330, "nod", t, flip=1,
                     character="dara", face="happy")
+    draw_stick_anim(draw, WIDTH - 185, 838, 330, "point", t, flip=-1,
+                    character="hack", face="normal", speaking=True)
     # 処方箋カード
     x0, y0, x1, y1 = 380, 215, WIDTH - 380, 838
     _record_figure((x0, y0, x1, y1), "prescription_card")
@@ -3115,7 +3207,7 @@ def draw_camera_pan(img, draw, scene, box, t, duration, index):
         wx = x0 + stage_w * (i + 0.7) / (n + 0.4) - cam_x
         if not (x0 - 40 < wx < x1 + 40):
             continue
-        passed = wx < x0 + (x1 - x0) * 0.42
+        passed = wx < x0 + (x1 - x0) * 0.30
         # 看板は画面右端から入ってくるときにフェードイン（順番に出る）
         s_alpha = max(0.0, min(1.0, (x1 - wx) / 260.0))
         if passed:
@@ -3137,7 +3229,7 @@ def draw_camera_pan(img, draw, scene, box, t, duration, index):
                        min_size=POINT_MIN_SIZE, kind="point")
     # 進むダラけ君（画面内では左寄り固定、脚は歩行アニメ）
     speaker = infer_speaker(scene, index)
-    draw_stick_anim(draw, x0 + (x1 - x0) * 0.42, ground, 260, "walk", t,
+    draw_stick_anim(draw, x0 + (x1 - x0) * 0.30, ground, 260, "walk", t,
                     face="happy" if prog > 0.85 else "normal",
                     character="dara", speaking=(speaker == "darake"))
     # 進捗バー
@@ -3958,16 +4050,20 @@ def _comp_comic(img, draw, scene, index, t):
     吹き出しの尻尾だけが意図的な接続部として人物側へ伸びる。
     """
     motif = infer_motif(scene)
-    mirror = scene.get("_block_mirror", index % 2 == 1)
-    stick_cx = 1490 if mirror else 430
-    motif_cx = 520 if mirror else 1400
+    # キャラ左右固定（制作ルール）: ダラけ君=左 / ハック博士=右。
+    # モチーフは中央に置き、冒頭15秒だけ2.5秒ごとに大きさ・位置を
+    # 切り替えて視覚的リズムを作る（キャラ位置は動かさない）。
+    dara_cx, hack_cx = 300, WIDTH - 300
+    motif_cx = WIDTH // 2
     ground = 838
-    # 地面ライン（人物・モチーフの足元だけ）
-    for cx_z in (stick_cx, motif_cx):
-        draw.line([cx_z - 300, ground + 4, cx_z + 300, ground + 4],
+    intro_phase = int(scene.get("_intro_phase", 0)) if scene.get(
+        "_intro_cut") else 0
+    motif_size = 470 if intro_phase else 430
+    motif_cy = 560 if intro_phase else 590
+    for cx_z in (dara_cx, motif_cx, hack_cx):
+        draw.line([cx_z - 260, ground + 4, cx_z + 260, ground + 4],
                   fill=SUBINK, width=7)
-    # 巨大モチーフ（占有 x: motif_cx±258, y: 349〜831）
-    draw_motif(draw, motif, motif_cx, 590, 430, t)
+    draw_motif(draw, motif, motif_cx, motif_cy, motif_size, t)
     # 棒人間（占有は最大でも吹き出し下端340より下・反対側ゾーン内）
     action = infer_action(scene)
     face = _POSE_TO_FACE.get(scene.get("pose", "explain"), "normal")
@@ -3978,10 +4074,6 @@ def _comp_comic(img, draw, scene, index, t):
     speaker = infer_speaker(scene, index)
     emotion = infer_emotion(scene)
     e_face, e_action, _e_prop, _e_se = EMOTION_VISUAL[emotion]
-    if mirror:
-        dara_cx, hack_cx = stick_cx + 130, stick_cx - 150
-    else:
-        dara_cx, hack_cx = stick_cx - 130, stick_cx + 150
     if speaker == "darake":
         d_action, d_face = (action if emotion == "neutral" else e_action), e_face
         h_action, h_face = "nod", "normal"
@@ -4000,11 +4092,11 @@ def _comp_comic(img, draw, scene, index, t):
             h_face = "normal"
     dim = tuple(int(c + (255 - c) * 0.45) for c in INK)
     draw_stick_anim(draw, dara_cx, ground, 400, d_action, t,
-                    flip=-1 if mirror else 1, face=d_face, character="dara",
+                    flip=1, face=d_face, character="dara",
                     speaking=(speaker == "darake"),
                     ink=None if speaker == "darake" else dim)
     draw_stick_anim(draw, hack_cx, ground, 400, h_action, t,
-                    flip=-1 if mirror else 1, face=h_face, character="hack",
+                    flip=-1, face=h_face, character="hack",
                     speaking=(speaker == "hack"),
                     ink=None if speaker == "hack" else dim)
     # 吹き出し（発話者の真上）。心の声はダラけ君発話時のみ出し、
@@ -4056,7 +4148,10 @@ def _comp_split(img, draw, scene, index, t):
     比較ポイント y595〜838 / 字幕 y930〜。各テキストは人物の
     占有範囲と交差しない。
     """
-    col_a, col_b = SPLIT_PALETTES[int(scene.get("_block_id", index)) % len(SPLIT_PALETTES)]
+    _pal_i = int(scene.get("_block_id", index)) + (
+        int(scene.get("_intro_phase", 0)) * 2 if scene.get("_intro_cut")
+        else 0)
+    col_a, col_b = SPLIT_PALETTES[_pal_i % len(SPLIT_PALETTES)]
     draw.rectangle([0, 0, WIDTH // 2, HEIGHT], fill=col_a)
     draw.rectangle([WIDTH // 2, 0, WIDTH, HEIGHT], fill=col_b)
     draw.line([WIDTH // 2, 0, WIDTH // 2, HEIGHT], fill=(255, 255, 255),
@@ -4159,8 +4254,7 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
     elif vtype == "timeline_ba":
         scene = dict(scene, diagram_type="timeline")
         dtype = "timeline"
-    mirror = scene.get("_block_mirror", index % 2 == 1)
-    stick_cx = WIDTH - 250 if mirror else 250
+    # キャラ左右固定: ダラけ君=左端 / ハック博士=右端（中央図解は不変）
     box = (430, 215, WIDTH - 430, 800)
     # 中央ビジュアル（白枠なし・直接描画）
     if vtype == "crowd_sim":
@@ -4289,23 +4383,20 @@ def _comp_giant(img, draw, scene, index, t, duration, workdir, theme):
     else:
         # iso / timeline / map 等は既存図解を中央ゾーンで（白枠なし）
         draw_diagram(img, draw, scene, box, workdir, theme)
-    # 棒人間ツッコミ（端ゾーンから指差し。占有は中央ゾーンと交差しない）
-    if mirror:
-        hack_cx, dara_cx = WIDTH - 325, WIDTH - 155
-    else:
-        hack_cx, dara_cx = 325, 155
+    # 棒人間ツッコミ（左右固定: ダラけ君=左端 / ハック博士=右端）
+    dara_cx, hack_cx = 155, WIDTH - 155
     speaker = infer_speaker(scene, index)
     e_face, e_action, _p, _se = EMOTION_VISUAL[infer_emotion(scene)]
     dim = tuple(int(c + (255 - c) * 0.45) for c in INK)
     draw_stick_anim(draw, dara_cx, 838, 235,
                     e_action if speaker == "darake" else "question", t,
-                    flip=-1 if mirror else 1,
+                    flip=1,
                     face=e_face if speaker == "darake" else "question",
                     character="dara", speaking=(speaker == "darake"),
                     ink=None if speaker == "darake" else dim)
     draw_stick_anim(draw, hack_cx, 838, 235,
                     "point" if speaker == "hack" else "nod", t,
-                    flip=-1 if mirror else 1,
+                    flip=-1,
                     face=(e_face if speaker == "hack"
                           and infer_emotion(scene) in ("happy", "idea",
                                                        "shock")
@@ -4789,11 +4880,16 @@ dark_mystery（ダークミステリー心理風）/ hazard_pop（警告イエ�
 - 【1テーマ完結・脱線禁止】解決策（ハック）は動画全体で【必ず1つだけ】。
   別のノウハウ・別の習慣・別のテーマを途中で混ぜないこと。
   実験・データも【1つだけ】選び、説明は1回だけ。後半で同じ実験を
-  繰り返さないこと。experiment（使う実験/データ1つ）と
+  繰り返さないこと。同じ比喩・同じ結論の言い回しも章を変えて
+  2回以上繰り返さないこと（各章で必ず新しい情報へ進める）。
+  experiment（使う実験/データ1つ）と
   solution（唯一の解決策1つ）をここで固定し、全編それ以外を出さないこと。
 
 # ストーリー構成（一本道の5段階を厳守。順序逆転・脱線・重複は禁止）
-第1部 導入（0:00〜0:30）: あるある失敗コント＋結論（なぜ起きるか）を先に言う
+第1部 導入（0:00〜0:30）: あるある失敗コント＋結論（なぜ起きるか）を先に言う。
+  【冒頭15秒フック必須】挨拶・前置きは禁止。最初の15秒以内に
+  「視聴者の悩みへの強烈な一言＋この動画で得られる解決策（結論）の先出し」
+  を必ず入れること（結論を最後まで引っ張らない）
 第2部 データ・実験（0:30〜1:45）: experiment 1つだけで常識を否定する。
   群衆シミュレーション/動くグラフで大きく見せる前提で summary を書く
 第3部 脳のメカニズム（1:45〜2:45）: なぜ脳がそう動くかを1つの図解で
@@ -4914,6 +5010,8 @@ chart_values / layers / milestones / numbers / compare_points には必ず
 
 SECTION_GUIDES = {
     0: """第1部【導入 0:00〜0:30】挨拶・前置きは一切入れないこと。
+【冒頭15秒フック】最初の2〜3シーン以内に「視聴者の悩みへの強烈な
+一言＋解決策（結論）の先出し」を必ず入れること。
 ダラけ君の具体的な失敗シーン再現（あるあるコント）から入り、
 この部の中で結論（なぜ起きるか）を先に言い切ること。
 解決策の詳しい説明や実験の手順にはまだ入らないこと。
@@ -5015,12 +5113,22 @@ SECTION_PROMPT = """あなたはYouTube「2人掛け合いエンタメ解説」�
     「昨日」→「きのう」、「今日」→「きょう」、「明日」→「あした」、
     「一日」→「いちにち」、「大人」→「おとな」のように読みが割れる語は
     必ずひらがなに開くこと）
+    数字＋助数詞は読みをひらがな化すること
+    （例:「3行」→「さんぎょう」、「1個」→「いっこ」、「3分」→「さんぷん」、
+    「1回」→「いっかい」、「78%」→「ななじゅうはちパーセント」。
+    制作側でも自動変換するが、台本側でも正しい読みで書くこと）
     ただし発音を整える目的で不自然な読点やスペースは絶対に入れないこと
     （ひらがなに開く処理のみ行う）
     同音異義語に注意し、display_text の意味通りの読みになるよう書くこと
     （「脳は」→「のうは」、「こう推論」→「こうすいろん」のように開く）
 - 【挨拶・前置きの完全禁止】「こんにちは」「今回は〜について解説します」などの
 挨拶や前置きは台本のどこにも入れないこと
+- 【重複の絶対禁止】同じ心理実験・同じ比喩・同じ結論の言い回しを、
+章を変えて2回以上繰り返さないこと。各シーンで新しい情報・次の
+ステップへ話を進めること。解決策・行動は1つだけに統一すること
+- 【数値の整合】セリフ（chunks）と画面テキスト（heading / points /
+emphasis / numbers / chart_values）の数値が食い違わないこと。
+同じ単位の数値は必ず一致させること
 - 【フックは控えめに】予告・注意喚起のフックは部の切り替わりで
 1回まで。「ここからが本番」「次のデータを見ると衝撃」等の煽りを
 3〜4文ごとに繰り返さないこと（内容が頭に入らなくなる）。
@@ -5316,20 +5424,202 @@ INTRO_GUIDES = {
 }
 
 
+# --- TTS誤読防止: 数字＋助数詞の読みをルールベースでひらがな化 ---
+# 既存の承認済み台本にも制作時に効く（台本内容自体は書き換えない）。
+# 読みが文脈依存で割れるものは安全側（変換しないか、一般的な読み）に倒す。
+_NUM_KANA_1 = ["", "いち", "に", "さん", "よん", "ご", "ろく", "なな",
+               "はち", "きゅう"]
+
+
+def _num_kana(n):
+    """0〜9999の整数をひらがな読みにする。"""
+    if n == 0:
+        return "ゼロ"
+    out = ""
+    sen, n = divmod(n, 1000)
+    if sen:
+        out += {1: "せん", 3: "さんぜん", 8: "はっせん"}.get(
+            sen, _NUM_KANA_1[sen] + "せん")
+    hyaku, n = divmod(n, 100)
+    if hyaku:
+        out += {1: "ひゃく", 3: "さんびゃく", 6: "ろっぴゃく",
+                8: "はっぴゃく"}.get(hyaku, _NUM_KANA_1[hyaku] + "ひゃく")
+    juu, ichi = divmod(n, 10)
+    if juu:
+        out += ("" if juu == 1 else _NUM_KANA_1[juu]) + "じゅう"
+    if ichi:
+        out += _NUM_KANA_1[ichi]
+    return out
+
+
+# 助数詞: (通常の読み, {末尾の数字: (数字部分の読み, 助数詞部分の読み)})
+_COUNTER_READINGS = {
+    "個": ("こ", {1: ("いっ", "こ"), 6: ("ろっ", "こ"),
+                   8: ("はっ", "こ"), 0: ("じゅっ", "こ")}),
+    "行": ("ぎょう", {}),
+    "組": ("くみ", {}),
+    "本": ("ほん", {1: ("いっ", "ぽん"), 3: ("さん", "ぼん"),
+                     6: ("ろっ", "ぽん"), 8: ("はっ", "ぽん"),
+                     0: ("じゅっ", "ぽん")}),
+    "回": ("かい", {1: ("いっ", "かい"), 6: ("ろっ", "かい"),
+                     8: ("はっ", "かい"), 0: ("じゅっ", "かい")}),
+    "分間": ("ふんかん", {1: ("いっ", "ぷんかん"), 3: ("さん", "ぷんかん"),
+                          4: ("よん", "ぷんかん"), 6: ("ろっ", "ぷんかん"),
+                          8: ("はっ", "ぷんかん"), 0: ("じゅっ", "ぷんかん")}),
+    "分": ("ふん", {1: ("いっ", "ぷん"), 3: ("さん", "ぷん"),
+                     4: ("よん", "ぷん"), 6: ("ろっ", "ぷん"),
+                     8: ("はっ", "ぷん"), 0: ("じゅっ", "ぷん")}),
+    "秒間": ("びょうかん", {}),
+    "秒": ("びょう", {}),
+    "時間": ("じかん", {}),
+    "週間": ("しゅうかん", {}),
+    "日間": ("にちかん", {}),
+    "日": ("にち", {}),
+    "人": ("にん", {4: ("よ", "にん")}),
+    "円": ("えん", {}),
+    "歳": ("さい", {1: ("いっ", "さい"), 8: ("はっ", "さい"),
+                     0: ("じゅっ", "さい")}),
+    "匹": ("ひき", {1: ("いっ", "ぴき"), 3: ("さん", "びき"),
+                     6: ("ろっ", "ぴき"), 8: ("はっ", "ぴき"),
+                     0: ("じゅっ", "ぴき")}),
+    "冊": ("さつ", {1: ("いっ", "さつ"), 8: ("はっ", "さつ"),
+                     0: ("じゅっ", "さつ")}),
+    "枚": ("まい", {}),
+    "台": ("だい", {}),
+    "杯": ("はい", {1: ("いっ", "ぱい"), 3: ("さん", "ばい"),
+                     6: ("ろっ", "ぱい"), 8: ("はっ", "ぱい"),
+                     0: ("じゅっ", "ぱい")}),
+    "階": ("かい", {1: ("いっ", "かい"), 3: ("さん", "がい"),
+                     6: ("ろっ", "かい"), 8: ("はっ", "かい"),
+                     0: ("じゅっ", "かい")}),
+    "番": ("ばん", {}),
+    "度": ("ど", {}),
+    "倍": ("ばい", {}),
+    "割": ("わり", {}),
+    "点": ("てん", {}),
+    "問": ("もん", {}),
+    "字": ("じ", {}),
+    "年": ("ねん", {}),
+    "ヶ月": ("かげつ", {1: ("いっ", "かげつ"), 6: ("ろっ", "かげつ"),
+                        8: ("はっ", "かげつ"), 0: ("じゅっ", "かげつ")}),
+    "か月": ("かげつ", {1: ("いっ", "かげつ"), 6: ("ろっ", "かげつ"),
+                        8: ("はっ", "かげつ"), 0: ("じゅっ", "かげつ")}),
+    "ヵ月": ("かげつ", {1: ("いっ", "かげつ"), 6: ("ろっ", "かげつ"),
+                        8: ("はっ", "かげつ"), 0: ("じゅっ", "かげつ")}),
+}
+# 数値そのもので読みが決まる例外（日付・人数・年齢など）
+_COUNTER_EXACT = {
+    (1, "人"): "ひとり", (2, "人"): "ふたり",
+    (1, "日"): "いちにち", (2, "日"): "ふつか", (3, "日"): "みっか",
+    (4, "日"): "よっか", (5, "日"): "いつか", (6, "日"): "むいか",
+    (7, "日"): "なのか", (8, "日"): "ようか", (9, "日"): "ここのか",
+    (10, "日"): "とおか", (14, "日"): "じゅうよっか",
+    (20, "日"): "はつか", (24, "日"): "にじゅうよっか",
+    (1, "日間"): "いちにちかん", (2, "日間"): "ふつかかん",
+    (3, "日間"): "みっかかん", (4, "日間"): "よっかかん",
+    (5, "日間"): "いつかかん",
+    (1, "組"): "ひとくみ", (20, "歳"): "はたち",
+}
+_TTS_WORD_READINGS = {
+    "今日": "きょう", "明日": "あした", "昨日": "きのう",
+    "大人": "おとな", "一人": "ひとり", "二人": "ふたり",
+    "一日": "いちにち", "今朝": "けさ", "今晩": "こんばん",
+}
+
+
+def _counter_kana(n, counter):
+    if (n, counter) in _COUNTER_EXACT:
+        return _COUNTER_EXACT[(n, counter)]
+    suffix, special = _COUNTER_READINGS[counter]
+    last = n % 10
+    if last == 0 and 0 in special and n >= 10:
+        # 10回=じゅっかい / 100回=ひゃっかい / 1000回=せんかい
+        base = _num_kana(n)
+        suf_part = special[0][1]
+        if base.endswith("じゅう"):
+            return base[:-3] + "じゅっ" + suf_part
+        if base.endswith("ひゃく"):
+            return base[:-3] + "ひゃっ" + suf_part
+        return base + suffix
+    if last in special and n >= 1:
+        num_part, suf_part = special[last]
+        if n < 10:
+            return num_part + suf_part
+        return _num_kana(n - last) + num_part + suf_part
+    return _num_kana(n) + suffix
+
+
+def convert_tts_text(text):
+    """tts_text の数字＋助数詞・読みが割れる語をひらがな化する。
+
+    例: 3行→さんぎょう / 1個→いっこ / 3分→さんぷん / 78%→
+    ななじゅうはちパーセント。既にひらがな化済みの文には影響しない。
+    """
+    import re
+    text = str(text or "")
+    if not text:
+        return text
+    for word, reading in _TTS_WORD_READINGS.items():
+        text = text.replace(word, reading)
+    counters = "|".join(sorted(_COUNTER_READINGS, key=len, reverse=True))
+    # 小数＋%／倍など
+    def _decimal(m):
+        whole, frac, counter = m.group(1), m.group(2), m.group(3)
+        kana = _num_kana(int(whole)) + "てん" + "".join(
+            _NUM_KANA_1[int(d)] or "ゼロ" for d in frac)
+        if counter in ("%", "％"):
+            return kana + "パーセント"
+        return kana + _COUNTER_READINGS[counter][0]
+    text = re.sub(r"(\d+)\.(\d+)\s*(%|％|" + counters + ")",
+                  _decimal, text)
+    # 万・億を含む数（例: 3万5000回→さんまんごせんかい）
+    def _man(m):
+        return _num_kana(int(m.group(1).replace(",", ""))) + \
+            ("まん" if m.group(2) == "万" else "おく")
+    text = re.sub(r"(\d[\d,]*)\s*(万|億)", _man, text)
+    # 整数＋助数詞／%
+    def _int_counter(m):
+        n = int(m.group(1).replace(",", ""))
+        counter = m.group(2)
+        if n > 9999:
+            return m.group(0)
+        if counter in ("%", "％"):
+            return _num_kana(n) + "パーセント"
+        return _counter_kana(n, counter)
+    text = re.sub(r"(\d[\d,]*)\s*(%|％|" + counters + ")",
+                  _int_counter, text)
+    # 漢数字＋助数詞（一個・三行・十回など。十の位まで）
+    kanji_num = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6,
+                 "七": 7, "八": 8, "九": 9}
+    def _kanji_counter(m):
+        num_str, counter = m.group(1), m.group(2)
+        if "十" in num_str:
+            a, _, b = num_str.partition("十")
+            n = (kanji_num.get(a, 1) if a else 1) * 10 + \
+                kanji_num.get(b, 0)
+        else:
+            n = kanji_num[num_str]
+        return _counter_kana(n, counter)
+    text = re.sub(r"([一二三四五六七八九]十[一二三四五六七八九]?|十"
+                  r"[一二三四五六七八九]?|[一二三四五六七八九])("
+                  + counters + ")", _kanji_counter, text)
+    return text
+
+
 def normalize_chunks(scene):
     """シーンに chunks（文節チャンク）を必ず持たせ、表示/読み上げ文を導出する。"""
     chunks = []
     for c in scene.get("chunks") or []:
         if isinstance(c, dict):
             disp = str(c.get("display_text") or "").replace("\n", "").strip()
-            tts = str(c.get("tts_text") or disp).strip()
+            tts = convert_tts_text(str(c.get("tts_text") or disp).strip())
             if disp:
                 chunks.append({"display_text": disp, "tts_text": tts})
     if not chunks:
         disp_sents = split_sentences(scene.get("display_text", ""))
         tts_sents = split_sentences(scene.get("tts_text", ""))
         for i, d in enumerate(disp_sents):
-            t = tts_sents[i] if i < len(tts_sents) else d
+            t = convert_tts_text(tts_sents[i] if i < len(tts_sents) else d)
             chunks.append({"display_text": d, "tts_text": t})
     scene["chunks"] = chunks
     scene["display_text"] = "".join(c["display_text"] for c in chunks)
@@ -5364,6 +5654,30 @@ def script_quality_problems(scenes, section_idx=None):
         sec = int(sc.get("section", section_idx or 0) or 0)
         if "最後のまとめ" in text and sec < 4:
             problems.append(f"scene{i}: 「最後のまとめ」が早すぎる（フェーズ逆転）")
+        if sec == 0 and i < 3 and any(w in text for w in
+                                      ("こんにちは", "こんばんは", "今回は",
+                                       "解説します", "紹介します")):
+            problems.append(f"scene{i}: 冒頭に挨拶・前置きがある")
+        # セリフと画面テキストの数値矛盾（同じ単位で値が食い違う）
+        import re as _re
+        _units = "分|秒|時間|日|週間|ヶ月|回|個|本|人|円|%|％|倍|歳|行|組"
+        _said = {}
+        for _v, _u in _re.findall(r"(\d+(?:\.\d+)?)\s*(" + _units + ")",
+                                  text):
+            _said.setdefault(_u.replace("％", "%"), set()).add(float(_v))
+        _screen = " ".join(
+            [str(sc.get("heading") or ""), str(sc.get("emphasis") or ""),
+             str(sc.get("statement") or "")]
+            + [str(x) for x in (sc.get("points") or [])]
+            + [str(x.get("value", "")) for x in (sc.get("numbers") or [])
+               if isinstance(x, dict)])
+        for _v, _u in _re.findall(r"(\d+(?:\.\d+)?)\s*(" + _units + ")",
+                                  _screen):
+            _u = _u.replace("％", "%")
+            if _u in _said and float(_v) not in _said[_u]:
+                problems.append(
+                    f"scene{i}: 画面の数値{_v}{_u}がセリフと矛盾")
+                break
     if section_idx is None:
         # 実験の説明は第2部（section=1）だけ。後半で繰り返していたら問題
         late = [i for i, sc in enumerate(scenes)
@@ -5372,6 +5686,18 @@ def script_quality_problems(scenes, section_idx=None):
                      or "研究では" in str(sc.get("display_text") or ""))]
         if len(late) > 1:
             problems.append(f"実験の繰り返し疑い: 後半シーン{late}")
+        # 比喩・結論の言い回しを章を変えて繰り返していないか
+        _texts = [(int(sc.get("section", 0) or 0),
+                   str(sc.get("display_text") or "")) for sc in scenes]
+        for _a in range(len(_texts)):
+            for _b in range(_a + 1, len(_texts)):
+                if _texts[_a][0] == _texts[_b][0]:
+                    continue
+                if _longest_common_substring_len(
+                        _texts[_a][1], _texts[_b][1]) >= 16:
+                    problems.append(
+                        f"比喩・結論の繰り返し疑い: scene{_a}とscene{_b}")
+                    return problems
     return problems
 
 
@@ -5802,8 +6128,9 @@ def _make_scene_audio_voicevox(chunks, out_wav, workdir, idx,
     チャンク別合成は語尾がブツ切りになるため廃止。字幕チャンクは
     音声総時間を文字数比率で割り振る（Gemini経路と同じ方式）。
     """
-    text = "".join(str(c.get("tts_text") or c.get("display_text") or "")
-                   for c in chunks).strip()
+    text = convert_tts_text("".join(
+        str(c.get("tts_text") or c.get("display_text") or "")
+        for c in chunks).strip())
     raw_wav = os.path.join(workdir, f"tts_vv_{idx:04d}.wav")
     sid = DIALOGUE_SPEAKER_IDS.get(speaker, CUR_SPEAKER_ID)
     synthesize_voicevox(text, raw_wav, speaker_id=sid, emotion=emotion)
@@ -5826,8 +6153,9 @@ def make_scene_audio(chunks, out_wav, workdir, idx, scene=None):
     speaker = infer_speaker(scene, idx)
     emotion = infer_emotion(scene)
     sp = DIALOGUE_SPEAKERS[speaker]
-    text = "".join(str(c.get("tts_text") or c.get("display_text") or "")
-                   for c in chunks).strip()
+    text = convert_tts_text("".join(
+        str(c.get("tts_text") or c.get("display_text") or "")
+        for c in chunks).strip())
     if text:
         raw_wav = os.path.join(workdir, f"tts_gemini_{idx:04d}.wav")
         try:
@@ -6037,19 +6365,26 @@ def render_scene_frame(base_img, scene, index, total, section_title, t,
     else:
         scene.pop("_reveal_progress", None)
     block_id = int(scene.get("_block_id", index))
+    # 冒頭15秒は2.5秒ごとに構図フェーズを切り替える（背景色・装飾・
+    # モチーフの大きさが変わる。キャラ左右は固定のまま）。
+    intro_phase = int(t // 2.5) % 2 if scene.get("_intro_cut") else 0
+    scene["_intro_phase"] = intro_phase
+    decor_seed = block_id + 1 + (intro_phase * 17 if scene.get(
+        "_intro_cut") else 0)
     img = bg_image().convert("RGBA")
     comp = scene_composition(scene, index)
     if comp in ("comic", "giant"):
-        # 背景色は話題ブロック単位で固定（セリフごとに変えない）
+        # 背景色は話題ブロック単位で固定（冒頭だけフェーズで切替）
         tints = [(255, 237, 213), (219, 234, 254), (220, 252, 231),
                  (252, 231, 243), (237, 233, 254), (254, 249, 195)]
         tint = Image.new("RGBA", (WIDTH, HEIGHT),
-                         tints[block_id % len(tints)] + (46,))
+                         tints[(block_id + intro_phase * 3)
+                               % len(tints)] + (46,))
         img = Image.alpha_composite(img, tint)
     draw = ImageDraw.Draw(img, "RGBA")
     if comp == "prescription":
         layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), vt, block_id + 1)
+        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), vt, decor_seed)
         img = Image.alpha_composite(img, layer)
         draw = ImageDraw.Draw(img, "RGBA")
         _draw_heading(draw, scene)
@@ -6061,14 +6396,14 @@ def render_scene_frame(base_img, scene, index, total, section_title, t,
                       stroke_fill=(17, 24, 39))
     elif comp == "giant":
         layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), vt, block_id + 1)
+        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), vt, decor_seed)
         img = Image.alpha_composite(img, layer)
         draw = ImageDraw.Draw(img, "RGBA")
         _draw_heading(draw, scene)
         _comp_giant(img, draw, scene, index, vt, vdur, workdir, theme)
     else:
         layer = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), vt, block_id + 1)
+        draw_bg_decorations(ImageDraw.Draw(layer, "RGBA"), vt, decor_seed)
         img = Image.alpha_composite(img, layer)
         draw = ImageDraw.Draw(img, "RGBA")
         _draw_heading(draw, scene)
