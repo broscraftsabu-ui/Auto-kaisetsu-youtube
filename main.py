@@ -351,9 +351,14 @@ def _bunsetsu_segments(text):
         boundary = False
         if ch in "、。！？":
             boundary = True
-        elif cur.endswith(("から", "まで", "より")) and \
+        elif cur.endswith(("から", "まで", "より", "ほど", "だけ",
+                           "くらい", "ぐらい", "ながら")) and \
                 nxt not in _NO_LINE_START:
-            boundary = True  # 複合助詞の直後
+            boundary = True  # 複合助詞の直後（「人ほど/開始」のような切れ方）
+        elif ("\u3041" <= ch <= "\u3096") and ("\u4e00" <= nxt <= "\u9fff") \
+                and len(cur) >= 2 and ("\u3041" <= cur[-2] <= "\u3096") \
+                and ch not in _PARTICLES:
+            boundary = True  # ひらがな語の直後（「あるある/脱出劇」）
         elif ch in _PARTICLES and nxt not in _NO_LINE_START \
                 and not ("\u30a1" <= ch <= "\u30f6"):
             # 助詞の直後。ただし動詞の送り仮名（下がる・減ってしまう等）
@@ -411,6 +416,23 @@ def wrap_text(draw, text, font, max_width):
                         lines.append(cur)
                         cur = ""
                         continue
+            # 文字単位で切る場合も、直近の語境界（助詞直後・文字種の
+            # 変わり目）まで戻して単語の途中切れを避ける
+            if cut < len(seg):
+                def _kind(c):
+                    if "\u30a1" <= c <= "\u30f6":
+                        return "k"
+                    if "\u3041" <= c <= "\u3096":
+                        return "h"
+                    if "\u4e00" <= c <= "\u9fff":
+                        return "j"
+                    return "o"
+                for k in range(cut, max(1, cut // 2), -1):
+                    if k < len(seg) and seg[k] not in _NO_LINE_START and (
+                            seg[k - 1] in _PARTICLES
+                            or _kind(seg[k - 1]) != _kind(seg[k])):
+                        cut = k
+                        break
             lines.append(cur + seg[:cut])
             cur, seg = "", seg[cut:]
         cur += seg
@@ -440,6 +462,16 @@ def fit_text(draw, text, max_width, max_lines, start_size,
     lines = wrap_text(draw, text, font, max_width)
     if len(lines) <= max_lines:
         return font, lines, min_size
+    if max_lines == 1:
+        # 1行指定（見出し等）は「…」で切るより、1行に収まるまで
+        # 自動縮小する（フォント下限の例外。絶対下限32pxで止める）
+        size = min_size
+        while size > 32:
+            size = max(32, size - 4)
+            font = get_font(size, weight)
+            lines = wrap_text(draw, text, font, max_width)
+            if len(lines) <= 1:
+                return font, lines, size
     # 下限サイズのまま短縮して収める
     lo, hi = 1, len(text)
     while lo < hi:
@@ -1321,6 +1353,7 @@ def prepare_scenes_for_production(scenes, data=None):
     直前シーンと同じ (motif, prop) の連続使い回しを避け、脳モチーフの
     連投も抑える。元のstockデータは書き換えない（コピーに適用）。
     """
+    scenes = run_tts_qa([dict(s) for s in scenes], label="制作前")
     out = []
     prev_speaker = None
     prev_combo = None
@@ -2013,6 +2046,8 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
     """
     ink = ink or INK
     head_fill = head or HEAD
+    if speaking:
+        h = h * 1.045  # 話者だけ微拡大（地面固定）して発話者を判別しやすく
     m = 1 if flip >= 0 else -1
     if action not in ACTIONS:
         action = "idle"
@@ -2104,6 +2139,30 @@ def draw_stick_anim(draw, cx, ground, h, action, t, flip=1, ink=None,
                        head_cx + math.cos(ang) * hr * 1.22,
                        head_cy + math.sin(ang) * hr * 1.22],
                       fill=(245, 158, 11), width=max(3, int(h * 0.012)))
+
+    if not speaking and character in ("dara", "hack"):
+        # 聞き手リアクション: ダラけ君=汗、ハック博士=うなずき線
+        if character == "dara":
+            sy = head_cy - r * 0.55 + ((t * 0.7) % 1.0) * h * 0.14
+            sx = head_cx - m * r * 1.18
+            sr = h * 0.038
+            draw.polygon([(sx, sy - sr * 1.6), (sx - sr * 0.8, sy + sr * 0.4),
+                          (sx + sr * 0.8, sy + sr * 0.4)],
+                         fill=(125, 211, 252, 220))
+            draw.ellipse([sx - sr * 0.8, sy, sx + sr * 0.8, sy + sr * 1.4],
+                         fill=(125, 211, 252, 220))
+        else:
+            for k in range(3):
+                ang = math.radians(-50 + k * 28)
+                rr2 = r * (1.28 + 0.05 * math.sin(t * 5.0 + k))
+                draw.arc([head_cx + m * r * 0.55 - rr2 * 0.5,
+                          head_cy - r * 0.75 - rr2 * 0.5,
+                          head_cx + m * r * 0.55 + rr2 * 0.5,
+                          head_cy - r * 0.75 + rr2 * 0.5],
+                         start=math.degrees(ang) - 14,
+                         end=math.degrees(ang) + 14,
+                         fill=(100, 116, 139, 200),
+                         width=max(3, int(h * 0.010)))
 
     # --- 地面・影・速度線などの背景要素 ---
     ground_col = tuple(int(c + (255 - c) * 0.45) for c in SUBINK)
@@ -5117,8 +5176,12 @@ SECTION_PROMPT = """あなたはYouTube「2人掛け合いエンタメ解説」�
     （例:「3行」→「さんぎょう」、「1個」→「いっこ」、「3分」→「さんぷん」、
     「1回」→「いっかい」、「78%」→「ななじゅうはちパーセント」。
     制作側でも自動変換するが、台本側でも正しい読みで書くこと）
-    ただし発音を整える目的で不自然な読点やスペースは絶対に入れないこと
-    （ひらがなに開く処理のみ行う）
+    「〜組」「〜日」複合も必ず開くこと（例:「均等組」→「きんとうぐみ」、
+    「一括組」→「いっかつぐみ」、「3行書く日」→「さんぎょう かくひ」、
+    「1個置く」→「いっこ おく」のように助数詞と動詞の境界だけ
+    半角スペースで分かち書きしてよい）
+    ただし上記以外の不自然な読点やスペースは入れないこと
+    （ひらがなに開く処理のみ行う）。助数詞の重複（「5分分」等）は禁止
     同音異義語に注意し、display_text の意味通りの読みになるよう書くこと
     （「脳は」→「のうは」、「こう推論」→「こうすいろん」のように開く）
 - 【挨拶・前置きの完全禁止】「こんにちは」「今回は〜について解説します」などの
@@ -5524,7 +5587,37 @@ _TTS_WORD_READINGS = {
     "今日": "きょう", "明日": "あした", "昨日": "きのう",
     "大人": "おとな", "一人": "ひとり", "二人": "ふたり",
     "一日": "いちにち", "今朝": "けさ", "今晩": "こんばん",
+    # 「〜組」は人名等に誤読されやすい（均等組→たくみ 等）ため辞書で開く
+    "均等組": "きんとうぐみ", "一括組": "いっかつぐみ",
+    "実験組": "じっけんぐみ", "対照組": "たいしょうぐみ",
+    "比較組": "ひかくぐみ", "介入組": "かいにゅうぐみ",
+    "観察組": "かんさつぐみ", "実施組": "じっしぐみ",
+    "未実施組": "みじっしぐみ", "継続組": "けいぞくぐみ",
+    "成功組": "せいこうぐみ", "失敗組": "しっぱいぐみ",
+    "達成組": "たっせいぐみ", "未達成組": "みたっせいぐみ",
+    "宣言組": "せんげんぐみ", "非宣言組": "ひせんげんぐみ",
+    "報酬組": "ほうしゅうぐみ", "ご褒美組": "ごほうびぐみ",
+    "均等": "きんとう", "一括": "いっかつ",
+    # 「〜日」複合・動詞＋日（書く日→かくひ）
+    "書く日": "かくひ", "読む日": "よむひ", "やる日": "やるひ",
+    "翌日": "よくじつ", "前日": "ぜんじつ", "当日": "とうじつ",
+    "最終日": "さいしゅうび", "毎日": "まいにち", "平日": "へいじつ",
+    "休日": "きゅうじつ", "曜日": "ようび", "誕生日": "たんじょうび",
+    # 助数詞の直後に来ると境界が崩れる動詞は読みを開く
+    "置く": "おく", "書く": "かく", "読む": "よむ", "見る": "みる",
+    "聞く": "きく", "行く": "いく", "来る": "くる", "帰る": "かえる",
+    "始める": "はじめる", "終える": "おえる", "終わる": "おわる",
+    "続ける": "つづける", "決める": "きめる", "選ぶ": "えらぶ",
+    "比べる": "くらべる", "数える": "かぞえる", "測る": "はかる",
+    "調べる": "しらべる", "確かめる": "たしかめる",
 }
+# 助数詞の重複誤字（5分分など）の自動修正対象
+_DUP_COUNTERS = ("分間", "秒間", "週間", "日間", "ヶ月", "か月",
+                 "分", "秒", "回", "個", "本", "行", "組", "人", "円",
+                 "歳", "枚", "台", "番", "度", "倍", "点", "問", "字",
+                 "年", "日", "匹", "冊", "杯", "階", "割")
+# 助数詞直後の漢字でも分かち書きしない接尾辞
+_COUNTER_SUFFIX_OK = set("目後前内以上下中間的性化率")
 
 
 def _counter_kana(n, counter):
@@ -5559,8 +5652,24 @@ def convert_tts_text(text):
     text = str(text or "")
     if not text:
         return text
-    for word, reading in _TTS_WORD_READINGS.items():
+    # 助数詞の重複誤字を先に直す（5分分で→5分で。「自分分けて」等の
+    # 正当な並びを壊さないよう、数字直後かつ後ろが助詞・句読点の場合のみ）
+    for c in _DUP_COUNTERS:
+        text = re.sub(r"(\d)" + c + c + r"(?=[はがをにへとでも、。！？\s]|$)",
+                      r"\1" + c, text)
+    # 長い語から置換（未達成組を達成組より先に、書く日を書くより先に）
+    for word, reading in sorted(_TTS_WORD_READINGS.items(),
+                                key=lambda kv: len(kv[0]), reverse=True):
         text = text.replace(word, reading)
+    # ひらがな化済みの語＋組（きんとう組→きんとうぐみ）、単独の組（組に分ける）
+    text = re.sub(r"([ぁ-んァ-ヶー])組",
+                  lambda m: m.group(0) if m.group(1) in "のはがをにへともで"
+                  else m.group(1) + "ぐみ", text)
+    text = re.sub(r"(^|[、。！？\sはがをにへとものでは])組(?=[はがをにへと、。])",
+                  r"\1くみ", text)
+    # 動詞＋日（〜する日等。辞書外の複合も「ひ」で開く）
+    text = re.sub(r"(する|した|できる|ある|ない|なる|いる)日",
+                  r"\1ひ", text)
     counters = "|".join(sorted(_COUNTER_READINGS, key=len, reverse=True))
     # 小数＋%／倍など
     def _decimal(m):
@@ -5586,8 +5695,21 @@ def convert_tts_text(text):
         if counter in ("%", "％"):
             return _num_kana(n) + "パーセント"
         return _counter_kana(n, counter)
-    text = re.sub(r"(\d[\d,]*)\s*(%|％|" + counters + ")",
-                  _int_counter, text)
+    _verb_kana = ("かくひ", "かく", "よむ", "みる", "きく", "おく",
+                  "いく", "くる", "かえる", "はじめる", "おえる",
+                  "おわる", "つづける", "きめる", "えらぶ",
+                  "くらべる", "かぞえる", "はかる", "しらべる")
+    def _space_after(m):
+        # 変換直後に漢字・動詞読みが続く場合のみ境界にスペース（接尾辞除く）
+        nxt = m.group(3) or ""
+        if nxt and (nxt[0] not in _COUNTER_SUFFIX_OK
+                    and (not ("ぁ" <= nxt[0] <= "ん")
+                         or nxt.startswith(_verb_kana))):
+            return _int_counter(m) + " " + nxt
+        return _int_counter(m) + nxt
+    text = re.sub(r"(\d[\d,]*)\s*(%|％|" + counters + ")"
+                  r"([一-龥ぁ-ん]{1,5})?",
+                  _space_after, text)
     # 漢数字＋助数詞（一個・三行・十回など。十の位まで）
     kanji_num = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6,
                  "七": 7, "八": 8, "九": 9}
@@ -5600,9 +5722,42 @@ def convert_tts_text(text):
         else:
             n = kanji_num[num_str]
         return _counter_kana(n, counter)
+    def _kanji_space(m):
+        nxt = m.group(3) or ""
+        if nxt and (nxt[0] not in _COUNTER_SUFFIX_OK
+                    and (not ("ぁ" <= nxt[0] <= "ん")
+                         or nxt.startswith(_verb_kana))):
+            return _kanji_counter(m) + " " + nxt
+        return _kanji_counter(m) + nxt
     text = re.sub(r"([一二三四五六七八九]十[一二三四五六七八九]?|十"
                   r"[一二三四五六七八九]?|[一二三四五六七八九])("
-                  + counters + ")", _kanji_counter, text)
+                  + counters + ")([一-龥ぁ-ん]{1,5})?", _kanji_space, text)
+    # 数字＋漢字動詞（助数詞なし。例: 3書く→さん かく）
+    # 値は送り仮名を除いた語幹の読み（3書く→さん か+く、3書いて→さん かいて）
+    _verbs = {"書": "か", "読": "よ", "見": "み", "聞": "き",
+              "置": "お", "始": "はじ", "終": "お",
+              "行": "い", "来": "く", "帰": "かえ",
+              "食": "た", "飲": "の", "買": "か",
+              "作": "つく", "使": "つか", "選": "えら",
+              "決": "き", "比": "くら", "数": "かぞ"}
+    def _num_verb(m):
+        n = int(m.group(1))
+        if n > 99:
+            return m.group(0)
+        return _num_kana(n) + " " + _verbs[m.group(2)] + m.group(3)
+    text = re.sub(r"(\d+)(" + "|".join(_verbs) + r")([ぁ-ん]*)",
+                  _num_verb, text)
+    def _num_verb_kana(m):
+        n = int(m.group(1))
+        if n > 99:
+            return m.group(0)
+        return _num_kana(n) + " " + m.group(2)
+    text = re.sub(r"(\d+)(" + "|".join(sorted(_verb_kana, key=len,
+                                               reverse=True)) + ")",
+                  _num_verb_kana, text)
+    # 変換で生じた二重スペース・句読点前のスペースを整える
+    text = re.sub(r" {2,}", " ", text)
+    text = re.sub(r" ([、。！？])", r"\1", text)
     return text
 
 
@@ -5612,7 +5767,15 @@ def normalize_chunks(scene):
     for c in scene.get("chunks") or []:
         if isinstance(c, dict):
             disp = str(c.get("display_text") or "").replace("\n", "").strip()
-            tts = convert_tts_text(str(c.get("tts_text") or disp).strip())
+            tts_raw = str(c.get("tts_text") or "").strip()
+            if not disp and tts_raw:
+                disp = tts_raw  # 字幕欠損時は読み上げ文で補う（落とさない）
+            import re as _re2
+            for _c in _DUP_COUNTERS:
+                disp = _re2.sub(
+                    r"(\d)" + _c + _c + r"(?=[はがをにへとでも、。！？\s]|$)",
+                    r"\1" + _c, disp)
+            tts = convert_tts_text(tts_raw or disp)
             if disp:
                 chunks.append({"display_text": disp, "tts_text": tts})
     if not chunks:
@@ -5625,6 +5788,61 @@ def normalize_chunks(scene):
     scene["display_text"] = "".join(c["display_text"] for c in chunks)
     scene["tts_text"] = "".join(c["tts_text"] for c in chunks)
     return scene
+
+
+def tts_qa_problems(scenes):
+    """公開前QA: display/tts の欠損・文字数乖離・助数詞重複を検出する。
+
+    未承認台本の自動進行でも投稿は止めない方針のため、検出のみ行い
+    呼び出し側でログ＋自動修正（normalize_chunks）する。
+    """
+    problems = []
+    for i, sc in enumerate(scenes):
+        chunks = [c for c in (sc.get("chunks") or []) if isinstance(c, dict)]
+        if not chunks:
+            if not str(sc.get("display_text") or "").strip():
+                problems.append(f"scene{i}: display_text欠損")
+            if not str(sc.get("tts_text") or "").strip():
+                problems.append(f"scene{i}: tts_text欠損")
+            continue
+        for j, c in enumerate(chunks):
+            disp = str(c.get("display_text") or "").strip()
+            tts = str(c.get("tts_text") or "").strip()
+            if not disp:
+                problems.append(f"scene{i} chunk{j}: display_text欠損")
+            if not tts:
+                problems.append(f"scene{i} chunk{j}: tts_text欠損")
+            if disp and tts:
+                ratio = len(tts) / max(1, len(disp))
+                if ratio > 2.8 or ratio < 0.4:
+                    problems.append(
+                        f"scene{i} chunk{j}: 文字数乖離 "
+                        f"display{len(disp)}字/tts{len(tts)}字")
+            import re as _re3
+            for _c in _DUP_COUNTERS:
+                _pat = r"\d" + _c + _c + r"(?=[はがをにへとでも、。！？\s]|$)"
+                if _re3.search(_pat, disp) or _re3.search(_pat, tts):
+                    problems.append(
+                        f"scene{i} chunk{j}: 助数詞重複「{_c}{_c}」")
+                    break
+    return problems
+
+
+def run_tts_qa(scenes, label="制作前"):
+    """QAを実行し、自動修正できるものは直してログに残す（投稿は止めない）。"""
+    problems = tts_qa_problems(scenes)
+    # 問題の有無にかかわらず正規化し、制作シーンのtts_textを変換済みにする
+    for sc in scenes:
+        normalize_chunks(sc)
+    if problems:
+        log(f"TTS QA（{label}）検出 {len(problems)}件: {problems[:8]}")
+        rest = tts_qa_problems(scenes)
+        if rest:
+            log(f"TTS QA（{label}）自動修正後も残存 {len(rest)}件: "
+                f"{rest[:8]}（投稿は止めず続行）")
+        else:
+            log(f"TTS QA（{label}）自動修正で解消")
+    return scenes
 
 
 
@@ -5651,6 +5869,8 @@ def script_quality_problems(scenes, section_idx=None):
             problems.append(f"scene{i}: ハック博士の一人称が「私」でない")
         if len(str(sc.get("heading") or "")) > 10:
             problems.append(f"scene{i}: 見出しが10文字超")
+        problems += [p for p in tts_qa_problems([sc])
+                     if "助数詞重複" in p or "欠損" in p]
         sec = int(sc.get("section", section_idx or 0) or 0)
         if "最後のまとめ" in text and sec < 4:
             problems.append(f"scene{i}: 「最後のまとめ」が早すぎる（フェーズ逆転）")
@@ -6481,7 +6701,8 @@ def _pipe_frames_to_ffmpeg(frame_iter, n_frames, audio_path, se_path,
 
 def make_anim_scene_segment(scene, idx, total, theme, section_title, workdir,
                             audio_path, chunks, chunk_durs, out_path,
-                            se_path=None, pause_after=None):
+                            se_path=None, pause_after=None,
+                            se_volume_override=None):
     """1シーン分のアニメーション＋1行字幕＋音声セグメントを生成する。
 
     pause_after はセリフ後の無音（間）。同話者継続0.4秒・話者交代0.6秒を
@@ -6526,6 +6747,8 @@ def make_anim_scene_segment(scene, idx, total, theme, section_title, workdir,
 
     emotion = infer_emotion(scene)
     se_volume = 0.85 if emotion in ("shock", "angry") else 0.55
+    if se_volume_override is not None:
+        se_volume = se_volume_override
     _pipe_frames_to_ffmpeg(frames(), n_frames, audio_path, se_path,
                            total_dur, out_path, "アニメセグメント生成",
                            ken_burns=1 if int(scene.get("_block_id", idx)) % 2 == 0 else -1,
@@ -7187,9 +7410,14 @@ def main():
             elif scene.get("speaker") == "darake" and emo == "sad" \
                     and st == "pop":
                 st = "question"
-            # 効果音は話題ブロックの開始と強い感情のときだけ（視覚・聴覚ノイズ削減）
+            # 効果音: ブロック開始・強い感情は通常音量、ブロック内の
+            # シーン切替（新要素の出現）では控えめなpopで停滞を防ぐ
+            se_vol = None
             if int(scene.get("_block_index", 0)) == 0 or emo in ("shock", "idea"):
                 se = se_files.get(st) or se_files["pop"]
+            elif not scene.get("brand"):
+                se = se_files["pop"]
+                se_vol = 0.16
             else:
                 se = None
             prev_vtype = vtype
@@ -7218,7 +7446,7 @@ def main():
             dur = make_anim_scene_segment(
                 scene, idx, len(scenes), theme, sec_title, workdir,
                 audio_wav, chunks, chunk_durs, seg_path, se,
-                pause_after=pause_after)
+                pause_after=pause_after, se_volume_override=se_vol)
             block_elapsed[bid] = scene["_block_offset"] + dur + pause_after
             segments.append(seg_path)
             timeline += dur + pause_after
