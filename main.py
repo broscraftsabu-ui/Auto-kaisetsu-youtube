@@ -604,6 +604,14 @@ def save_history(history):
 JST = timezone(timedelta(hours=9))
 ONE_OFF_SKIP_START = datetime(2026, 12, 12, 4, 0, tzinfo=JST)
 ONE_OFF_SKIP_END = datetime(2026, 12, 12, 12, 0, tzinfo=JST)
+# ユーザー指示（2026-12-12 17:41 JST）: 「今夜のやつ開始８時にして」
+# 今夜18:15 JST開始の定期実行だけスキップし、20:00開始の手動実行で
+# 投稿する。手動実行（workflow_dispatch）はスキップしない。
+ONE_OFF_SKIP_WINDOWS = [
+    (ONE_OFF_SKIP_START, ONE_OFF_SKIP_END),
+    (datetime(2026, 12, 12, 18, 0, tzinfo=JST),
+     datetime(2026, 12, 12, 19, 0, tzinfo=JST)),
+]
 
 
 def should_skip_one_off_morning(now=None, event_name=None):
@@ -622,7 +630,8 @@ def should_skip_one_off_morning(now=None, event_name=None):
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
     now_jst = now.astimezone(JST)
-    return ONE_OFF_SKIP_START <= now_jst < ONE_OFF_SKIP_END
+    return any(start <= now_jst < end
+               for start, end in ONE_OFF_SKIP_WINDOWS)
 
 
 def pending_stock_request(history):
@@ -8258,17 +8267,22 @@ def main():
     # stock_request あり）は投稿ではないのでスキップしない。
     pending_count, _pending_id = pending_stock_request(history)
     if pending_count <= 0 and should_skip_one_off_morning():
-        log("=== ユーザーの指示で明朝のみスキップ: 2026-12-12朝の"
-            "定期実行のため、動画制作・投稿を行わず終了します"
-            "（同日夜の実行から通常通り再開） ===")
+        _now_jst = datetime.now(timezone.utc).astimezone(JST)
+        _slot = "evening" if _now_jst.hour >= 12 else "morning"
+        log(f"=== ユーザーの指示で一回限りスキップ: 2026-12-12"
+            f"{'夜' if _slot == 'evening' else '朝'}の定期実行のため、"
+            "動画制作・投稿を行わず終了します ===")
         skips = history.setdefault("scheduled_skips", [])
         if not any(isinstance(x, dict) and x.get("date") == "2026-12-12"
-                   for x in skips):
+                   and x.get("slot") == _slot for x in skips):
             skips.append({
                 "date": "2026-12-12",
-                "slot": "morning",
-                "reason": "ユーザーの指示で明朝のみ自動投稿なし"
-                          "（2026-12-11 18:29 JST）",
+                "slot": _slot,
+                "reason": ("ユーザーの指示で今夜は20:00開始に変更"
+                           "（2026-12-12 17:41 JST）"
+                           if _slot == "evening" else
+                           "ユーザーの指示で明朝のみ自動投稿なし"
+                           "（2026-12-11 18:29 JST）"),
                 "skipped_at": datetime.now(timezone.utc).isoformat(),
             })
             try:
