@@ -81,6 +81,12 @@ VIDEO_PRIVACY = "public"
 # 1シーン=1セリフをまるごと1本合成し、字幕チャンクは文字数比で配分する。
 # Gemini が全滅したシーンのみ VOICEVOX へ最終フォールバックする。
 GEMINI_TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
+# 429（クォータ超過）・過負荷等で使えなくなったモデルは、その実行
+# （プロセス）内では以降スキップする（2026-12-12 run #28 で主候補TTSが
+# 毎シーン429→3回リトライ→予備成功を繰り返し1シーン約33秒かかった
+# ため）。台本生成側（MODELS）とTTS側（GEMINI_TTS_MODELS）で別々に持つ。
+_GEMINI_MODEL_SKIP = set()
+_GEMINI_TTS_MODEL_SKIP = set()
 VOICEVOX_URL = os.environ.get("VOICEVOX_URL", "http://127.0.0.1:50021")
 VV_SPEED = 1.05          # VOICEVOXフォールバック時の speedScale
 DIALOGUE_SPEAKERS = {
@@ -5354,14 +5360,20 @@ def _gemini_json(client, prompt):
         return json.loads(text)
 
     last_err = None
-    for model in MODELS:
+    # 429/過負荷等で一度落ちたモデルは実行内スキップし、毎回の生成で
+    # 無駄な試行を繰り返さない。全モデルがスキップ対象なら、回復して
+    # いる可能性に賭けて全候補を1回ずつ試す（fatal指定でリトライなし）。
+    candidates = [m for m in MODELS if m not in _GEMINI_MODEL_SKIP] \
+        or list(MODELS)
+    for model in candidates:
         try:
-            # 過負荷 (503/500/UNAVAILABLE) は同じモデルでの再試行は無意味な
-            # ため即座に次のモデルへ回す。2026-12-10 の実行 #17 では
-            # 過負荷モデルを 4 回ずつ再試行し、1 回の呼び出しも無応答の
-            # まま放置されたため 24 分間ログが止まった。1 回の呼び出しは
-            # 180 秒で打ち切り、JSON 崩れなどの一過性の失敗だけ再試行する。
-            return with_retry(
+            # 過負荷 (503/500/UNAVAILABLE) やクォータ超過 (429) は同じ
+            # モデルでの再試行は無意味なため即座に次のモデルへ回す。
+            # 2026-12-10 の実行 #17 では過負荷モデルを 4 回ずつ再試行し、
+            # 1 回の呼び出しも無応答のまま放置されたため 24 分間ログが
+            # 止まった。1 回の呼び出しは 180 秒で打ち切り、JSON 崩れなど
+            # の一過性の失敗だけ再試行する。
+            result = with_retry(
                 lambda: _with_timeout(lambda: _call(model), 180,
                                       f"Gemini 生成 ({model})"),
                 tries=4, delay=20,
@@ -5370,21 +5382,31 @@ def _gemini_json(client, prompt):
                     k in str(e) for k in
                     ("404", "NOT_FOUND", "429", "RESOURCE_EXHAUSTED",
                      "503", "500", "UNAVAILABLE", "overloaded")))
+            _GEMINI_MODEL_SKIP.discard(model)  # 回復したらスキップ解除
+            return result
         except Exception as e:  # noqa: BLE001
             last_err = e
             msg = str(e)
             if "404" in msg or "NOT_FOUND" in msg:
-                log(f"モデル {model} は利用できないため次の候補を試します")
+                _GEMINI_MODEL_SKIP.add(model)
+                log(f"モデル {model} は利用できないため次の候補を試します"
+                    "（この実行では以降スキップ）")
                 continue
             if "429" in msg or "RESOURCE_EXHAUSTED" in msg or "quota" in msg.lower():
-                log(f"モデル {model} はクォータ上限のため次の候補を試します")
+                _GEMINI_MODEL_SKIP.add(model)
+                log(f"モデル {model} はクォータ上限のため次の候補を試します"
+                    "（この実行では以降スキップ）")
                 continue
             if "503" in msg or "500" in msg or "UNAVAILABLE" in msg \
                     or "overloaded" in msg.lower():
-                log(f"モデル {model} は一時的に過負荷のため次の候補を試します")
+                _GEMINI_MODEL_SKIP.add(model)
+                log(f"モデル {model} は一時的に過負荷のため次の候補を試します"
+                    "（この実行では以降スキップ）")
                 continue
             if isinstance(e, TimeoutError):
-                log(f"モデル {model} は応答がなかったため次の候補を試します")
+                _GEMINI_MODEL_SKIP.add(model)
+                log(f"モデル {model} は応答がなかったため次の候補を試します"
+                    "（この実行では以降スキップ）")
                 continue
             raise
     fail(f"利用可能な Gemini モデルがありません: {last_err}")
@@ -6470,40 +6492,89 @@ def _gemini_tts_once(model, text, api_key, speaker="hack"):
     raise last_err
 
 
+def _is_quota_error(msg):
+    """429/クォータ超過エラーかどうか。"""
+    return "429" in msg or "RESOURCE_EXHAUSTED" in msg \
+        or "quota" in msg.lower()
+
+
 def synthesize_gemini_tts(text, out_path, speaker="hack"):
     """Gemini TTS（話者ごとにAlgieba/Puck）で1セリフをまるごと合成する。
 
-    flash → flash-lite の順に、各モデルで一過性エラー（429/500/503/
-    タイムアウト）を数回リトライする。全滅したら例外を投げ、呼び出し側で
-    VOICEVOX へフォールバックする。使ったモデル名を返す。
+    flash → flash-lite の順に試す。429（クォータ超過）は同じモデルで
+    リトライせず即座に次候補へ切り替え、そのモデルはこの実行内では
+    以降スキップする（2026-12-12 run #28 で毎シーン429→3回リトライ→
+    予備成功を繰り返し1シーン約33秒かかったため）。500/503/タイム
+    アウト等の一過性エラーは従来通り数回リトライする。全モデルが
+    429になった場合のみ、待機リトライを1巡してから例外を投げ、
+    呼び出し側で VOICEVOX へフォールバックする。使ったモデル名を返す。
     """
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError("環境変数 GEMINI_API_KEY が未設定")
     last_err = None
-    for model in GEMINI_TTS_MODELS:
+
+    def _try_model(model):
+        """1モデルで合成を試みる。成功したらモデル名、失敗したらNone。
+
+        429なら実行内スキップに登録して即座に諦める。500/503等の
+        一過性エラーは最大3回リトライする。
+        """
+        nonlocal last_err
         for attempt in range(3):
             try:
                 wav = _gemini_tts_once(model, text, api_key, speaker)
                 with open(out_path, "wb") as f:
                     f.write(wav)
+                _GEMINI_TTS_MODEL_SKIP.discard(model)  # 回復したら解除
                 return model
             except Exception as e:  # noqa: BLE001
                 last_err = e
                 msg = str(e)
+                if _is_quota_error(msg):
+                    _GEMINI_TTS_MODEL_SKIP.add(model)
+                    log(f"Gemini TTS {model} はクォータ上限（429）のため"
+                        "リトライせず次の候補へ回します"
+                        "（この実行では以降スキップ）")
+                    return None
                 transient = any(k in msg for k in
-                                ("429", "500", "503", "UNAVAILABLE",
-                                 "overloaded", "timed out", "Timeout",
-                                 "RESOURCE_EXHAUSTED")) \
+                                ("500", "503", "UNAVAILABLE",
+                                 "overloaded", "timed out", "Timeout")) \
                     or isinstance(e, (TimeoutError, urllib.error.URLError))
                 log(f"Gemini TTS {model} 失敗 ({attempt + 1}/3): "
                     f"{msg[:160]}")
                 if not transient:
-                    break  # 400/403/404等は同じモデルで粘らない
+                    return None  # 400/403/404等は同じモデルで粘らない
                 if attempt < 2:
                     time.sleep(10 * (attempt + 1))
         log(f"Gemini TTS {model} が使えないため次の候補へ回します")
-    raise RuntimeError(f"Gemini TTS 全モデル失敗: {last_err}")
+        return None
+
+    candidates = [m for m in GEMINI_TTS_MODELS
+                  if m not in _GEMINI_TTS_MODEL_SKIP]
+    for model in candidates:
+        used = _try_model(model)
+        if used:
+            return used
+    # 全モデルが429でスキップ対象になった場合のみ、クォータ回復に
+    # 賭けて待機リトライを1巡する（従来の待機リトライ相当）。
+    # 入口時点で全モデルがスキップ済みのシーンでは待たずに即諦め、
+    # VOICEVOXフォールバックへ進む（毎シーン待機しないため）。
+    if candidates and all(m in _GEMINI_TTS_MODEL_SKIP
+                          for m in GEMINI_TTS_MODELS):
+        for wait in (10, 20):
+            log(f"Gemini TTS 全モデルがクォータ上限のため{wait}秒待って"
+                "再試行します")
+            time.sleep(wait)
+            for model in GEMINI_TTS_MODELS:
+                used = _try_model(model)
+                if used:
+                    return used
+            if not all(m in _GEMINI_TTS_MODEL_SKIP
+                       for m in GEMINI_TTS_MODELS):
+                break  # 429以外の失敗に変わったら待機リトライは終了
+    raise RuntimeError("Gemini TTS 全モデル失敗: "
+                       f"{last_err or '全モデルがクォータ上限でスキップ中'}")
 
 
 def allocate_chunk_durations(chunks, total_dur):
