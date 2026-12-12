@@ -80,7 +80,12 @@ VIDEO_PRIVACY = "public"
 # ダラけ君（生徒・ツッコミ）= Puck（明るく感情豊か、少し速め）。
 # 1シーン=1セリフをまるごと1本合成し、字幕チャンクは文字数比で配分する。
 # Gemini が全滅したシーンのみ VOICEVOX へ最終フォールバックする。
-GEMINI_TTS_MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
+# TTSは予備モデル（flash-lite）のみ（2026-12-12 ユーザー指示
+# 「予備モデルオンリーにしよう」。主候補 gemini-3.8-flash-tts は
+# run #28 で毎シーン429（クォータ超過）で失敗し、liteの方が安いため
+# 候補から外した）。429即切替・実行内スキップの仕組みは、将来
+# モデルを戻した時に使えるよう残す（候補1つでも壊れない）。
+GEMINI_TTS_MODELS = ["gemini-3.8-flash-lite-tts"]
 # 429（クォータ超過）・過負荷等で使えなくなったモデルは、その実行
 # （プロセス）内では以降スキップする（2026-12-12 run #28 で主候補TTSが
 # 毎シーン429→3回リトライ→予備成功を繰り返し1シーン約33秒かかった
@@ -6501,7 +6506,8 @@ def _is_quota_error(msg):
 def synthesize_gemini_tts(text, out_path, speaker="hack"):
     """Gemini TTS（話者ごとにAlgieba/Puck）で1セリフをまるごと合成する。
 
-    flash → flash-lite の順に試す。429（クォータ超過）は同じモデルで
+    GEMINI_TTS_MODELS（現在は flash-lite のみ）を順に試す。
+    429（クォータ超過）は同じモデルで
     リトライせず即座に次候補へ切り替え、そのモデルはこの実行内では
     以降スキップする（2026-12-12 run #28 で毎シーン429→3回リトライ→
     予備成功を繰り返し1シーン約33秒かかったため）。500/503/タイム
